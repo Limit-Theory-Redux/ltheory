@@ -13,6 +13,7 @@ local DamageEvents = require("Shared.Helpers.DamageEvents")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 local CombatPower = require("Shared.Combat.CombatPower")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+local Sight = require("Modules.Presence.Sight")
 
 -- Design: doc/script/presence.md
 
@@ -304,10 +305,10 @@ function DormantShipSystem:checkStep()
     return false
 end
 
----Whether a ship is within `range` of the eye (never, with no eye).
+---Whether a ship is within `range` of what looks at the scene (`Sight`; never, with no eye).
 local function within(ship, eye, range)
     local body = bodyOf(ship)
-    return eye ~= nil and body ~= nil and distance(body:getPos(), eye) <= range
+    return eye ~= nil and body ~= nil and Sight.distance(ship, body:getPos(), eye) <= range
 end
 
 ---The economic ships (captains' posts), and the ships that must stay in the scene: in a fight the
@@ -362,7 +363,7 @@ function DormantShipSystem:collectWaking(c)
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
         if targeted[ship.id] or not fliesVirtual(ship) or within(ship, eye, self.wakeRange) then
             waking[#waking + 1] = ship
-            near[ship] = eye and dormant.position and distance(dormant.position, eye) or 0
+            near[ship] = dormant.position and Sight.distance(ship, dormant.position, eye) or 0
         end
     end
     -- The nearest the camera first: they come back a few a frame (`wakesPerFrame`).
@@ -382,7 +383,7 @@ end
 function DormantShipSystem:showNear(eye)
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
         local show = eye ~= nil and dormant.position ~= nil
-            and distance(dormant.position, eye) <= (dormant.showRange or self.showRange)
+            and Sight.distance(ship, dormant.position, eye) <= (dormant.showRange or self.showRange)
         if show == (dormant.hidden == true) then
             local render = ship:get(Rendering.Render)
             if render and (dormant.hidden or render:isVisible()) then
@@ -402,7 +403,7 @@ function DormantShipSystem:collectSleepers(c)
         if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant)
             and virtualizable(ship, targeted) then
             local body = bodyOf(ship)
-            if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then
+            if body and Sight.distance(ship, body:getPos(), eye) > self.sleepRange then
                 sleepers[#sleepers + 1] = ship
             end
         end
@@ -464,7 +465,7 @@ function DormantShipSystem:sleep(ship)
     local render = ship:get(Rendering.Render)
     local eye = observer()
     dormant.showRange = self:showRangeOf(body)
-    if render and render:isVisible() and not (eye and distance(p, eye) <= dormant.showRange) then
+    if render and render:isVisible() and Sight.distance(ship, p, eye) > dormant.showRange then
         render:setVisible(false)
         dormant.hidden = true
     end

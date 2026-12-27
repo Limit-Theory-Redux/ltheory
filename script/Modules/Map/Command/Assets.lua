@@ -73,7 +73,8 @@ return MapMode {
             local id = job and (TO_SOURCE[job.stage] and job.source or job.destination)
             local to = id and SystemMarks.where(SystemMarks.entityOf(id))
             if to then
-                add({ from = e, to = to, color = { A[1], A[2], A[3], 0.65 }, width = 1.4, dash = 14, flow = 26, key = keys(view)[e] })
+                add({ from = e, to = to, color = { A[1], A[2], A[3], 0.65 }, width = 1.4, dash = 14, flow = 26, key = keys(view)[e],
+                    farOnly = true })
             end
         end
     end,

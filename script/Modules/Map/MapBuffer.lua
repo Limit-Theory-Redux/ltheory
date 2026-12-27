@@ -86,7 +86,7 @@ end
 ---Installs the buffer-writing methods on the map class (after its helpers are exported).
 ---@param MapView table
 return function(MapView)
-    local VIEWS, MIN_PX, same, posOf, smoothstep = MapView.VIEWS, MapView.MIN_PX, MapView.same, MapView.posOf, MapView.smoothstep
+    local MIN_PX, same, posOf, smoothstep = MapView.MIN_PX, MapView.same, MapView.posOf, MapView.smoothstep
 
     ---Writes the current mode's styles of the galaxy's systems and links (and the route to the selected
     ---system over them) and uploads them; with `fade`, from the old style over a moment.
@@ -252,8 +252,10 @@ return function(MapView)
     function MapView:writeSystem(alpha)
         local entries, orbits = self.entries, self.orbits
         local marks = self:modeMarks()
+        local closeMarks, closeCount = self:closeMarks()
+        local closeA = self:closeAlpha()
         local r = self.mapRenderer
-        local nBodies, nOrbits = #entries, #orbits + #marks
+        local nBodies, nOrbits = #entries, #orbits + #marks + closeCount
         local feet = 0
         -- Footprints for bodies, stations and the player's ship; other ships have drop lines only.
         for _, e in ipairs(entries) do
@@ -274,8 +276,8 @@ return function(MapView)
         local mode = self:systemMode()
         local data, out = self.data, self.out
         local worldA = self:worldAlpha()
-        local view = VIEWS[self.view]
-        local orbitStrength = 1 + (view.orbits - 1) * worldA
+        local orbitStrength, glyphStrength = self:strengthOf("orbits"), self:strengthOf("glyphs")
+        local bodyStrength = self:strengthOf("bodies")
         local key = self.filter.key
         local sel = self.selected and self.selected.entry
         local hov = self.hovered and self.hovered.entry
@@ -356,8 +358,14 @@ return function(MapView)
             -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
                 or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
-            local strength = glyph and view.glyphs or view.bodies
-            local a = out.a * (1 + (strength - 1) * worldA)
+            local a = out.a * (glyph and glyphStrength or bodyStrength)
+            if closeA > 0 and (e.kind == "ship" or e.kind == "player") then
+                -- The close look tells the sides apart; a hostile ship has a mark of its own there (`MapCloseMarks`).
+                local side = self.SIDES[(e.own or e.kind == "player") and "own" or e.stance == "hostile" and "hostile" or "other"]
+                out.r, out.g, out.b = out.r + (side[1] - out.r) * closeA, out.g + (side[2] - out.g) * closeA,
+                    out.b + (side[3] - out.b) * closeA
+                if e.stance == "hostile" then a = a * (1 - closeA) end
+            end
             if glyph and worldA > 0 then
                 local depth = math.max(math.sqrt((e.mx - ex) ^ 2 + (e.my - ey) ^ 2 + (e.mz - ez) ^ 2), 1e-30)
                 a = a * (1 - worldA * smoothstep(24, 60, e.radius * k * cpx / depth))
@@ -377,14 +385,14 @@ return function(MapView)
             if e.kind ~= "star" and e.kind ~= "ship" then
                 local g = foot * 16
                 buf[g], buf[g + 1], buf[g + 2], buf[g + 3] = e.mx - ex, cy - ey, e.mz - ez, 0
-                buf[g + 4], buf[g + 5], buf[g + 6], buf[g + 7] = out.r, out.g, out.b, out.a * 0.7 * hs
+                buf[g + 4], buf[g + 5], buf[g + 6], buf[g + 7] = out.r, out.g, out.b, out.a * 0.7 * hs * (1 - closeA)
                 buf[g + 8], buf[g + 9], buf[g + 10], buf[g + 11] = 7, (MIN_PX[e.kind] or 3) * 1.1, 0, 0
                 buf[g + 12], buf[g + 13], buf[g + 14], buf[g + 15] = 0, 1, 0, squash
                 foot = foot + 1
             end
         end
         if nRocks > 0 then
-            self:writeRocks(buf, (nBodies + feet) * 16, selectedRock, key ~= nil and 0.35 or 1, view, worldA)
+            self:writeRocks(buf, (nBodies + feet) * 16, selectedRock, (key ~= nil and 0.35 or 1) * glyphStrength, worldA)
         end
         -- The mode's marks: rings on the system's plane round a body or a point, and straight lanes
         -- between two (`MapMode` zones and lanes), after the orbits.
@@ -397,11 +405,13 @@ return function(MapView)
             end
             return cx + (p.x - origin.x) * k, cy + (p.y - origin.y) * k * hs, cz + (p.z - origin.z) * k
         end
-        local markStrength = 1 + (math.max(view.orbits, view.glyphs) - 1) * worldA
-        for m, mark in ipairs(marks) do
+        local markStrength = math.max(orbitStrength, glyphStrength)
+        for m = 1, #marks + closeCount do
+            local mark = marks[m] or closeMarks[m - #marks]
             local f = (orbitBase + (#orbits + m - 1) * 5) * 4
             local c = mark.color
-            local a = (c[4] or 1) * markStrength
+            local a = (c[4] or 1) * (mark.fade or markStrength)
+            if mark.farOnly then a = a * (1 - closeA) end
             if key ~= nil and mark.key ~= nil and mark.key ~= key then a = a * 0.2 end
             if mark.from then
                 local ax, ay, az = mapPoint(mark.from)
@@ -445,13 +455,11 @@ return function(MapView)
     ---@param at integer
     ---@param selected table|nil The selected rock's entry
     ---@param strength number
-    ---@param view table The view (`VIEWS`)
     ---@param worldA number How much of the rendered scene shows
-    function MapView:writeRocks(buf, at, selected, strength, view, worldA)
+    function MapView:writeRocks(buf, at, selected, strength, worldA)
         local rocks, c, k = self.rocks, MapView.NATURAL.asteroid, self.sysScale
-        -- Over the rendered scene a rock's mark gives way to the rock, as a ship's does.
-        strength = strength * (1 + (view.glyphs - 1) * worldA)
         local function write(field, index, x, y, z, radius, px, alpha, highlight, lx, ly, lz)
+            -- Over the rendered scene a rock's mark gives way to the rock, as a ship's does.
             if worldA > 0 then alpha = alpha * (1 - worldA * smoothstep(24, 60, px)) end
             -- Large, it is its mesh (`addRockMesh`), and its mark goes.
             alpha = alpha * (1 - self:addRockMesh(field, index, x, y, z, radius, px, alpha, lx, ly, lz, highlight == 1))

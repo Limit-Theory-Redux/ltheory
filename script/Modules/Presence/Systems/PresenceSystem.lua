@@ -3,6 +3,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PresenceComponents = require("Modules.Presence.Components")
+local Sight = require("Modules.Presence.Sight")
 
 -- Design: doc/script/presence.md
 
@@ -101,11 +102,7 @@ function PresenceSystem:update(dt)
             end
             if check then
                 local p = virtual.position
-                local d = math.huge
-                if eye then
-                    local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
-                    d = math.sqrt(dx * dx + dy * dy + dz * dz)
-                end
+                local d = Sight.distance(entity, p, eye)
                 if not presence.materialized and d <= inRange then
                     entering = entering or {}
                     entering[#entering + 1] = { entity, presence }

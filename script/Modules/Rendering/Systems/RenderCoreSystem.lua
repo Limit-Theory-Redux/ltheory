@@ -415,6 +415,13 @@ function RenderCoreSystem:setOnly(ids)
     self.only = ids
 end
 
+---Leaves the entities in `ids` (a set of entity ids) out of the scene, or none with nil: what the player must not
+---see through another camera than their ship's (the map's, `MapView:useWorldCamera`).
+---@param ids table<integer, boolean>|nil
+function RenderCoreSystem:setUnseen(ids)
+    self.unseen = ids
+end
+
 --- Lets go of what the last frame's lists hold, which the next frame's reuse (the scene goes): a shorter
 --- list would keep the drawing functions past its end, and with them a belt's or a planet's arrays.
 function RenderCoreSystem:forgetScene()
@@ -1027,11 +1034,12 @@ function RenderCoreSystem:buildPassLists(dt)
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
 
-    local only = self.only
+    local only, unseen = self.only, self.unseen
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
         -- A scene drawn alone (a jump's lane): only its entities.
         if only and not only[entity.id] then goto next_entity end
+        if unseen and unseen[entity.id] then goto next_entity end
 
         if rend:getRenderFn() then
             local n = passRenderFns.n + 1

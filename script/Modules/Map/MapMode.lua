@@ -30,7 +30,9 @@
 --                            pulse, key })
 --   lanes(view, add)         straight lines, once a body scan: add({ from = an entry or a Position, to = the
 --                            same, color, width, dash, flow (px a second from `from` to `to`), pulse,
---                            key }); a mark with a key steps back while the filter holds another
+--                            key }); a mark with a key steps back while the filter holds another, and one with
+--                            `farOnly` gives way to the close look's own (`MapClose`)
+--   legs                     (a flag) its lanes show the ships' jobs in every look: the close one adds none
 --   areas(view, add)         see-through zones that fill a volume, once a body scan: add({ field = a belt or
 --                            ring (they go along with it), else at = a Position; reach (game units: how
 --                            far it goes from there), strength (1: full), shape ("band" or "body"), zones =
@@ -64,6 +66,7 @@
 ---@field exploration boolean|nil Every known system's exploration ring at full strength (`MapBuffer`)
 ---@field zones fun(view: MapView, add: fun(mark: table))|nil
 ---@field lanes fun(view: MapView, add: fun(mark: table))|nil
+---@field legs boolean|nil Its lanes show the ships' jobs in the close look too (`MapClose`)
 ---@field areas fun(view: MapView, add: fun(area: table))|nil
 ---@field systemKeyInfo fun(view: MapView, key: any): table|nil
 ---@field systemLegend fun(view: MapView): table[]|nil

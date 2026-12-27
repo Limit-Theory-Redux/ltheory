@@ -425,9 +425,12 @@ return function(MapView)
         local mp = Input:mouse():position()
         local px, py = mp.x, mp.y
         if MapActions.Drag:isDown() then
-            -- The 2D map and the tactical camera only turn round the vertical.
-            local tilt = (self.flat or self.cameraMode == "tactical") and 0 or (py - self.lastY) * 0.006
-            if self.dragging then cam:turn((px - self.lastX) * 0.006, tilt) end
+            -- The 2D map and the tactical camera only turn round the vertical, but for the close look.
+            local tilt = (py - self.lastY) * 0.006
+            if self.dragging then
+                if self.cameraMode == "tactical" then self:tiltClose(tilt) end
+                cam:turn((px - self.lastX) * 0.006, (self.flat or self.cameraMode == "tactical") and 0 or tilt)
+            end
             self.dragging = true
         elseif MapActions.Pan:isDown() then
             if self.dragging then
