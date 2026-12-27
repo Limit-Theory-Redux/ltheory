@@ -131,6 +131,8 @@ function DevSwitches.update()
     for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do bank.charge = bank.maxCharge end
     local drive = ship and ship:get(ConstructComponents.TravelDrive)
     if drive and drive:getState() == "charging" then drive:setChargeTime(Config.game.travelDrive.chargeRequired) end
+    -- What hits have knocked out of a running drive.
+    if drive and drive:getState() == "active" then drive:setLostCharge(0) end
 end
 
 ---Puts everything back as the game has it: when a game ends.

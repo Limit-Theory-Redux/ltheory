@@ -402,7 +402,7 @@ local function strike(self, field, i, record, entity)
     local totalDamage = component:getDamage() * SizeDamage.shareOn(component.mountRole, entity)
     local absorbed, armor, hull = DamageChain.deal(entity, totalDamage, not onShield, component.shieldMultiplier,
         component.hullMultiplier)
-    DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull)
+    DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery
     self:spawnImpactEffect(battery, component.visual, hitPosition, absorbed > 0, entity.id, totalDamage)

@@ -93,11 +93,12 @@ local SimClock            = require("Shared.Helpers.SimClock")
 
 ---@class HudNavigationFeed
 ---@field driveState string the travel drive: "idle", "charging", "active" or "decelerating"
----@field driveCharge number how far the travel drive has charged, 0 to 1
+---@field driveCharge number how full the travel drive is, 0 to 1: how far it has charged, and what hits left of it
 ---@field zoneType integer the gravity zone the ship is in (`Enums.GravityWellZone`)
 ---@field travelCap number the cap that the bodies near and a station ahead put on the travel drive's multiplier here
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
 ---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
+---@field driveOffIn number|nil how far a running drive still goes before the station ahead stops it, once that is near
 ---@field driveRefusedAt number when the player last asked for the drive too near a station (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
 ---@field autopilotTarget string what it flies to: the target entity's name, or "Position"
@@ -262,12 +263,29 @@ end
 local route = {}
 
 -- The docking's phases as the navigation feed names them. A failed docking lets the ship go.
+-- A running drive's bar tells of a station ahead this many seconds before it stops the drive, at the ship's speed.
+-- Its braking toward the station begins a little later.
+local STATION_NEAR_S = 10
+
 local DOCK_STATES = {
     [Enums.DockingPhase.Approaching] = "approaching",
     [Enums.DockingPhase.Entering] = "entering",
     [Enums.DockingPhase.Docked] = "docked",
     [Enums.DockingPhase.Leaving] = "leaving",
 }
+
+---How far a running drive still goes before a station ahead stops it; nil while none does within `STATION_NEAR_S`
+---at the ship's speed.
+---@param rb RigidBody
+---@param profile FlightProfile
+---@param driveState string
+---@return number|nil
+local function driveOffIn(rb, profile, driveState)
+    if driveState ~= "active" then return nil end
+    local distance = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
+        FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
+    return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil
+end
 
 ---@param player PlayerController
 ---@param ship Entity its ship
@@ -278,7 +296,7 @@ local DOCK_STATES = {
 ---@return HudNavigationFeed
 local function navigationOf(player, ship, pos, drive, driveState, travelCap)
     local charge = 0
-    if driveState == "charging" then
+    if driveState == "charging" or driveState == "active" then
         charge = math.min(1, drive:getChargeProgress())
     elseif driveState ~= "idle" then
         charge = 1
@@ -567,6 +585,7 @@ function HudFeeds:update(player, dt)
     self.flight = flightOf(ship, profile, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
+    self.navigation.driveOffIn = driveOffIn(rb, profile, driveState)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
     self.weapons = weaponsOf(ship)
