@@ -271,8 +271,8 @@ Config.game = {
         -- (`TravelDriveMath.bodyCap`)
         rampDownSpeed   = 2.0,
         -- The drag (1/s) a ship's velocity follows its drive with, in place of the drag of its flight
-        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy, so a
-        -- heavy ship makes a trip in about the time a light one of its top speed does
+        -- profile: 1 / drag is the drive's response time, the same for every ship however heavy (how
+        -- fast it builds up speed is the profile's own, `driveDoubleS`)
         drag            = 1.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
