@@ -316,7 +316,9 @@ one looks like a mere zoom, so the tunnel between them is made up, for the sense
 - **The next system** shows once it is built, has been drawn once behind the walls, and the crossing has lasted long
   enough: the gas far ahead parts, the mist in the opening, lit by the system's star, clears from the star outward, and
   the far end is the arrival gate's ring with the system itself inside, its own sky, star and light. It lies at one
-  place along the way, so it comes nearer as fast as the walls stream by. The star shines through it from then on, in
+  place along the way, so it comes nearer as fast as the walls stream by. All that lights the system is the system's own
+  from the first sight of it: its sky takes the old one's place behind the walls before (`LaneScene:skyTurn`), its star's
+  light and its haze come up as the gas parts. The star shines through it from then on, in
   the lens too, and comes to its full light over the whole way out. Where a bend of the tunnel lies across the way, the
   gas of its walls hides it (`tunnelClear`): first the star, which only shines straight, then the light of the mist
   round it. Without a gate to arrive at, the end holds the mist and the star in it.

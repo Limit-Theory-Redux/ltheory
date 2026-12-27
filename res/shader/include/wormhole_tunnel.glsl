@@ -53,7 +53,7 @@ struct Lane {
   vec3 star;     // the next system's star: its light's colour, as far as the end is in sight
   float starAng; // its angular radius (radians)
   vec3 toStar;   // the way to it (unit)
-  float glow;    // how much of its glow in the mist is left (1..0)
+  float glow;    // how much of its glow in the mist is left (1..0); of the old sky's light on the walls until it shows
   float mouth;   // how far ahead the way in is (> 0: the eye has not passed it yet; the tunnel shows only through it)
   vec2 mouthAside; // its middle, from the eye across the way
   float fixedAt; // the place along the way the gas in the opening is told by: the way in's while it is ahead
@@ -279,9 +279,9 @@ vec3 tunnelLight(vec3 d, Lane w, float px) {
     sum += through * haze * near * (gas + streaks * (1.0 - 0.6 * cover));
     through *= 1.0 - cover;
     if (j == 2) {
-      // Behind the veils the sky the ship left, drawn out along the wall.
+      // Behind the veils the sky the ship left, drawn out along the wall, until the next system's takes its place.
       vec3 old = laneOldSky(normalize(vec3(n, 0.35)));
-      sum += through * haze * old * (0.5 * w.glow * w.mist);
+      if (!w.cut) sum += through * haze * old * (0.5 * w.glow);
       // Far off all of it runs together.
       float far = 1.0 - exp(-hit.x / 24.0);
       vec3 mist = vec3(0.055, 0.075, 0.21) + w.star * 0.10 * starShine(w, max(z, 0.0)) * step(0.0, d.z);

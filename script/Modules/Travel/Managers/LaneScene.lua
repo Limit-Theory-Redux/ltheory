@@ -66,6 +66,9 @@ local IN_GATE_S, IN_OPEN_S, IN_OPEN_FROM = 0.9, 1.3, 70
 local IN_GATE_MOST_S = IN_GATE_S * 3
 -- The seconds the old system's light takes to give way to the lane's once the eye is inside.
 local LIGHT_S = 1.2
+-- The seconds the new system's sky takes to become what lights the ship, behind the walls (`arrive`): the old one goes
+-- from walls and hull in the first half of them, the new one comes in the second.
+local SKY_TURN_S = 1.2
 -- The seconds the mist in the opening takes to clear.
 local CLEAR_S = 1.8
 -- The share of the lane's light that is left once the mist in the opening has cleared: its star shines through it
@@ -196,7 +199,7 @@ local function renderLane(lane)
         u[16], u[17], u[18] = shown, lane.rush, lane.stir
         u[19] = v.mouth > 0 and lane.width or lane:mistLeft()
         u[20], u[21], u[22], u[23] = star.x * shown, star.y * shown, star.z * shown, star.angle
-        u[24], u[27] = v.mouth, lane.share
+        u[24], u[27] = v.mouth, lane.share * (lane.portalAt and 1 or 1 - smooth(2 * lane:skyTurn()))
         if v.mouth > 0 then u[25], u[26] = v.mouthX, v.mouthY else u[25], u[26] = v.starX, v.starY end
         -- (The immediate batcher binds a texture of its own over the noise.)
         pass:drawMesh(drawn.box)
@@ -443,10 +446,17 @@ function LaneScene:arrive(mouth, radius, inward, exit, speed, star)
     Log.Info("Lane: at the arrival gate; warming %d entities of the new system", #queue)
 end
 
----Whether the new system has been drawn once, all of it (`arrive`), and the end can open.
+---How far the light round the ship has gone over from the old sky's to the new one's (0..1), once it is at the arrival
+---gate: the new one is the environment from the middle on.
+---@return number
+function LaneScene:skyTurn()
+    return self.arrivedAt and Math.Clamp01((self.time - self.arrivedAt) / SKY_TURN_S) or 0
+end
+
+---Whether the new system has been drawn once, all of it (`arrive`), its sky lights the ship, and the end can open.
 ---@return boolean
 function LaneScene:warmed()
-    return self.warmQueue ~= nil and self.warmNext > #self.warmQueue and self.warmSettle <= 0
+    return self.warmQueue ~= nil and self.warmNext > #self.warmQueue and self.warmSettle <= 0 and self:skyTurn() >= 1
 end
 
 ---Draws the next few of the new system's entities, behind the shell (`arrive`): they join the set the
@@ -464,7 +474,7 @@ end
 
 ---Keeps the sky the ship came from as the scene's environment (what lights the ship and what shines on the
 ---lane's walls) while the new system is built, though the new system made its own (`newSky`): the new one takes
----its place once the opening is clear (`releaseEnvironment`).
+---its place at the arrival gate, before the end opens (`skyTurn`, `releaseEnvironment`).
 ---@param oldSky Entity The sky the ship came from (`Shared.Generation.Skybox`)
 ---@param newSky Entity The new system's
 function LaneScene:holdEnvironment(oldSky, newSky)
@@ -745,8 +755,8 @@ function LaneScene:update(dt)
     end
     self:light(t)
     if not self.isIn and self.mouthIn then GateGuideSystem:showHorizons(1 - self.width) end
-    -- The walls show no more of the old sky, and the hull takes little light from it: the new one's turn.
-    if self.heldSky and self.portalAt and self:mistLeft() <= 0 then self:releaseEnvironment() end
+    -- Walls and hull show no more of the old sky: the new one's turn.
+    if self.heldSky and self:skyTurn() >= 0.5 then self:releaseEnvironment() end
     local drive = self.ship:get(Constructs.TravelDrive)
     if drive then
         drive:setState("active")
@@ -763,7 +773,8 @@ end
 ---The light: a system's own as the ship leaves it and as it comes out (`share` 0), the lane's between (1): a violet
 ---fill from behind, one along the lane (the tunnel's own glow, then the next star's, brighter as the opening nears),
 ---and the key. The first light is the one the space fog scatters: the system's goes out before the lane's comes in, so
----its glow never swings round.
+---its glow never swings round. As the end opens the system's own light is the first again, whole, and its haze is back:
+---what shows through the opening is lit as it is when the ship is out.
 ---@param t number How far the approach is (0..1)
 function LaneScene:light(t)
     local inIt = self.insideAt and smooth((self.time - self.insideAt) / LIGHT_S) or 0
@@ -773,10 +784,12 @@ function LaneScene:light(t)
     if RenderCoreSystem.directionalLights ~= self.lights then self.sceneLights = RenderCoreSystem.directionalLights end
     if self.arrivedAt == nil and k >= 1 then self.sceneLights = nil end
     local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
-    RenderCoreSystem.spaceHazeOverride = own * (1 - k)
-    local scale = Config.render.spaceLight.ambientScale
-    RenderCoreSystem:setAmbientScale(scale.diffuse + (LANE_AMBIENT.diffuse - scale.diffuse) * k,
-        scale.reflection + (LANE_AMBIENT.reflection - scale.reflection) * k)
+    -- How far the new system's own light is in, once the end opens.
+    local opened = self.portalAt and self.sceneLights and smooth((self.time - self.portalAt) / (0.5 * SHOW_S)) or 0
+    RenderCoreSystem.spaceHazeOverride = own * math.max(1 - k, opened)
+    local scale, sky = Config.render.spaceLight.ambientScale, smooth(math.abs(1 - 2 * self:skyTurn()))
+    RenderCoreSystem:setAmbientScale(scale.diffuse + (LANE_AMBIENT.diffuse * sky - scale.diffuse) * k,
+        scale.reflection + (LANE_AMBIENT.reflection * sky - scale.reflection) * k)
     if k <= 0 then
         if self.sceneLights then RenderCoreSystem:setDirectionalLights(self.sceneLights) end
         return
@@ -787,30 +800,32 @@ function LaneScene:light(t)
     end
     local a, u, star = self.axis, self.up, self.star
     local lights = {}
-    local scene, lane = smooth(1 - 2 * k), smooth(2 * k - 1)
-    if scene > 0 and self.sceneLights then
+    -- The fill comes from behind the ship and above it, where the camera looks from: the side of the ship
+    -- that is seen is lit, and the glow the fog makes of it lies behind the eye.
+    local lane, fill = smooth(2 * k - 1), self.fill
+    local fx, fy, fz = a.x * 0.6 - u.x * 0.8, a.y * 0.6 - u.y * 0.8, a.z * 0.6 - u.z * 0.8
+    local fl = math.max(math.sqrt(fx * fx + fy * fy + fz * fz), 1e-6)
+    fill.dir.x, fill.dir.y, fill.dir.z = fx / fl, fy / fl, fz / fl
+    fill.color.x, fill.color.y, fill.color.z = FILL[1] * lane, FILL[2] * lane, FILL[3] * lane
+    local isSceneFirst = self.sceneLights ~= nil and (self.portalAt ~= nil or k < 0.5)
+    if isSceneFirst then
+        local scene = self.portalAt and opened or smooth(1 - 2 * k)
         for i, l in ipairs(self.sceneLights) do
             lights[i] = { dir = l.dir, color = l.color * scene, occluders = l.occluders,
                 distance = l.distance, radius = l.radius }
         end
         if lights[1] then Renderer:setStarLight(lights[1].color) end
     else
-        -- The fill comes from behind the ship and above it, where the camera looks from: the side of the ship
-        -- that is seen is lit, and the glow the fog makes of it lies behind the eye.
-        local fx, fy, fz = a.x * 0.6 - u.x * 0.8, a.y * 0.6 - u.y * 0.8, a.z * 0.6 - u.z * 0.8
-        local fl = math.max(math.sqrt(fx * fx + fy * fy + fz * fz), 1e-6)
-        local fill = self.fill
-        fill.dir.x, fill.dir.y, fill.dir.z = fx / fl, fy / fl, fz / fl
-        fill.color.x, fill.color.y, fill.color.z = FILL[1] * lane, FILL[2] * lane, FILL[3] * lane
-        lights[1] = fill
         starDir.x, starDir.y, starDir.z = -fill.dir.x, -fill.dir.y, -fill.dir.z
         CameraManager:setStarDir(starDir)
         starLight.x, starLight.y, starLight.z = 0.6 * lane, 0.6 * lane, 0.9 * lane
         Renderer:setStarLight(starLight)
     end
+    if lane > 0 or not isSceneFirst then lights[#lights + 1] = fill end
     local front, key = self.front, self.key
-    -- The light down the lane, which rims the ship's edges: the tunnel's own glow, then the next star's.
-    local strength = k * (1.2 + 40 / (1 + self.view.ahead * self.view.ahead * 0.15) * 0.1)
+    -- The light down the lane, which rims the ship's edges: the tunnel's own glow, until the star's own light comes in
+    -- through the opening (without a gate to arrive at, its colour stands for that).
+    local strength = k * (1.2 + 40 / (1 + self.view.ahead * self.view.ahead * 0.15) * 0.1) * (1 - opened)
     front.dir.x, front.dir.y, front.dir.z = -a.x, -a.y, -a.z
     local shown = self:shown()
     front.color.x = (AHEAD[1] + (star.x - AHEAD[1]) * shown) * strength
