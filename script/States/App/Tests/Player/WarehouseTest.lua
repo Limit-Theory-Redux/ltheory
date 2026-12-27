@@ -302,6 +302,8 @@ function WarehouseTest:checkContract()
     local other = Entity.Create("Other Ship", Economy.Ownership(self.player.id), Economy.Inventory(1e4))
     local agents = require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()
     agents[#agents + 1] = { entity = other, kind = "Hauler" }
+    -- Its bid holds 700 of the player's credits.
+    AccountManager:deposit(AccountManager:accountOf(self.player), 700, "test")
     self:check(Marketplace:postBid(self.port, other, self.item, 10, 70) ~= nil, "another ship of the player's bids")
     local fees = data.escrow
     local alone = PlayerTrade:sell(self.port, self.item, 10, "warehouse")
