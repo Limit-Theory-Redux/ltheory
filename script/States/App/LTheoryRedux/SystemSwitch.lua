@@ -504,6 +504,8 @@ return function(LimitTheoryRedux)
         require('Modules.Factions.Systems.HunterSystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self, carried)
+        -- Their projects that aren't kept with a building end here and pay back (`PlayerOperations`).
+        require('Modules.Player.Managers.PlayerOperations'):callOffLeftBehind()
         -- Their warehouses stay with them, and let go of the stations they are at.
         PlayerWarehouse:leave(self.galaxySystem)
         -- How the system looked, for the map, and its wrecks, for the next visit.

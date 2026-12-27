@@ -708,6 +708,9 @@ with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
   next step starts; after the last, a loop starts again from its step; a step that fails or is called
   off ends the run (`stop` calls it off, its escrow back). A run keeps copies of the tasks as they were
   when it started, so the library can change while it runs, and a log of what happened.
+- **Leaving the system** ends every open project of the player's but a building, which is kept with its
+  system (`FarAssets`): what each still holds goes back to them, its run stops, and a notice names them
+  (`callOffLeftBehind`).
 
 ### Money
 

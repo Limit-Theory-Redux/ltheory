@@ -4,8 +4,9 @@
 -- following, and take their slots. Then orders them to jump back to the system the player came from
 -- and checks that they fly to the gate and go on as records in transit (`FarAssets`, 180 s a jump),
 -- that a save and a load mid-transit keep them, and that once the player is back there they are live
--- again when their time is up, on their standing orders. Logs each failed check and ends with a
--- failure exit code.
+-- again when their time is up, on their standing orders. A Supply run started just before the first jump
+-- ends with it: its project pays back what it held, and a notice says so. Logs each failed check and ends
+-- with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Player/FleetJumpTest
 
@@ -20,6 +21,9 @@ local FormationSystem   = require('Modules.Formations.Systems.FormationSystem')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet       = require('Modules.Player.Managers.PlayerFleet')
+local PlayerFaction     = require('Modules.Player.Managers.PlayerFaction')
+local PlayerOperations  = require('Modules.Player.Managers.PlayerOperations')
+local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
 local FarAssets         = require('Modules.Player.Managers.FarAssets')
 local GameSave          = require('States.GameSave')
 local Game              = require('States.App.LTheoryRedux')
@@ -54,7 +58,22 @@ function FleetJumpTest:check(ok, what, ...)
     return ok
 end
 
+---Starts a Supply run, its project holding money, and listens for what the jump says of it.
+function FleetJumpTest:startRun()
+    local task = PlayerOperations:newTask("Supply")
+    self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
+    local project = self.run and ProjectManager:dataOf(self.run.project)
+    self.held = project and project.escrow or 0
+    self:check(self.held > 0, "a Supply run starts, its project holding money (%d)", self.held)
+    self.notify = PlayerFaction.notify
+    PlayerFaction.notify = function(faction, kind, eyebrow, title, text)
+        if kind == "leftBehind" then self.told = title end
+        return self.notify(faction, kind, eyebrow, title, text)
+    end
+end
+
 function FleetJumpTest:finish()
+    if self.notify then PlayerFaction.notify = self.notify end
     os.remove(GameSave.path(SLOT))
     Log.Info("FleetJumpTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self.done = true
@@ -132,6 +151,7 @@ function FleetJumpTest:onPreSim(data)
         local here = self.galaxy.systems[self.galaxySystem]
         self.home, self.away = self.galaxySystem, here.links[1]
         local ok, why = false, "no link"
+        self:startRun()
         if self.away then ok, why = self:switchSystem(self.away) end
         if not self:check(ok, "the jump to system %s starts (%s)", tostring(self.away), tostring(why)) then
             return self:finish()
@@ -148,6 +168,9 @@ function FleetJumpTest:onPreSim(data)
         end
         self:check(following == count, "and still follow the player (%d of %d)", following, count)
         self:check(not FarAssets.bySystem[self.home], "none of them stayed behind as a record of the old system")
+        self:check(self.told == string.format("%d credits paid back", self.held),
+            "the run's project pays back what it held, and says so (%s of %d)", tostring(self.told), self.held)
+        self:check(self.run and self.run.status == "stopped", "and the run stops")
         self:go("slots")
     elseif step == "slots" then
         local slotted, own = 0, PlayerFleet:ownShips()
