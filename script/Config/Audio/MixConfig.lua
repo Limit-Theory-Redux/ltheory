@@ -30,34 +30,30 @@ Config.audio.mix = {
     -- metres counts whole, one past the second not at all, and the player being hit for `struck` ships, each for
     -- `remember` seconds. Heat and danger rise and fall over `rise` and `fall` seconds.
     battle = {
-        path = "./res/sound/system/audio/battle/LTR_Battle_%s.ogg",
-        bar = 1645696 / 48000 / 16, -- seconds: every file is 16 bars
-        -- How many seconds an instrument takes to come in and to go.
-        instruments = {
-            March = { comes = 3, goes = 4 },  -- big drums, walking on
-            Stomp = { comes = 3, goes = 4 },  -- big drums, slow and heavy
-            Pulse = { comes = 1, goes = 3 },  -- a synth bass without a pause
-            Gallop = { comes = 1, goes = 3 }, -- a synth bass that rides
-            Roll = { comes = 0.1, goes = 1.5 }, -- fast drums
-            Line = { comes = 2, goes = 3 },   -- a synth that climbs
-            Swell = { comes = 3, goes = 4 },  -- wide synth chords
-            Horns = { comes = 0.1, goes = 2.5 }, -- huge horns made of saws
-            Iron = { comes = 0.1, goes = 1.5 }, -- iron, and all the drums
-            Blades = { comes = 0.5, goes = 2 }, -- short high strings
-            Heart = { comes = 0.1, goes = 2 }, -- a heartbeat
-            Call = { comes = 3, goes = 4 },   -- a clashing tone, and something that calls
+        path = "./res/sound/system/audio/battle/LTR_Battle_%s_%s.ogg", -- the piece and the part
+        -- Every file is 16 bars of its piece, `bar` seconds each.
+        pieces = {
+            { name = "Siege", bar = 2304000 / 48000 / 16 },   -- slow and crushing, for brass and strings
+            { name = "Hunt", bar = 1486464 / 48000 / 16 },    -- three to the beat, short strings and fanfares
+            { name = "Machine", bar = 1375552 / 48000 / 16 }, -- straight and hard, for synths
         },
-        -- Who can be in a battle's band, `least` to `most` of each row, and the heat at which the first of it, the
+        -- How many seconds a part takes to come in and to go.
+        parts = {
+            Ground = { comes = 3, goes = 4 },   -- the drums that carry it
+            Bass = { comes = 1, goes = 3 },
+            Chords = { comes = 1.5, goes = 3 },
+            Motion = { comes = 1, goes = 2.5 }, -- what runs on, or a tune
+            Drive = { comes = 0.1, goes = 1.5 }, -- fast drums
+            Top = { comes = 0.1, goes = 2.5 },  -- what crowns it
+            Danger = { comes = 1, goes = 3 },   -- a heart, and a voice that leans in
+        },
+        -- Who plays in a battle, those of `some` by chance but `least` of them, and the heat at which the first, the
         -- second and so on joins.
-        heat = { joins = { 1.2, 2.5, 6, 11, 17 }, who = {
-            { from = { "March", "Stomp" }, least = 1, most = 1 },
-            { from = { "Pulse", "Gallop" }, least = 1, most = 1 },
-            { from = { "Roll", "Line", "Swell" }, least = 1, most = 2 },
-            { from = { "Horns", "Iron", "Blades" }, least = 1, most = 1 },
-        } },
+        heat = { joins = { 1.2, 2.5, 5, 8, 12, 17 },
+            who = { always = { "Ground", "Bass" }, some = { "Chords", "Motion", "Drive", "Top" }, least = 3 } },
         -- Danger, from 0 to 1, rises from the first to the second share of the hull left, and from the first to the
         -- second number of foes for each on the player's side, once there are this many foes.
-        danger = { joins = { 0.4 }, who = { { from = { "Heart", "Call" }, least = 1, most = 1 } },
+        danger = { joins = { 0.4 }, who = { always = { "Danger" }, some = {}, least = 0 },
             hull = { 0.6, 0.2 }, odds = { 1.5, 3.5 }, foes = 3 },
         -- One leaves below this share of what it joined at, after it stayed for `stay` bars; `apart` bars lie between
         -- two that join. All stop after `calm` seconds without anybody, and a fight within `lull` seconds after

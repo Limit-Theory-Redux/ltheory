@@ -220,7 +220,7 @@ end
 ---The music of a battle: who fights where, and who plays for it.
 function SoundTest:checkBattleMusic()
     local config = Config.audio.mix.battle
-    if not io.exists(config.path:format("March")) then
+    if not io.exists(config.path:format("Siege", "Ground")) then
         return Log.Info("SoundTest: no battle music at %s, its checks are left out", config.path)
     end
     local audio = GameState.audio
@@ -232,10 +232,8 @@ function SoundTest:checkBattleMusic()
     local fight, music = FightSound(), BattleMusic()
     local time = 0
     music.position = function() time = time + STEP return time end
-    ---The band, as one word.
-    local function band()
-        return table.concat(music.fighters.names, " ") .. " " .. table.concat(music.warners.names, " ")
-    end
+    ---The piece and its band, as one word.
+    local function band() return music.piece.name .. " " .. table.concat(music.fighters.names, " ") end
     local gun = WeaponRegistry:get(Enums.Weapon.Type.Railgun)
     local here, metre = Position(), ScaleConfig:toGameUnits(1, "starSystem")
     fight.locate = function() return here end
@@ -260,9 +258,7 @@ function SoundTest:checkBattleMusic()
     wait(25, 24, 0, 1)
     self:check(music.fighters.count == #music.fighters.names and music.warners.count == 0,
         "in a large one all of the band does")
-    local first, all = band(), 0
-    for _ in pairs(config.instruments) do all = all + 1 end
-    self:check(#music.fighters.names + #music.warners.names <= all / 2, "and the band is a part of all there are")
+    local first, piece = band(), music.piece
     wait(15, 24, 0, 0.2)
     self:check(music.warners.count == 1, "with a hull that gives way one joins who warns")
     changes = 0
@@ -274,15 +270,15 @@ function SoundTest:checkBattleMusic()
     self:check(music.playing ~= nil and band() == first, "it flares up again: the same battle, the same band")
     wait(40 + config.lull, 0, 0, 1)
     wait(8, 12, 0, 1)
-    self:check(music.playing ~= nil and band() ~= first, "the next battle has another one")
-    first = band()
+    self:check(music.playing ~= nil and music.piece ~= piece, "the next battle has another piece")
+    piece = music.piece
     wait(40, 0, 0, 1)
     here = Position((config.away + 1000) * metre, 0, 0)
     fight.locate = function() return here end
     fight:update(STEP, OWN, 100, here)
     for id = 2, 13 do fight:onShot({ id = id }, gun, here) end
     for _ = 1, 3 / STEP do music:update(STEP, 12, 0, 1, here) end
-    self:check(music.playing ~= nil and band() ~= first, "and so has a battle somewhere else")
+    self:check(music.playing ~= nil and music.piece ~= piece, "and so has a battle somewhere else")
     music:stop(0)
     self:check(BattleMusic.dangerOf(12, 10, 1) == 1 and BattleMusic.dangerOf(12, 6, 1) == 0,
         "many more foes are a danger, as many as friends are not")
