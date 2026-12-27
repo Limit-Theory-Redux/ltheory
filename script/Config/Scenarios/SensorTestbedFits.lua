@@ -1,6 +1,6 @@
 -- What the ships and stations of the Sensor Testbed are fitted with, and how hard it works: the game's
 -- loadouts, in slots without a hull, since most of them are too far off to have one. A flying fighter draws
--- about 8 MW, a frigate whose shield recharges 50, a battleship at work 580 and a station at work 540.
+-- about 8 MW, a frigate whose shield recharges 50, a battleship at work 570 and a station at work 540.
 
 local FittedSignature = require("Modules.Sensors.FittedSignature")
 local Economy = require("Modules.Economy.Components")
