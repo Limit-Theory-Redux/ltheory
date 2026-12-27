@@ -224,9 +224,8 @@ function FleetJumpTest:onPreSim(data)
         if far > FORMED_M and self:elapsed() < FORM_S then return end
         self:check(far <= FORMED_M, "they form on the player before the jump (farthest %.0f m)", far)
         self:setMapMode(2)
-        for i, mode in ipairs(self.gameMap.modes) do
-            if mode.name == "Overlay" then self.gameMap:setMode(i) end
-        end
+        -- The Overlay view, which shows the scene through the map's camera.
+        self.gameMap:setView(2)
         self:go("map")
     elseif step == "map" then
         if CameraManager:getActiveCameraName() ~= "Map" and self:elapsed() < 30 then return end
