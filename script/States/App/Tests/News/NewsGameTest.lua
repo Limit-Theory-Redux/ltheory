@@ -20,6 +20,7 @@ local SaveGame            = require("Core.Save.SaveGame")
 local SaveFile            = require("SaveFile")
 local QueryKinds          = require("Shared.Query.QueryKinds")
 local NewsDefs            = require("Shared.Definitions.NewsDefs")
+local Documentary         = require("Shared.News.Documentary")
 local Docking             = require("Modules.Docking.Components")
 local News                = require("Modules.News")
 local PhysicsComponents   = require("Modules.Physics.Components")
@@ -37,11 +38,16 @@ local NewsGameTest = Subclass("NewsGameTest", Game)
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
-scenario.historyYears = 150
+-- A galaxy and a history of its own, whatever the player's settings say: with enough behind it for a documentary
+-- (a small galaxy, or one of a few hundred years, may have none to tell).
+scenario.galaxySettings = {
+    size = "Normal", connection = "Normal", clustering = "Normal", stableWormholes = "Normal", dimensions = 2,
+}
+scenario.historyYears = 1000
+scenario.historySettleDifficulty = 1
 scenario.economyDensity = 1
 scenario.knowledge = "everything"
 NewsGameTest.autostartScenario = scenario
--- Two factions share its start system.
 NewsGameTest.autostartSeed = 149
 
 local SHOTS = os.getenv("LTHEORY_NEWS_SHOTS")
@@ -283,6 +289,7 @@ function NewsGameTest:on_settle()
         if event and not event.played then old = old + 1 end
     end
     self:check(old == 0, "what happened before the game is no news (%d)", old)
+    self:check(Documentary.next(model, #model.events, {}, {}) ~= nil, "the history has a documentary to tell")
     self.clock = LiveHistory.config
     local fast = {}
     for key, value in pairs(self.clock) do fast[key] = value end
