@@ -454,7 +454,7 @@ return function(MapView)
                     -- It turned the view.
                 elseif button and button.list then
                     self:openListMenu(button.row, px, py)
-                else
+                elseif self.hovered or button or not self:openSpotMenu(px, py) then
                     self:openMenu(self.hovered, px, py)
                 end
                 self.rightClick = nil

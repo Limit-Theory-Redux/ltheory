@@ -194,15 +194,16 @@ function MapOverlay:drawLabels()
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
         l.x, l.y = x and x + l.dx, x and y + l.dy
-        if x then
+        local alpha = l.alpha * view:farNameAlpha(l)
+        if x and alpha > 0.004 then
             local text = l.text
             if typed < 1 then
                 local n = math.floor(#text * typed + 0.5)
                 text = n < #text and (text:sub(1, n) .. "_") or text
             end
-            MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face)
+            MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, alpha, l.face)
             if l.tag and typed >= 1 then
-                MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, l.alpha, F.Medium)
+                MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, alpha, F.Medium)
             end
         end
     end
@@ -646,7 +647,9 @@ function MapOverlay:drawReticles()
         if x then
             local pulse = 0.5 + 0.5 * math.sin(t * 3)
             local a = (1 - sysA) * (0.55 + 0.35 * pulse)
-            DrawEx.Ring(x, y, (13 + 3 * pulse) * k, MapStyle.color(C.UpInk, a), true)
+            -- Its glow would turn white on the bright galaxy seen from afar.
+            local far = view.farGalaxy
+            DrawEx.Ring(x, y, (13 + 3 * pulse) * k, MapStyle.color(C.UpInk, a), not (far and far.picture > 0.5))
             -- On a dark chip, so it reads over whatever lies under it.
             local label = "YOU ARE HERE"
             local tw = widthOf(label, 11, F.Semibold) + 12 * k

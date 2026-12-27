@@ -107,10 +107,11 @@ deterministic identity in `ProceduralCatalog`.
   camera follows bursts a little smaller and brighter and lights the hull far less
   (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
 - **Point lights**: the lights of shots, beams, muzzle flashes, hits and explosions light a surface up
-  to a limit, however near it is (`PointLightComponent:setLimited`, `light/point.glsl`): a hit lights the
-  plates round it and never burns the ship white. As it fades, or shares its target with others
-  (`ImpactLightBudget`), its limit goes down with it (`setDim`). Lights put in place (gates, chambers, docks,
-  fires, storms) have no limit.
+  to a limit, however near it is (`PointLightComponent:setLimited`, `light/point.glsl`): a hit lights
+  the plates round it and never burns the ship white. As it fades, or shares its target with others
+  (`ImpactLightBudget`), its limit goes down with it (`setDim`). A target shows three hits' lights at
+  once; a much heavier hit takes the lightest one's place, so a torpedo is seen under laser fire. Lights
+  put in place (gates, chambers, docks, fires, storms) have no limit.
 - **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
   is hit (`effect/shield_draw.glsl`): a wave runs out from the hit through a hexagonal lattice,
   cell by cell, wider for a harder hit, and loads the panels round it (large groups of cells)

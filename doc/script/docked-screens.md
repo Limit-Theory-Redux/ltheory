@@ -110,7 +110,7 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   a running project where its run is.
 - **Task details**: its kind, its target (station, item and how many more for Supply; station for
   Secure and Guard; a hostile ship for a bounty; a role, and for Fleet how many, for Build ship and
-  Fleet; for Build station its kind and what it is built beside, for Extend station
+  Fleet; for Build station its kind and what it is built beside, or the spot chosen on the map, for Extend station
   which one and the module; for Escort, the minutes escorts fly with
   the ship the player flies), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
