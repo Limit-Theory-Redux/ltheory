@@ -621,7 +621,7 @@ function PlanetTerrain:readWood(tile)
     local sum, tufts = 0, GRASS_TUFTS * GRASS_TUFTS
     for _ = 1, tufts do
         for _ = 1, 3 do bytes:readF32() end
-        sum = sum + math.floor(bytes:readF32() / 3200) / 15
+        sum = sum + math.floor(math.abs(bytes:readF32()) / 3200) / 15
     end
     return sum / tufts
 end
@@ -1404,7 +1404,7 @@ function PlanetTerrain:drawGrass(pass, f, it)
             ffi.copy(b.mWorldIT, it, 64)
             b.drawScale.x = r
             local u = b.drawUser
-            u[0] = Engine:getTime()
+            u[0], u[1], u[2] = Engine:getTime(), GRASS_STEP_M[1], GRASS_STEP_M[2]
             u[4], u[5], u[6], u[7] = gx, gy, GRASS_TUFTS, step
             u[8], u[9], u[10], u[11] = d.spacing, 1 / radiusM, GRASS_THIN_M, GRASS_FAR_M
             u[12], u[13], u[14], u[15] = cx, cy, cz, self.pxAngle or 1e-3

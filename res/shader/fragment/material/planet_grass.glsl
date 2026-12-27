@@ -3,13 +3,15 @@
    (include/planet_sun_shadow), the sky's, the nebula's from all round. The clear air between it and the
    eye is left out, as grass is only drawn near; the haze of its weather (include/planet_weather) is not.
    - Colour: the world's plants' (`plantColor`), green to yellow by the tuft's tint as the ground's plants
-     are, darker toward the root (the tuft shades itself), paler at the tip.
-   - Light: a blade lit on both faces, some of it toward the ground's up (a tuft is many blades), and the
+     are, paler at the tip.
+   - Light: a blade lit on both faces, most of it as the ground it stands on is (a tuft is many blades), and the
      light through it when the star is behind it.
+   - Root: the ground's plants' colour in the ground's light, so a blade grows out of them without an edge.
+   - Snow round it lights it from below: half of what a standing blade sees is the ground.
    - Winter: straw where the cold half of the year has withered it; new snow round its foot and caught on its blades.
-   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's up, as long as the
-     blade is high (metres); `vertPos` x the share of the sky its ground sees, y the wood's
-     crowns over it (gen/terrain_scatter).
+   - Input from the vertex stage: `uv` x how far up the blade, y its tint; `vertNormal` the ground's normal, as long
+     as the blade is high (metres); `vertPos` x the share of the sky its ground sees, y the wood's crowns over it
+     (gen/terrain_scatter), z 1 where the year's snow lies round it.
 ----------------------------------------------------------------------------- */
 
 #include fragment
@@ -32,13 +34,20 @@
 
 #define radiusM (drawUser[6].y)
 
+// What the ground's plants' colour is times on the whole for the tangle they are (include/planet_ground).
+const float kTangle = 0.78;
+// The share of the light on it that snow sends back up.
+const float kSnowSends = 0.8;
+
 void main() {
   vec3 L = starDir;
   vec3 V = normalize(pos - eye);
-  vec3 up = normalize(vertNormal);
+  vec3 up = normalize(pos - mWorld[3].xyz);
+  vec3 ground = normalize(vertNormal);
   vec3 N = normalize(normal);
   if (dot(N, V) > 0.0) N = -N;
   float along = uv.x;
+  float root = 1.0 - smoothstep(0.0, 0.45, along);
   float tint = saturate(uv.y);
 
   float tall = length(vertNormal);
@@ -47,11 +56,13 @@ void main() {
   PlanetClimate cl = weatherClimate(hasClimate > 0.5 ? climatePlace(nP) : nP, groundM);
   float withered = hasClimate > 0.5 ? max(grassWithered(cl), grassParched(groundWater(cl))) : 0.0;
   vec3 albedo = mix(plantColor, dryColor * 0.75, withered) * mix(vec3(0.85, 1.0, 0.95), vec3(1.25, 1.15, 0.75), tint);
-  albedo *= mix(0.6, 1.0, pow(along, 0.6)) * mix(1.0, 1.25, smoothstep(0.7, 1.0, along));
+  albedo *= mix(1.0, kTangle, root) * mix(1.0, 1.25, smoothstep(0.7, 1.0, along));
+  float snowed = vertPos.z;
   if (air > 0.0) {
     float fresh = snowFallen(nP, cl) / kSnowNew;
     float caught = 0.75 * snowCover(fresh, kSnowNew, 0.03) * smoothstep(0.1, 0.7, along + 0.4 * abs(dot(N, up)));
     albedo = mix(albedo, kFreshSnow, max(caught, smoothstep(0.0, 0.02, fresh - along * tall)));
+    snowed = max(snowed, snowCover(fresh, kSnowNew, 0.03));
   }
 
   float shadow = planetSunShadow(pos, up, L);
@@ -69,16 +80,21 @@ void main() {
   if (air > 0.0) w = weatherAt(nP, groundM, upL);
   vec2 misted = mistLight(w.mist, upL);
   shadow *= over.x * misted.x * woodsLight(vertPos.y, kWoodTall, 1.0, upL).x;
-  float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
+  float level = max(dot(ground, L), 0.0);
+  float lit = mix(max(dot(N, L), 0.0), level, mix(0.7, 1.0, root)) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
-  float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
+  float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator * (1.0 - root);
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
+  vec3 groundLit = sun * beamT * shadow * level * terminator;  // the light on the ground round it
   // The sky's light, as the ground's: over the share of the sky the ground sees.
   if (air > 0.0) {
-    vec3 level = beamT * max(upL, 0.0) * (ringed.x / ringed.y);
-    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y;
-    color += albedo * sunSky * skyLit * (0.5 + 0.5 * along) * vertPos.x;
+    vec3 starLit = beamT * max(upL, 0.0) * (ringed.x / ringed.y);
+    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), starLit, over.y) + starLit * over.x * misted.y;
+    skyLit *= sunSky * vertPos.x;
+    color += albedo * skyLit * mix(0.5 + 0.5 * along, 1.0, root);
+    groundLit += skyLit;
   }
+  color += albedo * groundLit * (0.5 * kSnowSends * snowed);
   vec3 skyLight = skyBrightness * linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;
 
