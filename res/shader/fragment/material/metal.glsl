@@ -6,6 +6,7 @@
 #include math
 #include draw_block
 #include fade
+#include hull_cut
 
 #define scale (drawScale.x)
 // The metres one tile of the metal texture covers (as on a generated hull, shiphull.glsl): the mesh is
@@ -29,6 +30,7 @@ uniform sampler2D texSpec;
 
 void main() {
   fadeOut();
+  cutHull();
   vec3 N = normalize(normal);
   vec3 uvw = abs(vertPos.xyz) * (scale * 1.0e4 / METAL_TILE_M);
   vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);
@@ -81,10 +83,18 @@ void main() {
   c *= 3.0 * radians(360.0);
   c *= uv.x;
 
+  float material = Material_Metal;
+  // The gas of the opening it sinks into, along the cut.
+  vec3 gas;
+  if (cutGlow(vertPos, gas)) {
+    c = gas;
+    material = Material_NoShade;
+  }
+
   setAlbedo(c);
   setAlpha(1.0);
   setDepth();
   setNormal(N);
   setRoughness(gloss);
-  setMaterial(Material_Metal);
+  setMaterial(material);
 }

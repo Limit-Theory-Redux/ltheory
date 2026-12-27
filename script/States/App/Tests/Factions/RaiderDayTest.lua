@@ -289,6 +289,8 @@ function steps.prey(self)
         self.hauler:get(CoreComponents.Health):setMaxHealth(1e7)
         self.hauler:get(CoreComponents.Health):setCurrentHealth(1e7)
         InventoryManager:add(self.hauler:get(Economy.Inventory), self.item, CARGO)
+        -- One raider can't hold a ship that has a travel drive (`HoldUp`).
+        self.hauler:remove(ConstructComponents.TravelDrive)
         return
     end
     local captain = PeopleManager:commandOf(self.hauler, Economy.EconomyAgent)

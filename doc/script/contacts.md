@@ -20,8 +20,10 @@ A row holds:
 The index reads the rows again on the first question after a change. A change is either a physics
 step (`Physics.StepsTaken`) or a `Targetable` added or removed (`Registry:changesOf`). Every
 reader between two steps sees the same rows, and a step's rows are read only once, however many
-systems ask. A list or row the index has handed out stays as it was when the index reads again;
-readers do not change them.
+systems ask. A list or row the index has handed out stays as it was when the index reads again in the
+same step or the next one. After that the index refills it, so a battle's contacts are read without
+making new tables each frame. Readers do not change the lists and rows, and do not keep them: what a
+reader needs for longer, it copies or takes from the row's entity.
 
 A `Targetable` turned on or off, or given another team, is seen after the next step. A system that
 moves a contact outside a physics step, and needs the move seen at once, calls `invalidate`.

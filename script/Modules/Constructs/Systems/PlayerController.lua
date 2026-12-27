@@ -517,14 +517,20 @@ end
 
 --- The share of its turn rate the ship has: all of it without the travel drive, `travelDrive.turnShare`
 --- under it. It goes from one to the other as the drive charges and once it stops, no quicker than the
---- ship's own turns ease out and build up.
+--- ship's own turns ease out and build up. The charge that hits knock out doesn't give the turn rate back.
 ---@param dt number
 ---@param flightCtrl ShipFlightControlComponent
 ---@return number
 function PlayerController:driveTurnShare(dt, flightCtrl)
     local drive = self.ship:get(ConstructComponents.TravelDrive)
     local profile = ConstructComponents.FlightProfile.ProfileOf(self.ship)
-    local hold = SteeringResponse.slew(flightCtrl:getDriveHold(), drive and drive:getChargeProgress() or 0,
+    local state, before, held = drive and drive:getState(), flightCtrl:getDriveHold(), 0
+    if state == "active" then
+        held = 1
+    elseif state == "charging" then
+        held = math.max(before, drive:getChargeProgress())
+    end
+    local hold = SteeringResponse.slew(before, held,
         1 / profile.turnEaseS, 1 / profile.turnBuildS, dt)
     flightCtrl:setDriveHold(hold)
     return 1 - hold * (1 - Config.game.travelDrive.turnShare)

@@ -116,7 +116,9 @@ deterministic identity in `ProceduralCatalog`.
   strikes the bubble too, where its way in meets the shell (`ShieldSystem:shellAt`),
   or the hull's plates once the shield is down (`DebrisImpact`). `ImpactGlareTest` holds the
   player's ship under a hail of hits and checks that the picture stays near
-  its brightness without them.
+  its brightness without them. While a ship's travel drive charges, its whole bubble shows faintly and draws in
+  toward the hull (`ShieldSystem:drawIn`), as far as the charge; it stays there until the drive lets go. Shots
+  stop at it where it is.
 - **Explosions**: `Shared/Helpers/VacuumBlast.lua` draws every one, from its age alone: hot gas,
   marched (`effect/vacuum_blast.glsl`), and solid pieces
   (`include/flying_piece.glsl`, `effect/blast_pieces.glsl`): from near by a tumbling stone broken into flat
@@ -175,7 +177,10 @@ and the fights of virtual ships.
 - `shieldMultiplier` counts for what the shield takes, `hullMultiplier` for the
   armor and the hull.
 - `DamageChain.deal` returns what each layer took. Who hit whom
-  (`DamageEvents`), sparks and lights are the caller's.
+  (`DamageEvents`, with the shield's part of the damage), sparks and lights are
+  the caller's.
+- A hit knocks charge out of a travel drive that charges or runs, less when the
+  shield takes it ([flight](flight.md#hits-on-the-drive)).
 - A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
 - A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull.
 

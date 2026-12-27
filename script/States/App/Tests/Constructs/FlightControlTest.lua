@@ -21,6 +21,10 @@ local NavAgentHelper        = require("Shared.Helpers.NavAgentHelper")
 local PlanFlight            = require("Shared.Helpers.PlanFlight")
 local PlayerController      = require("Modules.Constructs.Systems.PlayerController")
 local ShipActions           = require("Input.ActionBindings.ShipActions")
+local CoreComponents        = require("Modules.Core.Components")
+local DamageEvents          = require("Shared.Helpers.DamageEvents")
+local Fitting               = require("Modules.Fitting")
+local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
 
 ---@class ConstructsFlightControlTest: Application
 local FlightControlTest = Subclass("ConstructsFlightControlTest", Application)
@@ -80,6 +84,10 @@ local HELD            = 0.01
 local SETTLE_S        = 8
 -- A frame of a game running at 10 a second.
 local SLOW_STEP       = 0.1
+-- A fighter's average fire from afar at a small or narrow ship, damage a second, and how long a drive under fire
+-- gets to charge before the fire counts as holding it.
+local FIGHTER_FIRE    = 18
+local HELD_S          = 60
 
 local Engage    = Enums.TravelDriveRequest.Engage
 local Disengage = Enums.TravelDriveRequest.Disengage
@@ -268,6 +276,8 @@ function FlightControlTest:onInit()
     self:checkThrust()
     self:checkTorque()
     self:checkDriveRequests()
+    self:checkDriveHits()
+    self:checkDriveUnderFire()
     self:checkDriveSpeedCap()
     self:checkDriveClimb()
     self:checkResponseTimes()
@@ -534,6 +544,108 @@ function FlightControlTest:checkDriveRequests()
     self:check(ship.drive:getState() ~= "charging" and ship.drive:getState() ~= "active",
         "a disengage request cancels charging")
     self:despawn(ship)
+end
+
+---What a hit takes from a drive that charges or runs, and what the charge left does.
+function FlightControlTest:checkDriveHits()
+    local cfg = Config.game.travelDrive
+    local ship = self:spawnShip()
+    ship.entity:add(CoreComponents.Health(1000))
+    local full = 1000 * cfg.hitShare.small
+    local function hit(amount, absorbed, heat) DamageEvents:report(ship.entity.id, nil, amount, absorbed, heat) end
+
+    hit(full)
+    ship.input:setDriveRequest(Engage)
+    self:step(STEP)
+    self:check(ship.drive:getState() == "charging", "a hit before it charges costs a drive nothing")
+    ship.drive:setChargeTime(cfg.chargeRequired * 0.6)
+    hit(full * 0.2, full * 0.2)
+    self:check(close(ship.drive:getChargeProgress(), 0.6 - 0.2 * cfg.shieldHitShare, RELATIVE_TOLERANCE),
+        "a hit the shield takes knocks out a small piece of the charge", tostring(ship.drive:getChargeProgress()))
+    ship.drive:setChargeTime(cfg.chargeRequired * 0.6)
+    hit(full * 0.2)
+    self:check(close(ship.drive:getChargeProgress(), 0.4, RELATIVE_TOLERANCE), "a hit on the hull a large one",
+        tostring(ship.drive:getChargeProgress()))
+    hit(full, 0, true)
+    self:check(close(ship.drive:getChargeProgress(), 0.4, RELATIVE_TOLERANCE), "a star's heat none")
+
+    -- Running: slower with less charge, filled again in time, stopped when empty.
+    self:check(self:stepUntil(function() return ship.drive:isActive() end), "it charges on after hits")
+    ship.drive:setCurrentMult(HIGH_MULT)
+    ship.input:setDriveSpeedCap(HIGH_MULT)
+    local whole = TravelDriveSystem:targetMultOf(ship.entity)
+    ship.input:setDriveSpeedCap(nil)
+    local open = TravelDriveSystem:targetMultOf(ship.entity)
+    hit(full * 0.5)
+    self:check(whole == HIGH_MULT and close(TravelDriveSystem:targetMultOf(ship.entity), open ^ 0.5, RELATIVE_TOLERANCE),
+        "half its charge gives a drive half its speed on a log scale")
+    for _ = 1, math.ceil(0.5 * cfg.chargeRequired / STEP) + 1 do self:step(STEP) end
+    self:check(ship.drive:getChargeProgress() == 1, "the reactor fills it again", tostring(ship.drive:getChargeProgress()))
+    hit(full * 1.1)
+    self:step(STEP)
+    self:check(not ship.drive:isActive(), "an empty drive stops", ship.drive:getState())
+    self:despawn(ship)
+end
+
+---The shield a ship of `kind` is built with: what its loadout's shield generators hold.
+---@param kind ShipKindDefinition
+---@return number
+local function shieldOf(kind)
+    local designs, shield = Fitting.FittingData.get().designs, 0
+    for _, id in ipairs(Fitting.Loadouts.get()[kind.name].internal) do
+        shield = shield + (designs[id].stats.maxShield or 0)
+    end
+    return shield
+end
+
+---Seconds a ship of `kind` takes to charge its drive under steady fire, that starts `before` seconds earlier (as it
+---does for a ship that leaves a station); nil when the fire holds it.
+---@param kind ShipKindDefinition
+---@param fire number Damage a second
+---@param before number
+---@return number|nil
+function FlightControlTest:chargeUnderFire(kind, fire, before)
+    local ship = self:spawnShip(Enums.FlightProfile[kind.flightProfile])
+    ship.entity:add(CoreComponents.Health(kind.hullHealth))
+    ship.entity:add(ConstructComponents.Targetable()):setSizeClass(kind.sizeClass or "small")
+    ship.drive:setStrength(kind.driveStrength)
+    local shield, seconds = shieldOf(kind), 0
+    local function step()
+        local absorbed = math.min(shield, fire * STEP)
+        shield = shield - absorbed
+        DamageEvents:report(ship.entity.id, nil, fire * STEP, absorbed)
+        self:step(STEP)
+    end
+    for _ = 1, math.floor(before / STEP) do step() end
+    ship.input:setDriveRequest(Engage)
+    repeat
+        step()
+        seconds = seconds + STEP
+    until ship.drive:isActive() or seconds > HELD_S
+    local charged = ship.drive:isActive()
+    self:despawn(ship)
+    return charged and seconds or nil
+end
+
+---How many pirates hold a trader: one never does, two or three hold a hauler, a freighter takes a raid.
+function FlightControlTest:checkDriveUnderFire()
+    local leaving = Config.game.travelDrive.stationStretchS
+    local function check(name, fighters, before, held)
+        local kind = ShipKinds[name]
+        local seconds = self:chargeUnderFire(kind, fighters * FIGHTER_FIRE, before)
+        self:check((seconds == nil) == held, string.format("%d fighters %s a %s%s", fighters, held and "hold" or "don't hold",
+            kind.name, before > 0 and " that leaves a station" or ""), seconds and string.format("%.1f s", seconds) or "held")
+    end
+    check("Miner", 1, 0, false)
+    check("Miner", 2, 0, true)
+    check("Hauler", 1, leaving, false)
+    check("Hauler", 2, 0, false)
+    check("Hauler", 2, leaving, true)
+    check("Hauler", 3, 0, true)
+    check("Freighter", 3, leaving, false)
+    check("Freighter", 5, leaving, true)
+    check("Freighter", 6, 0, false)
+    check("Freighter", 9, 0, true)
 end
 
 ---The multiplier of a drive that starts at `HIGH_MULT` under a cap, after `seconds` of
