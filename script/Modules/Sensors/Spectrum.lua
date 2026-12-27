@@ -73,8 +73,10 @@ function Spectrum.add(row, shape, strength)
     for i = 1, BINS do row[i] = row[i] + shape[i] * strength end
 end
 
--- `row` divided by its sum.
-local function normalised(row)
+--- Scales a row so that it adds up to 1, a shape.
+---@param row number[] written over
+---@return number[] row
+function Spectrum.normalise(row)
     local sum = 0
     for i = 1, BINS do sum = sum + row[i] end
     for i = 1, BINS do row[i] = row[i] / sum end
@@ -85,14 +87,15 @@ end
 --- stretch of WINDOW bins.
 ---@param decade number its middle
 ---@param width number its standard deviation, in powers of ten
+---@param within number|nil the power of ten in the middle of that stretch; its own middle by default
 ---@return number[]
-function Spectrum.hump(decade, width)
-    local row, middle = Spectrum.new(), Spectrum.binOf(decade)
+function Spectrum.hump(decade, width, within)
+    local row, middle = Spectrum.new(), Spectrum.binOf(within or decade)
     for i = math.max(1, middle - HUMP_REACH), math.min(BINS, middle + HUMP_REACH) do
         local x = (Spectrum.decadeOf(i) - decade) / width
         row[i] = math.exp(-0.5 * x * x)
     end
-    return normalised(row)
+    return Spectrum.normalise(row)
 end
 
 local thermals = {}
@@ -114,7 +117,7 @@ function Spectrum.thermal(kelvin)
         -- Below a thousandth exp(x) - 1 is x; past 500 the hump is long over
         row[i] = x > 500 and 0 or x ^ 4 / (x < 1e-3 and x or math.exp(x) - 1)
     end
-    thermals[step] = normalised(row)
+    thermals[step] = Spectrum.normalise(row)
     return row
 end
 

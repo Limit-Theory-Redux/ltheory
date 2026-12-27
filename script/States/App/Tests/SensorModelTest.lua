@@ -5,8 +5,8 @@ is tuned to and against reference readings of a fixed scene.
 - The hull table: for a 20 m ship drawing 50 MW in open space, the distances
   at which each hull hears it (L1), classes it (L2), sees who it is (L3), reads
   it with a scan (L3, L4) and finds it with a pulse, and how far the hull's
-  pulse and its own power draw are heard. The frigate gives the 1.0 spec's
-  sensor table (L1 50 km, L2 10 km, L3 2 km, L4 200 m).
+  pulse is heard. The frigate gives the 1.0 spec's sensor table (L1 50 km,
+  L2 10 km, L3 2 km, L4 200 m).
 - Scans by size: each hull's scan reads a 150 m ship at 7.5 times the 20 m
   ship's distances and an 8 m one at 0.4 times.
 - The reference scene (a star, a planet, a station, a freighter, a fighter
@@ -25,8 +25,7 @@ is tuned to and against reference readings of a fixed scene.
 - The tuning panel's strip (SensorTuning.strip): in the stretch an object is
   heard by, what it shows over the noise it shows is the SNR of the reading.
 - Behaviour over time: a pulse makes the wreck in a nebula a contact, a scan
-  reads its next tier after the scan time and heats the sensor, a ship heats
-  up while it fires.
+  reads its next tier after the scan time.
 
 Run it from the repository root:
 
@@ -51,11 +50,11 @@ local SensorModelTest = Subclass("SensorModelTest", Application)
 local DEG = math.pi / 180
 
 -- Reference distances: hears it, class, sees who, scan L3, scan L4, pulse
--- finds it, pulse heard, you're heard.
+-- finds it, pulse heard.
 local HULL_TABLE = {
-    fighter = { "35 km", "2.3 km", "458 m", "632 m", "63 m", "28 km", "100 km", "22 km" },
-    frigate = { "50 km", "10 km", "2.0 km", "2.0 km", "200 m", "50 km", "224 km", "50 km" },
-    capital = { "100 km", "57 km", "6.3 km", "8.9 km", "894 m", "106 km", "500 km", "158 km" },
+    fighter = { "35 km", "2.3 km", "458 m", "632 m", "63 m", "28 km", "100 km" },
+    frigate = { "50 km", "10 km", "2.0 km", "2.0 km", "200 m", "50 km", "224 km" },
+    capital = { "100 km", "57 km", "6.3 km", "8.9 km", "894 m", "106 km", "500 km" },
 }
 
 -- The reference scene, top down: distance (m) and bearing (degrees) from the
@@ -211,7 +210,7 @@ local function checkHullTable()
         local state = SensorModel.newState(dials)
         local g = SensorModel.ranges(state, referenceShip(20))
         local row = { g.detect, g.classify, g.identify, g.scan3, g.scan4, g.pulse,
-            SensorModel.heardWithin(dials.power), SensorModel.heardWithin(dials.ownMw) }
+            SensorModel.heardWithin(dials.power) }
         for i, d in ipairs(row) do
             local got, want = SensorText.distance(d), HULL_TABLE[hull][i]
             check(got == want, "hull table, %s column %d: %s, expected %s", hull, i, got, want)
@@ -440,7 +439,7 @@ local function checkOverTime()
     for _ = 1, steps do SensorModel.step(state, SensorModel.evaluate(state), 0.5) end
     check(SensorModel.evaluate(state)[wreck].tier == 0, "nebula: the pulse echo didn't fade")
 
-    -- The capital ship's scan reads the wreck's L4 after one scan time, and heats it up
+    -- The capital ship's scan reads the wreck's L4 after one scan time
     state = newState("capital")
     wreck = state.objects[8]
     state.target, state.scanning = wreck, true
@@ -455,7 +454,6 @@ local function checkOverTime()
     check(math.abs(t - state.dials.scanTime) < 2 * dt, "scan: took %.1f s, expected %.1f s", t, state.dials.scanTime)
     r = SensorModel.evaluate(state)[wreck]
     check(r.tier == 4 and r.why == "full scan read", "scan: the wreck shows L%d '%s'", r.tier, r.why)
-    check(close(state.heat, SensorModel.constants.heatUp * t), "scan: heat %.3f after %.1f s", state.heat, t)
 
     -- A scan that is let go, or whose target is out of view, falls back as fast as it came
     state = newState("capital")
@@ -484,14 +482,6 @@ local function checkOverTime()
     local plain, strong = SensorModel.ranges(state, wreck), SensorModel.ranges(state, wreck, dials)
     check(math.abs(strong.scan4 / plain.scan4 - 3) < 0.05, "scan gain 9: L4 from %.0f m, %.0f m without", strong.scan4,
         plain.scan4)
-
-    -- A ship firing heats up, and cools down after
-    local fighter = { kind = "ship", label = "Fighter", pos = { x = 0, y = 0, z = 1e4 }, radius = 8, mw = 8, activity = "firing", hot = 0 }
-    for _ = 1, 12 do SensorModel.stepObjectHeat(fighter, 0.5) end
-    check(fighter.hot == 1, "heat: a firing ship at %.2f after 6 s, expected 1", fighter.hot)
-    fighter.activity = "idle"
-    SensorModel.stepObjectHeat(fighter, 2)
-    check(close(fighter.hot, 0.8), "heat: an idle ship at %.2f after cooling 2 s, expected 0.8", fighter.hot)
 end
 
 function SensorModelTest:onInit()

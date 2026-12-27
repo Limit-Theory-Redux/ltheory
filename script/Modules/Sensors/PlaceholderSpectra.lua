@@ -1,6 +1,6 @@
--- A stand-in spectrum for what has none of its own (a ship, a station, a wreck,
--- a lone asteroid): three narrow humps, by its power draw, its heat, and the
--- light it reflects, as if it were in the Sun's light at 1 AU.
+-- A stand-in spectrum for what has none of its own (a wreck, a lone asteroid, a
+-- hull without modules): three narrow humps, by its power draw, its heat, and
+-- the light it reflects, as if it were in the Sun's light at 1 AU.
 
 local BodySpectra = require("Modules.Sensors.BodySpectra")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
@@ -33,6 +33,17 @@ function PlaceholderSpectra.powerStrength(mw)
     return C.powerPerMw * mw
 end
 
+--- The shape of the power hump.
+PlaceholderSpectra.POWER = POWER
+
+--- How strong the heat of a power draw is, at 10 km.
+---@param mw number
+---@param hot number how hot it runs, 0 to 1
+---@return number
+function PlaceholderSpectra.heatStrength(mw, hot)
+    return C.heatPerMw * mw * (1 + C.hotHeat * hot)
+end
+
 --- How strong each hump of an object is, at 10 km. A cloak hides its light.
 ---@param o SensorObject
 ---@return number power, number heat, number light
@@ -40,7 +51,7 @@ function PlaceholderSpectra.strengths(o)
     local mw = o.mw or 0
     local cloaked = o.kind == "ship" and o.activity == "cloak"
     return PlaceholderSpectra.powerStrength(mw),
-        C.heatPerMw * mw * (1 + C.hotHeat * (o.hot or 0)),
+        PlaceholderSpectra.heatStrength(mw, o.hot or 0),
         cloaked and 0 or BodySpectra.strength(o.radius or 0, SensorKinds[o.kind].reflects)
 end
 

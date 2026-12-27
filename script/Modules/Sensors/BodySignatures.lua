@@ -15,6 +15,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local BodySpectra         = require("Modules.Sensors.BodySpectra")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorKinds         = require("Modules.Sensors.SensorKinds")
+local StarLight           = require("Modules.Sensors.StarLight")
 
 local BodySignatures = {}
 
@@ -29,10 +30,6 @@ local function valueOf(entity, component, getter)
     return c and c[getter](c)
 end
 
-local function placeOf(entity)
-    return entity:get(PhysicsComponents.Transform):getPos()
-end
-
 --- The name of a body as the player knows it.
 ---@param entity Entity
 ---@param what string "star", "planet" or "moon"
@@ -41,30 +38,13 @@ local function nameOf(entity, what)
     return DiscoveryThings.shownName(entity, DiscoveryThings.fullName(what, entity))
 end
 
---- The light of every star at a place.
----@param pos Position
----@return BodyLight[], number flux all of it, in solar constants
-local function lightAt(pos)
-    local lights, flux = {}, 0
-    for star in Registry:view(CelestialComponents.Star) do
-        local luminosity = valueOf(star, CelestialComponents.Luminosity, "getLuminosity")
-        local kelvin = valueOf(star, CelestialComponents.Temperature, "getTemperature")
-        if luminosity and kelvin then
-            local light = { flux = StarHeat.flux(luminosity, pos:distance(placeOf(star))), kelvin = kelvin }
-            lights[#lights + 1] = light
-            flux = flux + light.flux
-        end
-    end
-    return lights, flux
-end
-
 --- The spectrum of a planet, a moon or a rock. One whose temperature isn't
 --- given has the one its starlight gives it.
 ---@param entity Entity
 ---@param albedo number
 ---@return number[]
 local function spectrumOf(entity, albedo)
-    local lights, flux = lightAt(placeOf(entity))
+    local lights, flux = StarLight.at(entity:get(PhysicsComponents.Transform):getPos())
     return BodySpectra.body {
         radius = entity:get(PhysicsComponents.Transform):getScale() / UniverseScaleConfig.globalScale,
         albedo = albedo,

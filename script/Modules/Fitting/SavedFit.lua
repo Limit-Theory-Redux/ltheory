@@ -59,7 +59,7 @@ local function moduleOf(saved, slot, data, ctx)
         ctx:warn("a saved module's own numbers don't check here, it has its design's: %s", problems[1])
         built = design
     end
-    local module = ShipModule.create(built, { health = saved.health })
+    local module = ShipModule.create(built, { health = saved.health, serial = saved.serial })
     if FitRules.fits(data, slot, module) then return module end
     ctx:missingContent("slot that takes the saved module", design.id .. " in " .. slot.type)
     return nil

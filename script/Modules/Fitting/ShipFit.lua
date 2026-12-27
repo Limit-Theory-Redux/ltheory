@@ -143,7 +143,7 @@ function ShipFit.sensorDials(ship)
     local sensor = stats.sensor
     return { sensitivity = sensor.sensitivity, resolution = sensor.resolution,
         response = sensor.heatBand and SensorModel.responses.whole or SensorModel.responses.gapped,
-        power = sensor.power, scanTime = stats.scanTime, ownMw = SensorModel.hulls.frigate.ownMw }
+        power = sensor.power, scanTime = stats.scanTime }
 end
 
 ---What the modules come to, with the power they get.

@@ -2,7 +2,7 @@ local MapMode = require("Modules.Map.MapMode")
 local SystemMarks = require("Modules.Map.Modes.SystemMarks")
 local CommandMarks = require("Modules.Map.Command.CommandMarks")
 
--- Who runs hot (the sensor model's heat, `CommandMarks.stepHeat`): every ship from cold blue through
+-- Who runs hot (by what their modules give off, `CommandMarks.heatNow`): every ship from cold blue through
 -- amber to white hot as it burns its engines or fires, and round each of the player's assets how far a
 -- heat sensor hears it now (a solid ring, growing as it heats) and how far anyone hears its power draw
 -- (dashed): what the enemy can know of it. Hot ships elsewhere pulse. The legend counts ships by heat.
@@ -16,7 +16,7 @@ local RAMP = {
 }
 local BANDS = {
     { key = "hot", name = "Hot", lo = 0.6, t = 0.85 },
-    { key = "warm", name = "Warm", lo = 0.15, t = 0.45 },
+    { key = "warm", name = "Warm", lo = 0.12, t = 0.45 }, -- a hull at rest stays below it
     { key = "cold", name = "Cold", lo = -1, t = 0.0 },
 }
 local EM = { 0.55, 0.7, 0.95 }
@@ -27,9 +27,9 @@ local function bandOf(hot)
     end
 end
 
--- Each ship's heat, stepped once a scan; the entries carry it for their colours.
+-- Each ship's heat, looked at once a scan; the entries carry it for their colours.
 local heat = CommandMarks.perScan(function(view)
-    local byId = CommandMarks.stepHeat(view)
+    local byId = CommandMarks.heatNow(view)
     for _, e in ipairs(view.entries or {}) do
         e.heat = e.entity and byId[e.entity.id] or nil
     end
@@ -94,9 +94,11 @@ return MapMode {
     bodyInfo = function(_, entry)
         if not entry.heat then return nil end
         local r, g, b = MapMode.ramp(RAMP, entry.heat)
-        local lines = { { "Heat", string.format("%s · %d %%", bandOf(entry.heat).name, math.floor(entry.heat * 100 + 0.5)), color = { r, g, b } } }
+        local lines = { { "Heat", string.format("%s · %d %%", bandOf(entry.heat).name,
+            math.floor(entry.heat * 100 + 0.5)), color = { r, g, b } } }
         if CommandMarks.isAsset(entry) then
-            lines[#lines + 1] = { "Heat heard within", CommandMarks.metres(CommandMarks.heatHeardWithin(entry, entry.heat)) }
+            local within = CommandMarks.heatHeardWithin(entry, entry.heat)
+            lines[#lines + 1] = { "Heat heard within", CommandMarks.metres(within) }
             lines[#lines + 1] = { "Power heard within", CommandMarks.metres(CommandMarks.powerHeardWithin(entry)) }
         end
         return lines

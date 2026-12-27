@@ -8,7 +8,9 @@ capacitor, a sensor array, cargo pods and so on. Each module sits in a slot on i
 Every ship and station is given its slots when it is built, and a ship its default loadout: the
 modules it starts with. The player sees them docked, on the Loadout screen. A ship flies, shields
 itself, senses and mines by [what its modules come to](#what-a-ship-gets-from-its-modules), as far as its
-reactor feeds them ([Power](power.md)); stations get no modules yet.
+reactor feeds them ([Power](power.md)), and what they draw is what others hear of it
+([Sensors](sensors.md#ships-and-stations)). A station has [modules](#a-stations-modules) too, which only
+its signature goes by.
 
 ## The data
 
@@ -40,7 +42,8 @@ A new starting design is one more entry in `ModuleDesignDefs`:
 ```
 
 `type` is a `ModuleTypeDefs` id and `size` is `sm`, `m`, `l` or `xl`. `power` is the MW drawn idle
-and fully working, `heat` a second fully working, `mass` in kg and `volume` in m3.
+and fully working, `heat` what it gives off fully working ([Heat](power.md#heat)), `mass` in kg and
+`volume` in m3.
 
 A stat's kind is `number` (at least 0), `flag` or `text`. An engine's thrust and a set of thrusters'
 forces are what the whole ship gets with one in every slot for them, in newtons; their torques are in
@@ -139,7 +142,7 @@ builds, `Player` for the player's ship. Every slot of a type that takes one modu
 reactor, maneuvering thruster and engine slots) gets the first design of that type at the slot's
 size, or the largest smaller one, unless the loadout names another for the slot type; then the
 loadout's internal modules go, in order, each into an empty slot of its own type, or the free slot when
-there is none. Weapon mounts are left to the ship's weapons, and stations get no modules.
+there is none. Weapon mounts are left to the ship's weapons.
 
 ```lua
 Frigate = {
@@ -270,7 +273,21 @@ shield, its hold, its mining lasers) are loaded.
   their shield and their hold move by what their modules give more or less.
 - A **save from before modules were saved** has ships with their default loadouts, and the mining laser
   they had.
-- Stations, drones and other hulls without a loadout have nothing to save.
+- Each module's **serial number** is saved with it, and the last one given out with the game
+  (`fitting.serials`), so a module made after a load gets a number of its own. In a save without them, modules
+  are numbered as they load.
+- Drones and other hulls without a loadout have nothing to save, and a station's modules are the same each time
+  it is built.
+
+## A station's modules
+
+Every station and asteroid base is built with the `Station` loadout (`StationFit`, from `StationGenerator` and
+`AsteroidBaseConstruct`): the reactor its size has, and a shield generator, a sensor array, a computer and a
+comms relay in its free slots, as far as they fit. The last three always work, the shield generator while the
+shield recharges. They have a power budget of their own (`SlotsComponent:getPower`), and say what a sensor hears
+of the station. Nothing else goes by them: its shield's strength and its guns are its spawner's, and what it
+produces is its production's. Its modules' serial numbers go by its hull's seed, so it sounds the same each time
+it is built.
 
 ## Mass
 
@@ -303,6 +320,8 @@ is its own, so a load barely changes how long a trip takes.
   cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
+- `Fitting/ModuleSpectraTest` checks what modules give off, and that they are numbered
+  ([Sensors](sensors.md#ships-and-stations)).
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
 - `Fitting/ModuleDamageTest` hits a ship from all sides, with a shot and with a beam, the larger warships all
   over, and a miner at a mining laser the player found, and checks which module

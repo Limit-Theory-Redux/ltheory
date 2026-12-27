@@ -2,6 +2,8 @@ local Registry            = require("Core.ECS.Registry")
 local NavComponents       = require("Modules.Navigation.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local BodySignatures      = require("Modules.Sensors.BodySignatures")
+local HullGlow            = require("Modules.Sensors.HullGlow")
+local HullSignatures      = require("Modules.Sensors.HullSignatures")
 local SensorComponents    = require("Modules.Sensors.Components")
 local SensorModel         = require("Modules.Sensors.SensorModel")
 local SensorSignatures    = require("Modules.Sensors.SensorSignatures")
@@ -27,9 +29,10 @@ local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
 --- seen. Once per the sensor's interval, or at once for a requested pulse, it
 --- works the model out: fires the pulse, evaluates the model and moves the
 --- sensor's state on by the time since it last did (echoes fade, scans read,
---- heat). So the readings change at the sensor's pace while where its contacts
+--- memories age). So the readings change at the sensor's pace while where its contacts
 --- are and how far its scan has come follow every update. Signatures move on at
---- every update (ships' heat follows their activity), for all sensors alike.
+--- every update (a hull's spectrum follows what its modules do), for all
+--- sensors alike.
 ---
 --- A sensor sees each signature through a view of its own (its `pos` and the
 --- signature's `entity`), kept for as long as the signature exists, so pulse
@@ -149,8 +152,8 @@ function SensorSystem:update(dt)
         if signature:getRadius() == nil then
             signature:setRadius(self:radiusOf(entity))
         end
-        signature:step(dt)
         local pos = self:positionOf(entity)
+        signature:step(dt, pos)
         if pos then
             signatures[#signatures + 1] = { entity = entity, signature = signature, pos = pos }
         end
@@ -164,6 +167,7 @@ function SensorSystem:update(dt)
             local due, elapsed = sensor:tick(dt)
             if due then self:workOut(sensor, elapsed) end
             self:scan(entity, sensor, dt)
+            self:hearOwn(entity, sensor:getState(), dt)
             self:follow(sensor, origin)
         end
     end
@@ -217,6 +221,21 @@ function SensorSystem:recall(entity, state, view)
     if not ship or ship.id ~= entity.id then return end
     local record = view.entity:get(SensorComponents.ScanRecord)
     if record then SensorModel.remember(state, view, record:getLevel()) end
+end
+
+--- Brings what others hear of a sensor's ship up to date: the power it draws and how hot it runs, as its
+--- signature says, or else by its modules.
+---@param entity Entity
+---@param state SensorState
+---@param dt number
+function SensorSystem:hearOwn(entity, state, dt)
+    local signature = entity:get(SensorComponents.SensorSignature)
+    if signature then
+        state.ownMw, state.heat = signature:getPowerDraw(), signature:getHeat()
+        return
+    end
+    state.ownMw = HullSignatures.drawOf(entity)
+    state.heat = HullGlow.follow(state.heat, HullSignatures.levelOf(entity, self:radiusOf(entity)), dt)
 end
 
 --- Moves the sensor's aimed scan on, and tells the ship's power how hard its sensor works: the array while

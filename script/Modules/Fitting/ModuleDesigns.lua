@@ -6,11 +6,13 @@
 ---Design: doc/script/fitting.md
 
 local FittingData = require("Modules.Fitting.FittingData")
+local ShipModule = require("Modules.Fitting.ShipModule")
 local SaveGame = require("Core.Save.SaveGame")
 
 local ModuleDesigns = {}
 
----Its save section, and what sets it back when another game begins.
+---Its save section, and what sets it back when another game begins: the designs, and the count of the modules
+---made from them.
 ModuleDesigns.SECTION = "fitting.designs"
 
 ---Adds a design to the running game's, as the last of its catalogue, so that it is no slot's default while
@@ -66,6 +68,9 @@ function ModuleDesigns.restore(saved, ctx)
     end
 end
 
-SaveGame.onBegin(ModuleDesigns.SECTION, FittingData.startDesigns)
+SaveGame.onBegin(ModuleDesigns.SECTION, function()
+    FittingData.startDesigns()
+    ShipModule.setLastSerial(0)
+end)
 
 return ModuleDesigns
