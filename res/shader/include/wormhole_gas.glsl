@@ -121,7 +121,8 @@ vec4 gasAt(vec3 p, float foot) {
   float rim = rimAt(), wide = rimWide() * mix(0.60 + 0.25 * whCalm, 1.75 - 0.45 * whCalm, thick);
   float off = rho - rim, out_ = max(off, 0.0);
   // Here and there the gas breaks outward, drawn out along its way.
-  float burst = whFray > 0.0 ? whFray * smoothstep(0.46, 0.68, gasNoise(vec3(n * 1.7, whSeed * 0.53
+  float bursts = whFray * smoothstep(0.1, 0.9, whOpen) * (1.0 - whLoose);
+  float burst = bursts > 0.0 ? bursts * smoothstep(0.46, 0.68, gasNoise(vec3(n * 1.7, whSeed * 0.53
       + 0.03 * whSeconds), 0.0).w) : 0.0;
   float r = length(vec2(off - out_ + out_ / (1.0 + 2.4 * burst), p.z * whFlat)) / wide;
 
