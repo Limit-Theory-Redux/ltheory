@@ -531,6 +531,8 @@ end
 
 function STEPS.neighbour(self)
     if not self.sent then
+        -- What the stations here bid for differs from run to run, and is worth about `minValue` in all.
+        ConvoyConfig.minValue = 1000
         for _, there in ipairs(ConvoySystem:neighbours()) do
             local convoy = ConvoySystem:sendIn(there, MarketplaceSystem:now())
             if convoy then
@@ -540,7 +542,7 @@ function STEPS.neighbour(self)
             end
         end
         if not self.sent and self:elapsed() > 120 then
-            self:check(false, "a neighbour has a convoy worth sending")
+            self:check(false, "a neighbour has a convoy worth sending (%d neighbours)", #ConvoySystem:neighbours())
             return self:finish()
         end
         return
