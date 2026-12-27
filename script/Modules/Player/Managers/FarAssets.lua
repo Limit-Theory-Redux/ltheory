@@ -48,7 +48,9 @@ local FarStations = require("Modules.Player.Managers.FarStations")
 ---Fleet jumps: ships of the player's following them (`AgentCommands`, "follow") within `carryM` go
 ---with them through a jump (`carry` as they leave, `landCarried` as they come out of the far gate),
 ---still following. A ship told to jump to another system (`AgentCommands`, "jump") flies to the gate
----toward it (`gateToward`) and goes on from there as a record in transit (`depart`), `jumpS` a jump.
+---toward it (`gateToward`) and goes on from there as a record in transit (`depart`), `jumpS` a jump. One that went
+---through a wormhole a ship opened (`queueOwn`) comes out of one too; a ship that went before the player's keeps its
+---order to follow, and stands at the far end when the player comes through (`landFleet`).
 ---
 ---What the player is building there, a new station's site or a station's extension, is kept with the
 ---project that pays for it and moved on by the time passed when they are back (`ConstructionSites`). So
@@ -95,6 +97,8 @@ end)
 ---@field to integer
 ---@field path integer[] The systems on its route, `from` and `to` included
 ---@field arriveAt number The economy's time it arrives
+---@field wormhole number|nil It went through a wormhole a ship opened, of this radius: it comes out of one
+---@field isLed boolean|nil It went before the player's ship through theirs, and waits for it at the far end
 
 ---@class FarAssetsWork
 ---@field index integer The ship's commander's index in the record (`EntitySerializer`)
@@ -122,6 +126,8 @@ end
 -- How much likelier a loss is in a system the history says is contested, or that no faction holds.
 FarAssets.dangerContested = 3
 FarAssets.dangerUnheld = 2
+-- How often the history is asked to take a ship that is through a wormhole nobody saw it go into, once a step.
+local OWN_TRIES = 3600
 -- Seconds of game time an order takes to reach a far ship, a jump between the player and it.
 FarAssets.linkS = 20
 -- Seconds of game time a far ship takes for a jump on an order: flying to the gate and the lane.
@@ -403,15 +409,15 @@ end
 ---How many ships and stations the player has away, in how many systems.
 ---@return integer ships, integer stations, integer systems
 function FarAssets:counts()
-    local ships, stations, systems = 0, 0, 0
+    local ships, stations, systems, onWay = 0, 0, 0, 0
     for _, records in pairs(self.bySystem) do
         if #records > 0 then systems = systems + 1 end
         for _, r in ipairs(records) do
             ships, stations = ships + r.ships - (r.lost or 0), stations + r.stations
         end
     end
-    for _, t in ipairs(self.travelling) do ships = ships + t.record.ships - (t.record.lost or 0) end
-    return ships, stations, systems
+    for _, t in ipairs(self.travelling) do onWay = onWay + t.record.ships - (t.record.lost or 0) end
+    return ships + onWay, stations, systems, onWay
 end
 
 ---The losses the player has not been told of, taken off the list.
@@ -727,21 +733,36 @@ function FarAssets:recall(system)
     return count, reachAt
 end
 
+---The body of a ship just loaded into the system, for a place of its own there. One that left asleep is loaded asleep,
+---where it was in the system it left: it wakes first, or it would go on from there.
+---@param ship Entity|nil
+---@return RigidBody|nil
+local function bodyToPlace(ship)
+    if not ship then return nil end
+    require("Modules.Presence").DormantShips:wake(ship)
+    local rb = ship:get(require("Modules.Physics.Components").RigidBody)
+    return rb and rb:getRigidBody() or nil
+end
+
 ---Puts a ship that came in on an order at the live system's edge toward the system it came from,
 ---before that gate's mouth when there is one, a little apart from others; it is seen to come out of it
 ---(`GatePassageSystem`).
 ---@param ship Entity
 ---@param from integer
 ---@param n integer How many came in before it
-function FarAssets:placeArrival(ship, from, n)
+---@param exit OwnWormhole|nil The wormhole it comes out of instead
+function FarAssets:placeArrival(ship, from, n, exit)
     local game = self.game
-    local PhysicsComponents = require("Modules.Physics.Components")
-    local rb = ship:get(PhysicsComponents.RigidBody)
-    local body = rb and rb:getRigidBody()
+    local body = bodyToPlace(ship)
     if not body or not game then return end
     local at
-    local gate = game.gates and game.gates[from]
-    if gate then
+    local gate = exit or game.gates and game.gates[from]
+    if exit then
+        -- Each has a place of its own, also those that come a little later.
+        exit.came = exit.came + 1
+        at = require("Modules.Travel.Systems.WormholeDriveSystem"):placeAt(exit.frame, exit.came,
+            body:getBoundingRadius())
+    elseif gate then
         local mouth, r, f, right = require("Modules.Travel.Managers.GateManager"):frameOf(gate)
         local out, side = r * (2 + math.floor(n / 3)), r * 0.8 * ((n + 1) % 3 - 1)
         at = Position(mouth.x + f.x * out + right.x * side, mouth.y + f.y * out + right.y * side,
@@ -791,14 +812,17 @@ function FarAssets:advance(now)
     for i = #self.travelling, 1, -1 do
         local t = self.travelling[i]
         local live = game and game.galaxySystem == t.to
-        if t.arriveAt <= now and not (live and jumping) then
+        local from = t.path[#t.path - 1] or t.from
+        -- Where ships come out of a wormhole, it has to open first.
+        local exit = t.wormhole and live and not jumping and t.arriveAt <= now
+            and require("Modules.Travel.Systems.WormholeDriveSystem"):exitFrom(from, t.wormhole) or nil
+        if t.arriveAt <= now and not (live and (jumping or t.wormhole and not exit)) then
             table.remove(self.travelling, i)
             t.record.paidTo = now
-            local from = t.path[#t.path - 1] or t.from
             if live then
                 local ship = self:load(t.record)
                 if ship then
-                    self:placeArrival(ship, from, arrived)
+                    self:placeArrival(ship, from, arrived, exit)
                     arrived = arrived + 1
                 end
             else
@@ -850,14 +874,23 @@ end
 ---@param to integer|nil
 ---@return Position|nil point, number reach, Entity|nil gate
 function FarAssets:gateToward(to)
-    local game = self.game
-    local here = game and game.galaxySystem
-    if not to or not here or to == here then return nil, 0 end
-    -- Next door there is a gate to: no route the player knows is needed.
-    local path = not (game.gates and game.gates[to]) and self:route(here, to)
-    local next = path and path[2] or game.gates and game.gates[to] and to
+    local next = self:nextToward(to)
     if not next then return nil, 0 end
     return self:departure(next)
+end
+
+---The system next door a ship jumps to first on its way to system `to`; nil when there is no route from the system
+---the player is in.
+---@param to integer|nil
+---@return integer|nil
+function FarAssets:nextToward(to)
+    local game = self.game
+    local here = game and game.galaxySystem
+    if not to or not here or to == here then return nil end
+    -- Next door there is a gate to: no route the player knows is needed.
+    if game.gates and game.gates[to] then return to end
+    local path = self:route(here, to)
+    return path and path[2] or nil
 end
 
 ---The point a ship flies to on its way out to the linked system `next` (in front of the gate there, else
@@ -913,7 +946,9 @@ function FarAssets:departQueued()
     local list = self.departing
     self.departing = {}
     for _, d in ipairs(list) do
-        if Registry:hasEntity(d.ship) and d.agent.command == "jump" and d.agent.commandSystem == d.to then
+        if d.door then
+            self:goOwn(d)
+        elseif Registry:hasEntity(d.ship) and d.agent.command == "jump" and d.agent.commandSystem == d.to then
             local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
             local ownership = d.ship:get(require("Modules.Economy.Components").Ownership)
             if player and ownership and ownership:getOwner() == player.id then
@@ -925,19 +960,69 @@ function FarAssets:departQueued()
     end
 end
 
+---@class FarAssetsDoor The wormhole a ship opened that others go through as well
+---@field radius number
+---@field leads boolean|nil Whether the player's ship opened it, and comes after them
+
+---A ship is through a wormhole that one opened to the linked system `next`: it goes on at the next step, as one
+---through a gate does (`queueDeparture`).
+---@param ship Entity
+---@param next integer
+---@param door FarAssetsDoor
+function FarAssets:queueOwn(ship, next, door)
+    for _, d in ipairs(self.departing) do if d.ship.id == ship.id then return end end
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    self.departing[#self.departing + 1] = { ship = ship, agent = agent, to = next, door = door }
+    if agent then agent.activity = "in the wormhole" end
+end
+
+---Takes a ship on that is through a wormhole (`queueOwn`): the player's as a record in transit, a faction's into the
+---history, which may have it wait. One that has waited too long comes back out of the wormhole
+---(`GatePassageSystem:sendBack`) and stays, its order standing.
+---@param d { ship: Entity, agent: EconomyAgentComponent|nil, to: integer, door: FarAssetsDoor, tries: integer|nil }
+function FarAssets:goOwn(d)
+    if not Registry:hasEntity(d.ship) then return end
+    local player = PlayerManager:getPlayer()
+    local ownership = d.ship:get(Economy.Ownership)
+    if player and ownership and ownership:getOwner() == player.id then
+        if d.agent then self:depart(d.ship, d.agent, d.to, d.door) end
+        return
+    end
+    if require("Modules.Factions.Systems.WarFrontSystem"):departed(d.ship, d.to) then return end
+    d.tries = (d.tries or 0) + 1
+    local isBack = require("Modules.Travel.Systems.GatePassageSystem"):comesTo(d.ship) ~= nil
+    if not isBack and d.tries < OWN_TRIES then self.departing[#self.departing + 1] = d end
+end
+
+---The route of a ship that is through a wormhole to `next`: on to where its order says, when that is farther.
+---@param here integer
+---@param next integer
+---@param agent EconomyAgentComponent
+---@return integer[]
+function FarAssets:routeOn(here, next, agent)
+    local path, last = { here, next }, agent.command == "jump" and agent.commandSystem or next
+    local rest = last ~= next and last ~= here and self:route(next, last)
+    for i = 2, rest and #rest or 0 do path[#path + 1] = rest[i] end
+    return path
+end
+
 ---A ship of the player's on a jump order reached the gate: its order ends, and it goes on as a record
 ---in transit to system `to` (`jumpS` a jump of the route), live again when it arrives where the player
 ---is, among that system's records elsewhere (`advance`). Returns the journey, or nil with no route.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@param to integer
+---@param door FarAssetsDoor|nil The wormhole it went through instead of a gate, to the linked system `to`; it goes on
+---from there on its order. One that went before the player's ship keeps its order to follow
 ---@return FarAssetsTravel|nil
-function FarAssets:depart(ship, agent, to)
+function FarAssets:depart(ship, agent, to, door)
     local here = self.game and self.game.galaxySystem
-    local path = here and self:route(here, to)
+    local path = here and (door and self:routeOn(here, to, agent) or self:route(here, to))
+    if path then to = path[#path] end
+    local isLed = door and door.leads and agent.command == "follow" or nil
     local found = path and self:collect({ [ship.id] = true })[1]
     local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
-    AgentCommands:lift(ship, agent)
+    if not isLed then AgentCommands:lift(ship, agent) end
     if not found then
         Log.Warn("FarAssets: %s can't jump for %s (%s)", tostring(ship), tostring(to), path and "not the player's" or "no route")
         return nil
@@ -945,7 +1030,12 @@ function FarAssets:depart(ship, agent, to)
     SaveGame.loadSchemas()
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     local record = self:write(here, found.root, found.only, now)
-    local journey = { record = record, from = here, to = to, path = path, arriveAt = now + self.jumpS * (#path - 1) }
+    local journey = { record = record, from = here, to = to, path = path, arriveAt = now + self.jumpS * (#path - 1),
+        wormhole = door and door.radius, isLed = isLed }
+    -- Each jump after the first takes it a full charge of its own.
+    if door and ship:get(require("Modules.Travel.Components").WormholeDrive) then
+        journey.arriveAt = journey.arriveAt + (#path - 2) * Config.game.wormholeDrive.chargeS
+    end
     self.travelling[#self.travelling + 1] = journey
     removeLive(found.root, found.only)
     self.notices[#self.notices + 1] = format("%s jumped for %s", record.names[1], self:systemName(to))
@@ -983,12 +1073,44 @@ function FarAssets:carry(leader)
     return ids
 end
 
+---Brings in the ships that went before the player's through the wormhole it opened, before the player sees the far
+---end: they stand round the way out, still following.
+---@param from integer
+---@param frame GatePassageFrame
+---@return integer count
+function FarAssets:landFleet(from, frame)
+    local here, now = self.game.galaxySystem, require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    local WormholeDriveSystem = require("Modules.Travel.Systems.WormholeDriveSystem")
+    local rot, count, waiting, landed = Quat.FromLookUp(frame.f, frame.u), 0, {}, {}
+    for _, t in ipairs(self.travelling) do
+        if t.isLed and t.from == from and t.to == here then
+            t.record.paidTo = now
+            local ship = self:load(t.record)
+            local body = bodyToPlace(ship)
+            if ship and body then
+                count = count + 1
+                body:setPos(WormholeDriveSystem:placeAt(frame, count, body:getBoundingRadius()))
+                body:setRot(rot)
+                body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+                landed[count] = ship
+            end
+        else
+            waiting[#waiting + 1] = t
+        end
+    end
+    self.travelling, self.landed = waiting, count
+    if self.game.playerShip then WormholeDriveSystem:keepBeside(self.game.playerShip, landed) end
+    if count > 0 then Log.Info("FarAssets: %d ships wait for the player at the far end of the wormhole", count) end
+    return count
+end
+
 ---Brings the ships that went through the jump with the player (`carry`) into the system they came
 ---to, after `leader` as it comes out of the gate: out of its mouth to their places behind it in a wedge, at its
 ---speed and heading, still following it (their order flies again on load).
 ---@param leader Entity
+---@param exit OwnWormhole|nil The wormhole the leader came out of, instead of a gate
 ---@return Entity[] ships
-function FarAssets:landCarried(leader)
+function FarAssets:landCarried(leader, exit)
     local carried = self.carried or {}
     self.carried = {}
     local out = {}
@@ -1007,20 +1129,28 @@ function FarAssets:landCarried(leader)
     for i, record in ipairs(carried) do
         record.paidTo = now
         local ship = self:load(record)
-        local rb = ship and ship:get(PhysicsComponents.RigidBody)
-        local sb = rb and rb:getRigidBody()
-        if sb then
+        local sb = bodyToPlace(ship)
+        if ship and sb then
             local gap = math.max(body:getBoundingRadius(), sb:getBoundingRadius()) * self.landSpacing
             local row, side = math.ceil(i / 2), (i % 2 == 1) and -1 or 1
             local back, across = gap * row, gap * row * side
+            if exit then
+                -- Beside the way out, after those that went first: the leader is too large to fly behind at once.
+                back, across = 0, 0
+                p = require("Modules.Travel.Systems.WormholeDriveSystem"):placeAt(exit.frame, (self.landed or 0) + i,
+                    sb:getBoundingRadius())
+            end
             sb:setPos(Position(p.x - forward.x * back + right.x * across, p.y - forward.y * back + right.y * across,
                 p.z - forward.z * back + right.z * across))
             sb:setRot(rot)
             sb:setVelocity(v, Vec3f(0, 0, 0))
-            GatePassageSystem:come(ship, gate, nil, v)
+            GatePassageSystem:come(ship, exit or gate, nil, not exit and v or nil)
             out[#out + 1] = ship
         end
     end
+    if exit then exit.came = (self.landed or 0) + #carried end
+    self.landed = 0
+    if exit then require("Modules.Travel.Systems.WormholeDriveSystem"):keepBeside(leader, out) end
     Log.Info("FarAssets: %d ships came through the jump with the player", #out)
     return out
 end

@@ -904,12 +904,15 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     local rowH = math.floor(22 * k)
     local pilotAction = s and (s.entry or (s.system and view:pilotTarget())) and view:pilotAction()
     local footer = pilotAction and 40 * k or 0
+    -- A system next door, for a ship that opens wormholes by itself.
+    local wormhole = view:wormholeAction()
+    if wormhole then footer = footer + (pilotAction and 30 or 40) * k end
     -- A battle: the player's ships can be sent there.
     local sendTitle, send
     if s and s.entry and s.entry.kind == "battle" then sendTitle, send = MapBattles.sendAction(s.entry) end
-    if send then footer = footer + (pilotAction and 30 or 40) * k end
+    if send then footer = footer + ((pilotAction or wormhole) and 30 or 40) * k end
     local battle = view.modeSet == "command" and s and s.entry and MapBattles.reportOf(s.entry) or nil
-    if battle then footer = footer + ((pilotAction or send) and 30 or 40) * k end
+    if battle then footer = footer + ((pilotAction or wormhole or send) and 30 or 40) * k end
     -- One of the player's fleet, on Command: what it can be told.
     local ordered = view.modeSet == "command" and s and s.entry and s.entry.own and s.entry.kind == "ship"
         and PlayerFleet:owns(s.entry.entity) and { s.entry.entity } or nil
@@ -969,6 +972,14 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
                 pilotAction == "engage" and (view:pilotJumps() and "JUMP THROUGH THE GATE" or "AUTOPILOT TO IT") or "CANCEL AUTOPILOT",
                 GeneralActions.AutoPilotToggle,
                 function() view:runPilotAction() end, pilotAction == "engage")
+            by = by + 30 * k
+        end
+        if wormhole then
+            local isStop = wormhole == "stop"
+            MapStyle.button(bx, by, bw, bh, isStop and "BREAK OFF THE WORMHOLE" or "OPEN A WORMHOLE THERE",
+                MapStyle.Button.Plain, pointerIn(bx, by, bw, bh), 12)
+            self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh,
+                action = function() view:runWormholeAction() end }
             by = by + 30 * k
         end
         if send then

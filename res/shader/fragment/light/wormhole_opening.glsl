@@ -21,7 +21,8 @@
    tunnel's mist.
 
    The values are include/wormhole_gas's, and drawUser[6]: z how much of its inside is drawn here, w how much of all
-   this is (0..1: from far off a point of light takes its place). */
+   this is (0..1: from far off a point of light takes its place). The normal matrix's first value: how many times
+   farther off than the opening its tunnel is drawn, 1 unless a ship is seen inside it. */
 
 in vec3 worldDir;
 
@@ -132,12 +133,23 @@ void main() {
   // What is in the opening, before it or behind it stands where it is.
   vec2 plane = planeAt(V);
   // The tunnel in it, or the mist behind it, stands in its plane.
-  bool isMouth = plane.y > 0.5 && drawUser[6].z < 1.0 && abs(scene / plane.x - 1.0) < 0.002;
-  bool isPast = isMouth || (plane.y > 0.5 ? scene > plane.x * 1.002 : scene > away);
+  float deep = max(mWorldIT[0].x, 1.0);
+  bool isMouth = plane.y > 0.5 && drawUser[6].z < 1.0 && abs(scene / (plane.x * deep) - 1.0) < 0.002;
+  // A ship inside it is seen through its hole as the tunnel is.
+  bool isIn = plane.y > 0.5 && deep > 1.0 && scene > plane.x * 1.002 && scene < plane.x * deep * 0.998;
+  bool isPast = isMouth || (plane.y > 0.5 ? scene > plane.x * deep * 1.002 : scene > away);
 
   // The picture behind it, bent.
   vec3 bent = vec3(0.0), toC = C / max(away, 1e-9);
-  float shown = 0.0, E = drawUser[5].x, facing = dot(V, toC);
+  // The way in shows through a hole with a torn edge, from close by and beside it too, where nothing is bent.
+  float shown = 0.0;
+  if (isMouth || isIn) {
+    vec3 in_ = V * plane.x - C;
+    vec3 x = drawUser[2].xyz;
+    shown = mouthEdge(vec2(dot(in_, x), dot(in_, cross(z, x))) / (R * max(drawUser[3].y, 1e-3)));
+    if (shown > 0.0) bent = skyThere(V, uv);
+  }
+  float E = drawUser[5].x, facing = dot(V, toC);
   // Without the picture bent, what isn't sky stays.
   bool bendsAll = drawUser[5].w > 0.5;
   if (E > 0.0 && facing > 0.05 && away > 0.2 * R && isPast && (bendsAll || isMouth || isSky(scene))) {
@@ -170,13 +182,7 @@ void main() {
         bent = skyThere(normalize(to), haze);
       }
       // Turned too little to see further out: the picture itself, so its edge never shows.
-      shown = 1.0 - smoothstep(0.8 * kBentFar, kBentFar, r);
-      // The way in shows through a hole with a torn edge.
-      if (isMouth) {
-        vec3 in_ = V * plane.x - C;
-        vec3 x = drawUser[2].xyz;
-        shown = mouthEdge(vec2(dot(in_, x), dot(in_, cross(z, x))) / (R * max(drawUser[3].y, 1e-3)));
-      }
+      if (!isMouth) shown = 1.0 - smoothstep(0.8 * kBentFar, kBentFar, r);
     }
   }
 

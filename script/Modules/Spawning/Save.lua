@@ -5,6 +5,7 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Spawning = require("Modules.Spawning.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local Travel = require("Modules.Travel.Components")
 local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -254,6 +255,7 @@ SaveArchetypes.define("spawner.ship", {
         if not ship:get(PhysicsComponents.GravityWell) then
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end
+        if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }

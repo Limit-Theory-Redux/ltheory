@@ -265,7 +265,7 @@ round its rim (`effect/gate_back`), and hides the ships in front of it.
 A ship large enough can open a wormhole without a gate (`OwnWormholeSystem:open`): its drive bends space ahead of its
 bow until that tears open, and holds the way open. Same gas and colours as round a travel drive and in a gate, but
 nothing built holds it: its rim is thick and torn, it breathes, streams of gas tie it to the ship, and it falls shut
-once the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWormhole` does.
+once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` in `ShipKindDefs`).
 
 | Phase (`OwnWormhole`) | Seconds | What shows |
 |---|---|---|
@@ -274,6 +274,40 @@ once the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWor
 | `open` | until it is let go of | Ships go through |
 | `close` | 4 | The rim draws in, one last glow. Never on a ship that is half through |
 | `trace` | 150 | A torn ring of gas that drifts apart and cools from blue to rose |
+
+**The jump** (`WormholeDriveSystem`, `Config.game.wormholeDrive`; the ship's `WormholeDriveComponent`):
+
+- It leads to a system next door on the galaxy map, without a gate. A full charge takes `chargeS` (180 s), and each
+  jump takes one of its own. Only the last `gatherS` (60 s) show: that is the `gather` phase.
+- The ship charges nowhere within `stationM` (30 km) of a station's hull, nor within `bodyRadii` (3) radii of a
+  planet's, moon's or star's surface. Coming that near while it charges breaks it off.
+- Hits knock charge out as they do of a travel drive (`TravelDriveMath.chargeLost`): damage worth `hitShare` of the
+  hull empties a full one. The gas that has gathered thins with it. A star's heat takes none.
+- It can be broken off until the wormhole tears open; the charge is lost. The travel drive stays off meanwhile.
+- The ship may move while it charges. If it is not in front of the open wormhole after `giveUpS` (60 s), that falls
+  shut and the charge is gone.
+- **The fleet goes first.** With the gas the wing the ship leads takes its places on both sides of the bow (the shape
+  `Vanguard`). Once the wormhole is open they go in, small ships first, in groups of `group`; the ship itself follows
+  as the last. Wing members farther off than `fleetM` (30 km) stay.
+- From the bridge the eye comes down to the ship's axis on the way in (`PlayerController:eyeToAxis`) and goes back to
+  its place once the ship is out at the far end: the opening is hardly wider than the ship, and from there the eye
+  would pass over its edge.
+- If the player's ship then does not go (it is destroyed, or flies past), the HUD says how many ships went ahead. They
+  arrive on their own after a jump's time (`FarAssets.jumpS`) and stay there with their order to follow. Recall on the
+  map brings them back, or the player comes to them. They follow again as soon as they are in the same system.
+- A faction's ship that the history can't take while a year is being worked out comes back out of the wormhole and keeps
+  its order. It is never left unseen.
+- **The far end** is a wormhole too, `exitAsideM` (60 km) beside the gate to the system they come from, or further
+  along where a station or body is too near. The player's ship comes out straight ahead, with those that went first
+  waiting on both sides. For others it gathers for `exitGatherS` first, and falls shut when nobody else comes.
+  Every ship has a place of its own round it (`placeAt`), also those that come later, clear of what comes out after
+  them. One that left asleep is woken first, and none starts its work or its travel drive before it is out.
+
+The player starts and stops it on the map: select a system next door or the gate to it, then use its button or its
+menu. The travel drive's key breaks it off as well, and the action line shows the charge. A captain does the same on a
+jump order (`AgentCommands`), whoever gave it: they fly clear of what is too near, then hold where the ship comes to rest
+and charge. Ships of the same owner near it with the same order go with it and not through the gate. Where nobody would
+see it, the ships are gone once the charge is full. A save keeps the charge, and the wormhole gathers again from that.
 
 **Size.** 1.4 times the ship's width, and at least wide enough for its corners.
 
@@ -371,4 +405,7 @@ premium pays them for the risk.
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
+- `Travel/OwnWormholeJumpTest` (`LTHEORY_JUMP_SHOTS`): the player flies a dreadnought with a small fleet: refused by a
+  station, a hit on the charge, breaking off, a save while it charges, then the jump, the fleet first. After that its
+  captain takes it back on a jump order, with a frigate, and both come out of a wormhole there.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

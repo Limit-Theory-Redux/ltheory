@@ -210,6 +210,8 @@ function PlayerController:setMode(mode)
         end
     end
 
+    if mode == Enums.CameraMode.FirstPerson and self.mode ~= mode then newController:placeEye() end
+
     self.mode = mode
     self.cursorFree = false
     newController:enable()
@@ -230,6 +232,12 @@ function PlayerController:setMode(mode)
     end
 
     Log.Info("Camera mode: %s", Enums.CameraModeNames[mode])
+end
+
+---Has the first person view's eye come down to the ship's axis, for as long as this is called: on the way through its
+---own wormhole (`WormholeDriveSystem`, `updateLane`).
+function PlayerController:eyeToAxis()
+    self.controllers[Enums.CameraMode.FirstPerson]:toAxis()
 end
 
 --- Get the current camera mode
@@ -295,10 +303,12 @@ function PlayerController:driveState()
 end
 
 --- Engages an idle travel drive or stops a running one, when the player flies the ship. Applied by
---- the drive system on its next update. Near a station an idle drive stays off, which the HUD says.
+--- the drive system on its next update. Near a station an idle drive stays off, which the HUD says. One
+--- that charges to open a wormhole breaks that off instead.
 function PlayerController:toggleDrive()
     local state, canToggle = self:driveState()
     if not state or not canToggle then return end
+    if require("Modules.Travel.Systems.WormholeDriveSystem"):stop(self.ship) then return end
     if state == "idle" and TravelDriveSystem:isStationNear(self.ship) then
         self.driveRefusedAt = Engine:getTime()
         return

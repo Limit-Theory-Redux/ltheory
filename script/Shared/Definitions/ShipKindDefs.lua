@@ -38,6 +38,7 @@
 ---@field buys boolean|nil False for a kind that isn't bought yet: a big one whose work is still to come, a dreadnought
 ---until it has a price of its own (its hull is a battleship's)
 ---@field lasers integer|nil Mining lasers it fires at once (1 by default): a run takes ore that many times as fast
+---@field wormholeDrive boolean|nil It opens wormholes to the systems next door by itself (`WormholeDriveSystem`)
 ---@field refineLines integer|nil Lines of an on-board refinery (`OnboardRefineryComponent`); none when nil
 
 ---@type table<string, ShipKindDefinition>
@@ -79,7 +80,7 @@ local ShipKinds = {
     Dreadnought = { name = "Dreadnought", capacity = 1000, miningLaser = false, armed = true, credits = 150000,
         crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
         wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
-        flightProfile = "Dreadnought", hullClass = "VeryLarge", upkeep = 25, buys = false },
+        flightProfile = "Dreadnought", hullClass = "VeryLarge", upkeep = 25, wormholeDrive = true, buys = false },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
     -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,

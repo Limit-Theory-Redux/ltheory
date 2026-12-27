@@ -26,19 +26,21 @@ local NONE = {}
 --- its parts place themselves in window pixels.
 local function defineSensorElement(def)
     local draw, setup, tick, exists, feed = def.draw, def.setup, def.tick, def.exists, def.feed or "sensor"
-    local middle = def.middle
+    local middle, inWorld = def.middle, def.anchor == "world"
     def.reads = { feed, "view", "aim" }
     def.draw, def.setup, def.tick, def.exists, def.feed, def.middle = nil, nil, nil, nil, nil, nil
     def.new = function(options)
         local element = { clock = 0 }
         local painter = HudPainter.new()
-        local picture
+        local picture, isHidden
         -- this frame's picture, painter, sizes and clock, as the part reads them
         local ctx = { hud = element, painter = painter, ax = 0, ay = 0 }
         element.ctx = ctx
 
         function element:update(feeds, dt)
             picture = feeds[feed]
+            -- What stands on places in the system goes while a wormhole's tunnel fills the view.
+            isHidden = inWorld and feeds.view and feeds.view.inWormhole
             ctx.names = not feeds.view or feeds.view.names
             ctx.pointed = feeds.view and feeds.view.pointed or NONE
             ctx.free = feeds.aim and feeds.aim.free
@@ -51,7 +53,7 @@ local function defineSensorElement(def)
         end
 
         function element:draw(view)
-            if not picture or (exists and not exists(picture)) then return end
+            if not picture or isHidden or (exists and not exists(picture)) then return end
             local s = view.s * view.size
             painter.beginFrame(s, view.alpha)
             ctx.style, ctx.s, ctx.W, ctx.H, ctx.alpha = SensorHudStyle.STYLE, s, view.W, view.H, view.alpha
