@@ -36,9 +36,21 @@ uniform samplerCube surface;
 uniform samplerCube climate;
 uniform sampler3D cloudNoise;
 uniform sampler2D cloudScreen;  // its clouds near the eye, marched this frame (light/clouds)
+uniform sampler2D sceneDepth;   // the scene's linear depth: the sky's own pixels lie at the far plane and beyond
 
 #include planet_weather
 #include cloud_screen
+
+// The air's light (game radiance) an eye used to it loses the backdrop by: what gets through falls as
+// exp(-light / kSkyGlare). An Earth's day sky (about 0.08 straight up) hides it all; through its twilight the
+// brightest comes out first; a very thin air's stays near clear.
+const float kSkyGlare = 0.004;
+
+// Whether nothing but the sky's maps and stars lies behind this pixel: no body, ship or other thing with a place.
+bool skyBehind() {
+  ivec2 at = min(ivec2(gl_FragCoord.xy), textureSize(sceneDepth, 0) - 1);
+  return texelFetch(sceneDepth, at, 0).x > 0.5 * farPlane;
+}
 
 // Albedo to the light the planet's pixels are drawn at (include/planet_material's `kExposure`).
 const float kSkyExposure = 1.5;
@@ -105,8 +117,9 @@ void main() {
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
   vec3 ro = eye - origin;
-  // The light the air scatters in full. From within, as bright an air hides the stars beyond it, as an eye
-  // used to daylight sees them; from outside it hides by its own optical depth alone, or its faint outer edge
+  // The light the air scatters in full. From within, as bright an air hides what lies beyond it, as an eye
+  // used to daylight sees it (the sky's maps and stars by `kSkyGlare`, what has a place in the world, a moon or
+  // the sun, far less); from outside it hides by its own optical depth alone, or its faint outer edge
   // would take more light from a bright sky behind it than it gives. The ground below the eye's own height is
   // its end (where the eye stands under the sea-level sphere, over ground below it).
   float rClip = min(rPlanet, length(ro) * (1.0 - 1e-7));
@@ -114,6 +127,11 @@ void main() {
   vec4 atmo = atmospherePlanetSpan(V, ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, trans);
   float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
   float a = outside ? atmo.w : max(atmo.w, saturate(lum * 15.0));
+  if (!outside && skyBehind()) {
+    // Toward the air's top the eye's adaptation fades out, to the view from outside it.
+    float inAir = saturate(2.0 * (rAtmo - length(ro)) / (rAtmo - rPlanet));
+    a = max(a, 1.0 - (1.0 - atmo.w) * exp(-lum * inAir / kSkyGlare));
+  }
   vec4 c;
   if (outside) {
     c = vec4(atmo.xyz / max(a, 1e-4), a);

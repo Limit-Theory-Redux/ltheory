@@ -21,6 +21,7 @@ local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local DustCloudVolumes   = require("Modules.Rendering.Systems.DustCloudVolumes")
 local StormVolumes       = require("Modules.Rendering.Systems.StormVolumes")
 local UserSettings       = require("Shared.UserSettings")
+local PlanetMaterials    = require("Shared.Rendering.PlanetMaterials")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -641,6 +642,7 @@ function RenderCoreSystem:render(data)
 
     -- Alpha Pass
     Profiler.Begin('Render.Alpha')
+    PlanetMaterials.sceneDepth(self.buffers[Enums.BufferName.zBufferL])
     self.currentPass = Enums.RenderingPasses.Alpha
     do
         local pass = self:beginScenePass(self.currentPass)
