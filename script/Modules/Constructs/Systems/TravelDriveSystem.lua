@@ -6,6 +6,8 @@ local JumpEvents          = require("Shared.Helpers.JumpEvents")
 local WeatherSystem       = require("Modules.Weather.Systems.WeatherSystem")
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
+local DamageEvents        = require("Shared.Helpers.DamageEvents")
+local CoreComponents      = require("Modules.Core.Components")
 
 -- A drive switched off above this multiplier drops the ship out with a snap; below it (the
 -- autopilot's release at the end of its braking) it goes idle at once.
@@ -14,6 +16,8 @@ local SNAP_OUT_MULT = 4
 -- its time. In single precision the step that takes the last off a very fast ship leaves it well above that,
 -- and the next one hits it.
 local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
+-- How hard a hit shakes the drive's field for the share of its charge it costs, and the seconds that takes to die down.
+local SHAKE, SHAKE_S = 6, 0.45
 
 --- Travel Drive System — provides high-speed interplanetary travel.
 --- Operates on every ship with a TravelDriveComponent; the drive is requested through
@@ -26,6 +30,9 @@ local DROPPED_OUT, DROP_OUT_GRACE_S = 1.1, 0.2
 --- normal top speed in `snapOutS`, hardest first.
 --- Near a station no drive runs (`FlightProfileHelper.stationGap`): one that comes too near stops, and one
 --- there doesn't begin to charge.
+--- Hits knock charge out of a drive that charges or runs (`onHit`), and its reactor fills it again all the
+--- time, as fast as it charges. A running drive is the slower the less charge it has, and one that is empty
+--- stops.
 --- Under the drive a ship's velocity follows the nose with the drive's own drag, not the ship's, so a
 --- heavy ship answers its drive as a light one does. That drag goes on after the drive lets go until the
 --- ship is down to its normal top speed: a ship with little drag would carry the rest past its goal.
@@ -79,12 +86,14 @@ end
 
 --- The drive multiplier to approach while active: the zone cap at the ship's position and on
 --- its way (a station ahead counts), lowered by a storm there (`WeatherSystem`), by the pilot's throttle (a share of that on a log scale, so each
---- step of it is the same factor of speed, near a planet as in open space) and by the ship's cap.
+--- step of it is the same factor of speed, near a planet as in open space), by the charge hits left it
+--- and by the ship's cap.
+---@param drive TravelDriveComponent|nil
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
 ---@param profile FlightProfile
 ---@return number
-local function targetMult(input, rb, profile)
+local function targetMult(drive, input, rb, profile)
     local pos = rb:getPos()
     local gap = FlightProfileHelper.stationGap(profile, rb:getBoundingRadius())
     local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(pos, profile, rb:getRot():getForward(), gap)
@@ -92,6 +101,9 @@ local function targetMult(input, rb, profile)
     local throttle = input and input:getDriveThrottle()
     if throttle and throttle < 1 then
         target = math.max(1.0, target ^ math.max(0, throttle))
+    end
+    if drive and drive:isActive() then
+        target = TravelDriveMath.chargedMultiplier(target, drive:getChargeProgress())
     end
     local cap = input and input:getDriveSpeedCap()
     if cap then
@@ -180,6 +192,9 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     if (state == "charging" or state == "active") and stationNear(rb, profile) then
         moment = letGo(drive)
         state = drive:getState()
+    elseif state == "active" and drive:getChargeProgress() <= 0 then
+        moment = letGo(drive)
+        state = drive:getState()
     end
     local currentMult = drive:getCurrentMult()
 
@@ -194,6 +209,7 @@ local function updateDrive(dt, drive, input, rb, profile, well)
         if chargeTime >= cfg.chargeRequired then
             drive:setState("active")
             drive:setActiveTime(0)
+            drive:setLostCharge(0)
             drive:setSettleTime(0)
             moment = JumpEvents.Depart
         end
@@ -201,8 +217,9 @@ local function updateDrive(dt, drive, input, rb, profile, well)
 
     elseif state == "active" then
         drive:setActiveTime(drive:getActiveTime() + dt)
+        drive:setLostCharge(math.max(0, drive:getLostCharge() - dt))
 
-        local target = targetMult(input, rb, profile)
+        local target = targetMult(drive, input, rb, profile)
         if currentMult > target then
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
@@ -262,7 +279,7 @@ function TravelDriveSystem:targetMultOf(ship)
     local rbCmp = ship:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if not rb then return 1.0 end
-    return targetMult(ship:get(ConstructComponents.ControlInput), rb, ConstructComponents.FlightProfile.ProfileOf(ship))
+    return targetMult(ship:get(ConstructComponents.TravelDrive), ship:get(ConstructComponents.ControlInput), rb, ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
 --- Whether a station is so near the ship that its drive doesn't run or charge
@@ -274,6 +291,58 @@ function TravelDriveSystem:isStationNear(ship)
     local rb = rbCmp and rbCmp:getRigidBody()
     return rb ~= nil and stationNear(rb, ConstructComponents.FlightProfile.ProfileOf(ship))
 end
+
+--- How far the ship has to fly straight away from the stations near it before its drive runs.
+---@param ship Entity
+---@return gameunit distance 0 when no station is too near (`isStationNear`)
+function TravelDriveSystem:wayFromStations(ship)
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0 end
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    return GravityWellSystem:wayFromStations(rb:getPos(), FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
+end
+
+--- The damage to its hull that empties a ship's full drive: its kind's, or the config's share of its hull.
+---@param ship Entity
+---@param drive TravelDriveComponent
+---@return number|nil strength Nil for a ship without a hull to damage
+local function strengthOf(ship, drive)
+    local strength = drive:getStrength()
+    if strength then return strength end
+    local health, targetable = ship:get(CoreComponents.Health), ship:get(ConstructComponents.Targetable)
+    local shares = Config.game.travelDrive.hitShare
+    return health and health:getMaxHealth() * (shares[targetable and targetable:getSizeClass()] or shares.small)
+end
+
+--- A hit knocks charge out of the drive of the ship it strikes, while it charges or runs. A star's heat
+--- strikes nothing.
+---@param victim Entity
+---@param amount number
+---@param absorbed number What the shield took of it
+---@param heat boolean
+function TravelDriveSystem:onHit(victim, amount, absorbed, heat)
+    if heat then return end
+    local ship = DamageEvents:rootOf(victim)
+    local drive = ship and ship:get(ConstructComponents.TravelDrive)
+    local state = drive and drive:getState()
+    if state ~= "charging" and state ~= "active" then return end
+    local strength = strengthOf(ship, drive)
+    if not strength or strength <= 0 then return end
+    local cfg = Config.game.travelDrive
+    local lost = cfg.chargeRequired
+        * TravelDriveMath.chargeLost(math.max(0, amount - absorbed), absorbed, strength, cfg.shieldHitShare)
+    if state == "charging" then
+        drive:setChargeTime(math.max(0, drive:getChargeTime() - lost))
+    else
+        drive:setLostCharge(math.min(cfg.chargeRequired, drive:getLostCharge() + lost))
+    end
+    drive:setShake(math.min(1, drive:getShake() + SHAKE * lost / cfg.chargeRequired))
+end
+
+DamageEvents:subscribe(function(victim, _, amount, absorbed, heat)
+    TravelDriveSystem:onHit(victim, amount, absorbed, heat)
+end)
 
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
 --- its drive for the estimates of its legs but isn't flown by it).
@@ -291,6 +360,7 @@ function TravelDriveSystem:update(dt)
             local rb = rbCmp and rbCmp:getRigidBody()
             if rb then
                 local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
+                drive:setShake(drive:getState() == "idle" and 0 or drive:getShake() * math.exp(-dt / SHAKE_S))
                 local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell))
                 if moment then
                     JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())

@@ -5,11 +5,16 @@
 -- texel, and a level of the mip chain; and once more drawn without waiting for the GPU, some rows a
 -- frame (`job:drawRows`, as play makes a planet's full map). Then the same for a mesh's ambient occlusion bake
 -- (`Mesh:aoJob`, as a load or New Game bakes a hull's): baked while the frames go on, it is the bake
--- waited for, vertex for vertex.
+-- waited for, vertex for vertex. And for a procedural rock (`AsteroidProcMesh.generate`, plain and with a cave cut
+-- into it): each level of the one made in a task, over frames, is the one made at once, vertex for vertex and index
+-- for index; so is that of a task ended early (`FrameScheduler:finish`).
 --
 --   LTHEORY_TEXGEN_SIZE   the cube's size (default 128)
 local Application = require('States.Application')
+local AsteroidProcMesh = require('Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh')
+local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local GenUtil     = require('Core.ECS.Mesh.Util.GenUtil')
+local AsteroidMeshPool = require('Modules.CelestialObjects.Systems.AsteroidMeshPool')
 
 ---@class TexGenJobTest: Application
 local TexGenJobTest = Subclass('TexGenJobTest', Application)
@@ -29,6 +34,31 @@ local function aoMesh()
     local mesh = Mesh.BoxSphere(AO_RES)
     mesh:computeNormals()
     return mesh
+end
+
+-- The rocks: a plain one, one with a tunnel, and one whose task is ended after its first frames.
+local ROCKS = {
+    { name = 'plain', seed = 4711, opts = { sizeClass = 'large' } },
+    { name = 'carved', seed = 815, opts = { sizeClass = 'large', carve = true } },
+    { name = 'ended early', seed = 99, opts = { sizeClass = 'large' }, frames = 4 },
+}
+
+---The vertices and indices in which two meshes differ, and how many there are.
+local function meshDifference(a, b)
+    local n, m = a:getVertexCount(), a:getIndexCount()
+    if n ~= b:getVertexCount() or m ~= b:getIndexCount() then return math.huge, n + m end
+    local differ = 0
+    for i = 0, n - 1 do
+        local v, w = a:getVertex(i), b:getVertex(i)
+        if v.px ~= w.px or v.py ~= w.py or v.pz ~= w.pz or v.nx ~= w.nx or v.ny ~= w.ny or v.nz ~= w.nz
+            or v.uvx ~= w.uvx or v.uvy ~= w.uvy then
+            differ = differ + 1
+        end
+    end
+    for i = 0, m - 1 do
+        if a:getIndex(i) ~= b:getIndex(i) then differ = differ + 1 end
+    end
+    return differ, n + m
 end
 
 local function options()
@@ -107,6 +137,7 @@ end
 
 function TexGenJobTest:onPostInput(data)
     Application.onPostInput(self, data)
+    if self.rock then return self:nextRock() end
     if not self.aoJob or self.aoDone then return end
     self.aoSteps = self.aoSteps + 1
     if not self.aoJob:poll() then return end
@@ -120,7 +151,37 @@ function TexGenJobTest:onPostInput(data)
     local ok = self.aoSteps > 1 and worst == 0
     Log.Info('TexGenJobTest: ambient occlusion of %d vertices over %d frames; largest difference %g: %s',
         n, self.aoSteps, worst, ok and 'PASS' or 'FAIL')
-    self:quit(self.cubeOk and ok and Core.ExitCode.Success or Core.ExitCode.Failure)
+    self.bakeOk, self.rock = ok, 0
+end
+
+---Makes the rocks one after another: in a task over the frames, then at once, and compares them.
+function TexGenJobTest:nextRock()
+    local task = self.rockTask
+    if task then
+        self.rockFrames = self.rockFrames + 1
+        local case = ROCKS[self.rock]
+        if case.frames and self.rockFrames >= case.frames then FrameScheduler:finish(task) end
+        if not task:isDone() then return end
+        local over = task:getResult()
+        local whole = over and AsteroidProcMesh.generate(self.spec)
+        local differ, of, levels = 0, 0, #AsteroidMeshPool.getLodRanges()
+        for lod = 1, whole and levels or 0 do
+            local d, n = meshDifference(AsteroidMeshPool.meshAt(whole, lod), AsteroidMeshPool.meshAt(over, lod))
+            differ, of = differ + d, of + n
+        end
+        local ok = differ == 0 and of > 0 and self.rockFrames > 3
+        self.rocksOk = self.rocksOk ~= false and ok
+        Log.Info('TexGenJobTest: rock (%s) of %d levels over %d frames; %g of %d vertices and indices differ: %s',
+            case.name, levels, self.rockFrames, differ, of, ok and 'PASS' or 'FAIL')
+    end
+    self.rock = self.rock + 1
+    local case = ROCKS[self.rock]
+    if not case then
+        self:quit(self.cubeOk and self.bakeOk and self.rocksOk and Core.ExitCode.Success or Core.ExitCode.Failure)
+        return
+    end
+    self.spec = AsteroidProcMesh.roll(case.seed, case.opts)
+    self.rockTask, self.rockFrames = FrameScheduler:spawn('rock', AsteroidProcMesh.generate, self.spec), 0
 end
 
 return TexGenJobTest

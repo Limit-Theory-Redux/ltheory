@@ -42,6 +42,25 @@ function TravelDriveMath.bodyCap(openCap, surfaceCap, bodyRadius, distance, ramp
     return min(openCap, max(surfaceCap, (distance - bodyRadius) / rampLength))
 end
 
+--- The share of a full drive's charge a hit knocks out.
+---@param hull number The damage to the hull (and its armor)
+---@param shield number What the shield took of it
+---@param strength number The damage to the hull that empties a full drive, above 0
+---@param shieldShare number How much damage to the shield counts against that to the hull
+---@return number
+function TravelDriveMath.chargeLost(hull, shield, strength, shieldShare)
+    return (hull + shield * shieldShare) / strength
+end
+
+--- The multiplier a drive reaches with part of its charge: that share of `target` on a log scale, so all of
+--- it full and the ship's own top speed empty.
+---@param target number The multiplier with a full charge, 1 or more
+---@param charge number 0 to 1
+---@return number
+function TravelDriveMath.chargedMultiplier(target, charge)
+    return charge < 1 and target ^ max(0, charge) or target
+end
+
 --- The drive multiplier a station ahead allows, `toEdge` before the edge of the space round it in which no
 --- drive runs: the braking law, for a point one `rampLength` inside that edge, so the ship is down to its
 --- normal top speed as it gets there.

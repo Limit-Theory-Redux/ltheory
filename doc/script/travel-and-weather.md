@@ -12,7 +12,8 @@ The story every effect and text about the travel drive follows:
 - **The shape.** The field is made by the hull and lies close along it, so the gas flows along the hull.
 - **The shield.** In normal flight it is a wide bubble that stops shots well clear of the hull. At the drive's
   speed a bubble would plough into far too much gas, so the field presses it flat onto the hull, where it glows
-  as a skin; at the drop out it springs back. It protects the ship the same either way.
+  as a skin; at the drop out it springs back. It protects the ship the same either way, but on the hull it keeps
+  shots less far off, so a hit shakes the drive's field too and knocks charge out of it.
 - **The colours.** Gas just struck is white-blue. It cools as it streams back, through violet and rose to a
   deep red, and goes out: that is the trail. What the gas is made of differs from ship to ship, and so its tint.
 - **Charging and dropping out.** The field builds up round the ship and draws the gas in; once it is
@@ -29,7 +30,8 @@ again in the time its flight profile gives (`driveDoubleS`, longer for a heavier
 little and a long way much. Switched off at speed it snaps out, braking to its own top speed in `snapOutS`; the
 autopilot's braking law brings a ship onto its goal over a few seconds, slow enough to keep turning
 onto it, and releases the drive at the end. Near a station no drive runs or charges: a ship drops out
-a short flight before it, and leaves it the same way; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
+a short flight before it, and leaves it the same way. Hits knock charge out of a drive, and one that is empty
+stops; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
 (`Shared/Helpers/JumpEvents.lua`), a list of listeners told at once:
 
 | Moment | When | Reported by |
@@ -79,6 +81,9 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
   nose and more down the hull; past the stern it stays open and draws in slowly to the trail (`volume.wake`);
 - a shield that is up doesn't change that shape: under the drive it lies on the hull like a skin, which
   glows white-blue where the gas meets it, and goes dark as it fails (`ShieldSystem:raised`);
+- hits that knock charge out of the drive (`TravelDriveComponent:getShake`) make the gas gutter unevenly, and
+  white-blue arcs jump over its front (`arcs`), on every ship near enough to show its gas. From the cockpit it
+  gutters half as deep;
 - its size sets how full it is, on a log scale of the ship's radius (`volume.sizeSmall` ..
   `sizeLarge`): a small ship's sheath is thin and its wake long, thin and fast; a big ship's fuller,
   with heavy billows and a wider, shorter, slower wake;
@@ -350,11 +355,12 @@ premium pays them for the risk.
 
 ## Testing
 
-- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
+- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|station|storm`;
   see its header for the camera, view and hull switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
-  arriving ship's radii, and the fastest they moved.
+  arriving ship's radii, and the fastest they moved. The `station` shot flies the player's ship straight at a
+  station and logs how fast it is where the drive has to stop (`[JumpDrive] station`).
 - `Testbeds/DriveThrottle` (`LTHEORY_THROTTLE_SHOTS`): the player's drive throttle on the wheel,
   its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), and who has the
   wheel once the drive stops (the weapon groups while steering, the camera with the cursor freed),
