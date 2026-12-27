@@ -133,8 +133,8 @@ Config.audio.mix = {
 
     signals = {
         radio = { gain = -8, every = 1.5 },
-        -- Its next comes the sooner the nearer the missile is.
-        missile = { gain = -4, every = { 0.9, 3 }, share = 0.4 },
+        -- Its next comes the sooner the nearer the missile is, but not before the last has died away.
+        missile = { gain = -4, every = { 0.4, 1.4 }, share = 0.22 },
         job = { gain = -5 },
         money = { gain = -5, every = 2 },
     },
