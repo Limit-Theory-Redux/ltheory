@@ -16,13 +16,14 @@
 -- returns them, or nil for no signature; `index` counts the kind's entities
 -- from 1.
 --
--- The game's table (`SensorSignatures.game`) lists no kind: in a normal game
--- only the ships and stations near the player's ship have a signature
--- (NearbySignatures). A scenario can bring a table of its own
--- (`Scenario.signatures`), and then only what it lists has one.
+-- The game's table (`SensorSignatures.game`) lists the natural bodies
+-- (BodySignatures); in a normal game the ships and stations near the player's
+-- ship get theirs apart (NearbySignatures). A scenario can bring a table of its
+-- own (`Scenario.signatures`), and then only what it lists has one.
 
 local Registry            = require("Core.ECS.Registry")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local BodySignatures      = require("Modules.Sensors.BodySignatures")
 local SensorComponents    = require("Modules.Sensors.Components")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local SpawnerSystem       = require("Modules.Spawning.Systems.SpawnerSystem")
@@ -37,7 +38,12 @@ local Kind                = Enums.SensorSignatureKind
 local SensorSignatures = {}
 
 ---@type SensorSignatureTable
-SensorSignatures.game = {}
+SensorSignatures.game = {
+    [Kind.Star] = BodySignatures.star,
+    [Kind.Planet] = BodySignatures.planet,
+    [Kind.Moon] = BodySignatures.moon,
+    [Kind.BeltRock] = BodySignatures.beltRock,
+}
 
 -- The entities with `component`, in registry order.
 local function bodies(component)

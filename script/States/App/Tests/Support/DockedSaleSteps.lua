@@ -48,7 +48,7 @@ local booked = DockedSaleSteps.booked
 ---Clicks a button of the docked screens by its text, in the next frame drawn (one shown dim takes no
 ---click, as ever).
 ---@param title string
-local function click(title)
+function DockedSaleSteps.click(title)
     local button = Style.button
     Style.button = function(text, width, height, look, size)
         local clicked = button(text, width, height, look, size)
@@ -57,6 +57,7 @@ local function click(title)
         return true
     end
 end
+local click = DockedSaleSteps.click
 
 ---Orders the ship picked on the Sell tab in to the yard with the tab's own button.
 ---@param ship Entity
@@ -222,6 +223,8 @@ local ASK = {
             InventoryManager:remove(self.fighter:get(Economy.Inventory), itemId, quantity)
         end
     end,
+    -- The Loadout screen shows it first (`DockedShipSteps`), and comes back here.
+    [4] = function(self) self:go("loadout") end,
     [28] = function() click("SELL") end,
     [32] = function(self)
         self:check(ShipyardSell.state().asking == self.fighter.id, "Sell asks before a ship is sold")
@@ -235,6 +238,7 @@ local ASK = {
             if move.category == "ships" and move.amount > 0 and move.party == self.yard.id then sold = sold + 1 end
         end
         self:check(sold == 2, "the finances list both ships sold to the yard")
+        self:checkShownSold()
     end,
     -- The game goes on without the ships, and the tab without any to sell.
     [88] = function(self)

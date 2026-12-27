@@ -1,13 +1,16 @@
----Default loadouts (`LoadoutDefs`): the modules a ship is built with, by its blueprint: a ship kind's
----name, or `Player`. A standard slot (a reactor, maneuvering or engine slot) gets the design of its type
----at its size, or the largest smaller one, unless its loadout names one for that slot type; a loadout's
----`internal` modules then go into the free internal slots they fit, each into one of its own type before
----a free slot. Weapon mounts are left as they are. Checked once, against the fitting data.
+---Default loadouts (`LoadoutDefs`): the modules a hull is built with, by its blueprint: a ship kind's
+---name, `Player`, or `Station` for every station. A standard slot (a reactor, maneuvering or engine slot)
+---gets the design of its type at its size, or the largest smaller one, unless its loadout names one for that
+---slot type; a loadout's `internal` modules then go into the free internal slots they fit, each into one of
+---its own type before a free slot. Weapon mounts are left as they are. Checked once, against the designs every
+---game starts with; a hull gets the running game's.
 ---Design: doc/script/fitting.md
 
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingData = require("Modules.Fitting.FittingData")
 local ShipModule = require("Modules.Fitting.ShipModule")
+local SlotsComponent = require("Modules.Fitting.Components.SlotsComponent")
+local StatFold = require("Modules.Fitting.StatFold")
 local LoadoutDefs = require("Shared.Definitions.LoadoutDefs")
 
 local Loadouts = {}
@@ -41,8 +44,9 @@ end
 ---Without such a blueprint the hull's size sets how many slots there are, so only that some slot takes each.
 local function checkSlots(data, list, name, where, problems)
     local blueprint = data.byBlueprint[name]
+    local further = data.further[name == "Station" and "station" or "ship"]
     local slots, taken = {}, {}
-    for i, slotType in ipairs(blueprint or data.further.ship) do
+    for i, slotType in ipairs(blueprint or further) do
         slots[i] = { id = i, kind = "internal", type = slotType, size = "xl" }
     end
     for i, id in ipairs(list) do
@@ -117,12 +121,12 @@ end
 
 local loaded = nil
 
----The game's loadouts, checked the first time they are asked for. Data that doesn't check stops the
----game with every problem found.
+---The loadouts, the same in every game, checked the first time they are asked for against the starting
+---designs (`FittingData.starting`). Data that doesn't check stops the game with every problem found.
 ---@return table<string, Loadout>
 function Loadouts.get()
     if loaded then return loaded end
-    local loadouts, problems = Loadouts.build(LoadoutDefs, FittingData.get())
+    local loadouts, problems = Loadouts.build(LoadoutDefs, FittingData.starting())
     if not loadouts then
         error("loadouts don't check:\n  " .. table.concat(problems or {}, "\n  "), 2)
     end
@@ -136,32 +140,51 @@ end
 ---@param slots SlotsComponent
 ---@param loadout Loadout|nil Nil fits the default designs only
 ---@param data FittingTables
+---@param seed integer|nil Gives its modules their serial numbers, the same at each build; else they are
+---the game's next ones
 ---@return string[] left
-function Loadouts.fill(slots, loadout, data)
+function Loadouts.fill(slots, loadout, data, seed)
+    local function put(slot, design)
+        local serial = seed and Hash.FNVStr32(tostring(seed) .. "/" .. slot.id)
+        slots:setModule(slot.id, ShipModule.create(design, { serial = serial }))
+    end
     for _, slot in ipairs(slots:getSlots()) do
         if slot.kind ~= "mount" and not slots:getModule(slot.id) then
             local named = loadout and loadout.bySlotType[slot.type]
             local design = named and data.designs[named] or Loadouts.defaultDesign(data, slot.type, slot.size)
-            if design and FitRules.fits(data, slot, design) then slots:setModule(slot.id, ShipModule.create(design)) end
+            if design and FitRules.fits(data, slot, design) then put(slot, design) end
         end
     end
     local left = {}
     local function isFree(slot) return slot.kind == "internal" and not slots:getModule(slot.id) end
     for _, id in ipairs(loadout and loadout.internal or {}) do
         local design = data.designs[id]
-        local slot = FitRules.slotFor(data, slots:getSlots(), design, isFree)
-        if slot then slots:setModule(slot.id, ShipModule.create(design)) else left[#left + 1] = id end
+        local slot = design and FitRules.slotFor(data, slots:getSlots(), design, isFree)
+        if slot then put(slot, design) else left[#left + 1] = id end
     end
     return left
 end
 
----Fits the game's loadout `name` (a ship kind's name, or `Player`) into a hull's empty slots; nil, or
----a name without a loadout, fits the default designs only.
+---Fits the game's loadout `name` (a ship kind's name, `Player` or `Station`) into a hull's empty slots; nil,
+---or a name without a loadout, fits the default designs only.
 ---@param slots SlotsComponent
 ---@param name string|nil
+---@param seed integer|nil As `fill` takes it
 ---@return string[] left The design ids it found no slot for
-function Loadouts.fit(slots, name)
-    return Loadouts.fill(slots, name and Loadouts.get()[name], FittingData.get())
+function Loadouts.fit(slots, name, seed)
+    return Loadouts.fill(slots, name and Loadouts.get()[name], FittingData.get(), seed)
+end
+
+---What the loadout `name` of the starting designs comes to in a hull with these slots (`StatFold`): what its
+---ship class's own numbers (its flight profile, its hold) stand for, whatever the running game's designs give.
+---@param slots SlotsComponent Read for its slots only
+---@param name string
+---@return FittedStats
+function Loadouts.classStats(slots, name)
+    local like = SlotsComponent({ sizeClass = slots:getSizeClass(), lengthM = slots:getLengthM(),
+        slots = slots:getSlots() })
+    Loadouts.fill(like, Loadouts.get()[name], FittingData.starting())
+    return StatFold.of(like)
 end
 
 return Loadouts

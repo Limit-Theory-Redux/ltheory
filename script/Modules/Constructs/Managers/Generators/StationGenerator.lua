@@ -12,8 +12,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Materials = require("Shared.Registries.Materials")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
-local FittingComponents = require("Modules.Fitting.Components")
-local SlotLayout = require("Modules.Fitting.SlotLayout")
+local StationFit = require("Modules.Fitting.StationFit")
 local StationBodies = require("Shared.Generation.Hulls.StationBodies")
 
 -- A test may build every station in one form (`LTHEORY_STATION_FORM=crystalline`): in the style whose
@@ -287,8 +286,9 @@ function StationGenerator:createStation(seed, config, stats)
             rbCmp:setRigidBody(rb)
         end
     end
-    -- Its slots: its hardpoints and internal slots (a station has no engines or maneuvering thrusters).
-    entity:add(FittingComponents.Slots(SlotLayout.ofHull(mesh, result, config.scale, "station")))
+    -- Its slots: its hardpoints and internal slots (a station has no engines or maneuvering thrusters), and
+    -- the modules in them.
+    entity:add(StationFit.slotsOf(mesh, result, config.scale, seed))
 
     return entity
 end

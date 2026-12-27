@@ -8,6 +8,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 - A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. A working
   ship's shield is the one its fights with pirates are tuned for.
 - A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
+- A big working ship's hold is its pods' and nothing else: they add up to its kind's, at the smallest and
+  the largest size its hulls are drawn at. A broken pod takes its part of the hold, all of them the whole.
 - A damaged module gives its share: a shield generator at half its health half a shield, an engine out its
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
   class's profile again. With an engine or all of them out, an order gets the thrust it counts on, ahead and
@@ -18,6 +20,7 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
 - A mining laser the player found is a module like the others: one ship has it, broken or not, until it is
   taken off or lost with the ship.
 - A hull built without a loadout keeps its profile and takes no module.
+- A design the game has changed changes the ships built of it since, against their class's profile.
 
 Launch: ltr Fitting/StatFoldTest
 Logs "StatFoldTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -178,7 +181,23 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     self:check((laser and laser:getCount() or 0) == stats.lasers and (stats.lasers > 0) == (kind.miningLaser == true),
         "%s: its mining lasers (%d)", name, stats.lasers)
     self:check(not kind.miningLaser or stats.lasers == (kind.lasers or 1), "%s: as many lasers as its kind", name)
+    self:check(stats.hold == kind.capacity or not kind.big and stats.hold < kind.capacity,
+        "%s: its pods hold %g, its kind %g", name, stats.hold, kind.capacity)
     destroy(ship)
+end
+
+---The same kind at the ends of the sizes its hulls are drawn at (`HullStyleDefs`): a hull's size sets its
+---slots', and its pods have to fit the smallest.
+function StatFoldTest:checkSizes(name, kindName, style)
+    local kind = ShipKinds[kindName]
+    local generation = HullStyles.generationOf(style, kindName)
+    for _, radiusM in ipairs(generation.params.radiusM) do
+        local slots = ShipGenerator:slotsOf(SEED, Enums.ShipType.Fighter, { generation = generation,
+            hull = HullClasses:sizeOf(kindName), scale = ScaleConfig:toGameUnits(radiusM, "starSystem"),
+            loadout = kindName })
+        self:check(slots:getBuilt().hold == kind.capacity, "%s of %g m in radius: its pods hold %g, its kind %g",
+            name, radiusM, slots:getBuilt().hold, kind.capacity)
+    end
 end
 
 ---An order steers a ship by one thrust, ahead and astern, also when its engines and its thrusters have not the same.
@@ -255,10 +274,29 @@ function StatFoldTest:checkCargo(style)
     destroy(ship)
 end
 
----A hauler saved when haulers had no shield, laid over one built with its generator as a load does.
-function StatFoldTest:checkOldTrader(style)
-    SaveGame.loadSchemas()
-    local ship = build("Hauler", style, "Hauler")
+---A big ship's hold as its pods break, one after the other.
+function StatFoldTest:checkPods(style)
+    local kind = ShipKinds.Freighter
+    local ship = build("Freighter", style, "Freighter")
+    local slots, inventory = ship:get(Fitting.Components.Slots), ship:get(Economy.Inventory)
+    inventory:setCapacity(kind.capacity)
+    local left = kind.capacity
+    for _, slot in ipairs(slots:getSlots()) do
+        local pod = slots:getModule(slot.id)
+        if pod and pod.type == "cargo-pod" then
+            Fitting.ShipFit.setHealth(ship, slot.id, 0)
+            left = left - pod.stats.capacity
+            self:check(inventory:getCapacity() == left, "a broken pod takes its %g of the hold (%g left, not %g)",
+                pod.stats.capacity, inventory:getCapacity(), left)
+        end
+    end
+    self:check(left == 0, "a freighter without its pods holds nothing (%g)", left)
+    destroy(ship)
+end
+
+---A working ship saved when its kind had no shield, laid over one built with its generator as a load does.
+function StatFoldTest:checkOldShip(kindName, style)
+    local ship = build(kindName, style, kindName)
     local defense, schema = ship:get(Constructs.Defense), SaveSchema.byId.DefenseComponent
     local full, regen = defense:getMaxShield(), defense:getShieldRegen()
     local ctx = { dropField = function() end }
@@ -266,8 +304,8 @@ function StatFoldTest:checkOldTrader(style)
     record._maxShield, record._currentShield, record._shieldRegen = 0, 0, 0
     SaveSchema.apply(schema, defense, SaveMigrations.migrate(schema.id, 2, schema.version, record, ctx), ctx)
     self:check(full > 0 and defense:getMaxShield() == full and defense:getCurrentShield() == full
-        and defense:getShieldRegen() == regen, "an old hauler gets its module's shield, full (%g of %g)",
-        defense:getCurrentShield(), full)
+        and defense:getShieldRegen() == regen, "an old %s gets its module's shield, full (%g of %g)",
+        kindName, defense:getCurrentShield(), full)
     Fitting.ShipFit.unfit(ship, (moduleOf(ship, "shield-generator")))
     self:check(defense:getMaxShield() == 0 and defense:getShieldRegen() == 0, "and loses it with the module (%g)",
         defense:getMaxShield())
@@ -325,6 +363,24 @@ function StatFoldTest:checkBare(style)
     destroy(ship)
 end
 
+---A game whose engines were made stronger: its next ship is faster than its class.
+function StatFoldTest:checkChangedDesign(style)
+    local class = classOf(ShipKinds.Frigate)
+    local before = build("Frigate", style, "Frigate")
+    local _, engine = moduleOf(before, "engine")
+    local design = DeepClone(Fitting.FittingData.get().designs[engine.blueprint])
+    design.stats.thrust = design.stats.thrust * 1.5
+    self:check(Fitting.ModuleDesigns.put(design) == nil, "the game changes its engine")
+    local after = build("Frigate", style, "Frigate")
+    local speed = Constructs.FlightProfile.ProfileOf(after).maxSpeed
+    self:check(near(speed, class.maxSpeed * 1.5), "a frigate built since is faster (%g of %g)", speed, class.maxSpeed)
+    Fitting.ShipFit.refresh(before)
+    self:check(Constructs.FlightProfile.ProfileOf(before) == class, "one built before flies as it did")
+    destroy(before)
+    destroy(after)
+    SaveGame.begin()
+end
+
 function StatFoldTest:onInit()
     self.passed, self.failures = 0, {}
     local names, styled = {}, nil
@@ -335,15 +391,19 @@ function StatFoldTest:onInit()
         for kindName, kind in pairs(ShipKinds) do
             if HullStyles.generationOf(style, kind.style or kindName) then
                 self:checkAsBuilt(styleName .. " " .. kindName, kindName, style)
+                if kind.big then self:checkSizes(styleName .. " " .. kindName, kindName, style) end
                 if kindName == "Frigate" then styled = styled or style end
             end
         end
     end
     self:checkDamage(styled)
     self:checkCargo(styled)
-    self:checkOldTrader(styled)
+    self:checkPods(styled)
+    SaveGame.loadSchemas()
+    for kindName in pairs(WORKING_SHIELDS) do self:checkOldShip(kindName, styled) end
     self:checkFoundLaser(styled)
     self:checkBare(styled)
+    self:checkChangedDesign(styled)
 
     Log.Info("StatFoldTest: %d checks passed, %d failed", self.passed, #self.failures)
     if #self.failures > 0 then

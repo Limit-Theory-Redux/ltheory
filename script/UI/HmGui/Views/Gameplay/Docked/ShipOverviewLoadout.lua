@@ -109,7 +109,7 @@ end
 ---@param mounts table<string, PlayerShipMount> by socket id
 ---@return integer|nil group, string note
 local function hardpointNote(row, s, mounts)
-    if row.kind == "laser" then
+    if row.module and row.module.type == "mining-laser" then
         for i, g in ipairs(s.groups) do
             if g.kind == "mining" then return i, "mining laser" end
         end

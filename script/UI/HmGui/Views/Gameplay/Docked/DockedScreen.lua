@@ -31,6 +31,8 @@ local Finances = require("UI.HmGui.Views.Gameplay.Docked.Finances")
 local FactionsScreen = require("UI.HmGui.Views.Gameplay.Docked.Factions")
 local ShipOverview = require("UI.HmGui.Views.Gameplay.Docked.ShipOverview")
 local Loadout = require("UI.HmGui.Views.Gameplay.Docked.Loadout")
+local UndockWarning = require("UI.HmGui.Views.Gameplay.Docked.UndockWarning")
+local LoadoutShips = require("UI.HmGui.Views.Gameplay.Docked.LoadoutShips")
 local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
 local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
 local CartographicsScreen = require("UI.HmGui.Views.Gameplay.Docked.CartographicAgency")
@@ -133,6 +135,7 @@ function DockedScreen.show(name)
         for _, item in ipairs(section.items) do
             if item.name == name and item.draw then
                 screen, opened = name, true
+                LoadoutShips.setOpen(false)
                 return true
             end
         end
@@ -244,6 +247,7 @@ function DockedScreen.update(station)
     -- What happened in the galaxy, the most important on top.
     local articles = NewsSystem:hearAt(station)
     for i = #articles, 1, -1 do DockedScreen.tell(articles[i].paper .. ": " .. articles[i].paras[1]) end
+    LoadoutShips.show(nil)
     -- The docks tell a story of the place's past the player has not heard.
     local story = LegendLore.heardAt(station)
     if story then DockedScreen.notify(story) end
@@ -394,6 +398,7 @@ local function drawRail()
     Gui:setSpacing(10)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     if GameState.ui.stationView and Style.button("BACK", nil, 34, Style.Button.Plain, 13) then DockedScreen.close() end
+    UndockWarning.draw()
     if Style.button("UNDOCK", nil, 46, Style.Button.Primary, 15) then PlayerDockingSystem:undock() end
     Gui:endContainer()
     Gui:endContainer()

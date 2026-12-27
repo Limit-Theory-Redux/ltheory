@@ -1,6 +1,5 @@
 local SaveFile = require("SaveFile")
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local SaveContext = require("Core.Save.SaveContext")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local EntitySerializer = require("Core.Save.EntitySerializer")
@@ -37,7 +36,8 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 ---@field created number Unix milliseconds
 ---@field info table
 ---@field sections table<string, { version: integer, data: any, required: boolean }>
----@field broken { id: string, error: string, required: boolean }[] Sections that could not be read (checksum, decode, a newer compression or encoding)
+---@field broken { id: string, error: string, required: boolean }[] Sections that could not be read (checksum,
+---decode, a newer compression or encoding)
 ---@field readMs number
 ---@field decodeMs number
 
@@ -47,6 +47,8 @@ local SaveGame = {
     sections = {},
     ---@type table<string, fun(): RNG|nil>
     rngs = {},
+    ---@type table<string, fun()> What sets the state each owner keeps outside the world back, by owner
+    resets = {},
     ---@type SaveJob|nil The save under way, for what shows it
     saving = nil,
     ---@type SaveJob|nil The load under way, for what shows it
@@ -114,10 +116,19 @@ SaveGame.section {
     end,
 }
 
+---Registers what sets a subsystem's state back to what a new game starts with, run whenever a game begins
+---(`begin`): for the state of a game that isn't in its world's entities, so that none of it reaches the next.
+---@param id string Its section's id
+---@param reset fun()
+function SaveGame.onBegin(id, reset)
+    SaveGame.resets[id] = reset
+end
+
 ---Begins a world that a save may describe: a new game, or a load before it rebuilds the world.
----Forgets the keys of the last one (`SaveKeys.reset`).
+---Forgets the keys of the last one (`SaveKeys.reset`) and the state its owners set back (`onBegin`).
 function SaveGame.begin()
     SaveKeys.reset()
+    for _, reset in pairs(SaveGame.resets) do reset() end
 end
 
 ---Begins another star system's world in a running game (a jump): forgets the old system's keys,

@@ -203,7 +203,8 @@ the layers go in order.
 
 `ArmamentRecipeDefs` builds a ship kind's armament (`ArmedShipBuilder` recipe):
 mounts from the hull's sockets, the weapons on them and the capacitor: one pool all its weapons draw
-on, by the capacitors in its slots ([Ship modules](fitting.md)).
+on, by the capacitors in its slots ([Ship modules](fitting.md)). It recharges slower on a ship short of
+power ([Power](power.md)).
 Each hull style (`HullStyleDefs`) has a doctrine there: the guns its fighters
 roll (by shares, per design: every ship of a design gets the same), its
 bombers' launchers, its drones' guns and its frigates' point defence, heavy and

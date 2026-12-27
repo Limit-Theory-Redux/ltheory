@@ -304,19 +304,47 @@ little. It tells by brightness alone, so it reads without telling colours apart.
 | whether the laser is on a vein | a big dot in its ring on the reticle |
 | the finds, and with a full hold the station that pays the most for the ore | marks in the view (`MiningRenderSystem`) |
 
-**Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
-take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
-(`PlayerMining:fit`), its price paid to the station. The model is saved with the ship
-(`MiningLaserComponent.model`).
+**Lasers** (`Config.game.mining.lasers`): the player's ship starts with the Mk I; the Mk II and Mk III reach
+further, take more ore a second and hold a longer burn. Docked, they are modules like any other
+([Refitting](#refitting)). A ship built without a mining laser is lent a Mk I when the player flies it; one whose
+laser was sold has none (`ShipFit.minesFromSlots`).
 
 **Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
-(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: the
-Loadout screen fits it for nothing, to one ship at a time, one that fires a single laser. Taken off, or its ship sold, it
-is the player's again; it is gone with a ship that is lost or taken from them.
+(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: any station
+fits it for nothing ([Refitting](#refitting)), to one ship at a time and as that ship's only laser. Taken out or
+replaced, or its ship sold, it is the player's again; it is gone with a ship that is lost or taken from them.
 
 **Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
 ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
 refineries, ore works and power plants.
+
+## Refitting
+
+Docked, the player changes the modules in a ship's slots ([Ship modules and slots](fitting.md)) from the
+Loadout screen ([Docked screens](docked-screens.md)): the ship they fly, or another of theirs docked at the same
+station. `PlayerRefit` does it:
+
+- **The store** (`offers`): every station sells a module of every design the game has, but the drone's
+  capacitor, at its market's prices: a module costs what a part of its type and size does in a new ship
+  (`ShipPrices.modulePrice`), a mining laser what its model does. The old lasers the player found are listed first,
+  for nothing (`foundOf`).
+- **One step** (`refit`): the module bought goes straight into the slot, by the rules of what fits where, and the
+  station buys the one that comes out. A module can also be taken out and sold, which leaves the slot empty. The
+  difference is paid between the player's account and the station owner's, booked under `equipment`.
+- **Which slot** (`bestSlot`), when the player picks a module and no slot: an empty one it fits, else in place of a
+  module of another design. A mining laser goes in place of one of another model first: a ship's lasers all work as
+  its first one does (`StatFold`), so a better one beside the old would mine no better.
+- **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health; a laser the
+  player found isn't sold, but theirs again. The market counts for no more than `PlayerShipSales.MOST_FACTOR`, as
+  when a ship is sold, so a module bought and sold back always loses credits.
+- **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a ship that
+  isn't docked there, isn't the player's, or has its mining laser on; a player or a station that can't pay; a
+  hold that would be too small for what it carries; and a laser the player found that is on a ship already, or
+  another laser beside one.
+
+The ship has the new module's numbers at once (`ShipFit`), and its modules are saved with it. Modules aren't
+goods: they can't be carried, stored or traded on the exchange, and a station never runs out of them.
+`Tests/Fitting/RefitTest` checks all of this.
 
 ## The fleet
 
@@ -754,13 +782,14 @@ damaged data is dropped or reported.
 
 ## The ship and the system
 
-`PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens (its class is the fleet kind for a ship [taken from the
-fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
+`PlayerShipInfo:summary(ship)` reads a ship of the player's, the one they fly by default, for the
+Ship overview and Loadout screens (its class is the fleet kind for a ship of the fleet, flown
+[or not](#flying-another-of-your-ships)): hull, flight numbers (how fast it speeds up and turns for the
+mass it has now, too), defense, engines, the afterburner's
 fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
 each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
 without changing the ship, so a ship never flown shows the default groups), its capacitor and the
-power its fitted modules supply and draw.
+power its fitted modules supply and draw. `kindOf(ship)` says what the ship is in words.
 `PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
 item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
 with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).

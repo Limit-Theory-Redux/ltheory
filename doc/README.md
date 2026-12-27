@@ -14,6 +14,7 @@
    - [Saved games](script/savegame.md)
    - [Ship flight control](script/flight.md)
    - [Ship modules and slots](script/fitting.md)
+   - [Power](script/power.md)
    - [Zones and gravity wells](script/zones.md)
    - [Cameras](script/cameras.md)
    - [Navigation guide](script/nav/guide.md)

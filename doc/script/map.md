@@ -420,15 +420,15 @@ leaving it gives back the view as it was.
 |---|---|---|---|---|
 | Assets | the player's ship, fleet and stations in amber, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
 | Sensors | round each asset the ranges at which its array hears, classes and identifies a frigate; every other ship and station by how well the best asset senses it | ships by tier (unseen, heard, classed, identified) | an asset's array and ranges; another's tier and who senses it | the system the player is in |
-| Heat | every ship from cold to white hot; round each asset how far a heat sensor hears it now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
+| Heat | every ship from cold to white hot; round each asset how far a sensor that hears the whole axis hears its heat now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
 | Threat | hostiles and their weapons' reach, a line from each to what it fights, danger hotspots, war fronts' gates, assets at risk ringed red | assets at risk, hostiles, danger zones, fronts | an asset's danger and attackers; a hostile's reach and target | Security's |
 | Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
 
-The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`) for stand-in
-inputs (`Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
+The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`, asked by
+`Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
 ([sensors.md](sensors.md)), which these modes don't read. So every asset's sensor is its hull's preset
-by size, a power draw its hull's, and a ship's heat steps up while its travel drive or weapons are on or
-it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
+by size, and a ship's power draw and heat are what its modules draw and give off now
+([how a hull glows](sensors.md#how-a-hull-glows)).
 
 #### Cameras and the active plane
 
