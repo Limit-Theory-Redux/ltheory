@@ -134,7 +134,7 @@ end
 function OrdersTest:step(well, dt)
     dt = dt or STEP
     Nav.update(dt)
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     if well then
         OrbitalSystem:update(well.orbiters, dt, well.followers)
         GravityWellSystem:update(dt, self.world:getSolverSubsteps())
