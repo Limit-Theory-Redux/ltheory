@@ -550,6 +550,9 @@ return function(LimitTheoryRedux)
         require('Modules.Player.Managers.PlayerProspecting'):clear()
         require('Modules.Economy.Managers.RockKnowledge'):leaveSystem()
         self:sweepSystem()
+        -- LuaJIT's compiled code keeps the functions it was made from, and with them what they hold of this system. It
+        -- goes here, where the lane hides it, and what the next system runs often is compiled anew as it is built.
+        jit.flush()
     end
 
     ---The names of an entity's components: what it was, for one that has no name.
