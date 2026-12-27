@@ -1,7 +1,7 @@
 -- The credits screen's groups (`UI/HmGui/Views/MainMenu/Credits.lua`), in the order shown, each a list of
--- names. The `lead` group stands across the top, with its `about` text; the others fill the `column` they name,
--- one under the other, and a `grid` group sets its names side by side and scrolls when they are more than fit. `github` is a
--- person's GitHub login, which keeps them out of the contributors.
+-- names. The `lead` group stands across the top, with its `about` text; the others fill the `column` they
+-- name, one under the other, and a `grid` group sets its names side by side and scrolls when they are more
+-- than fit. `github` is a person's GitHub login, which keeps them out of the contributors.
 
 local basedOn = {
     title = "Based on Limit Theory by",
