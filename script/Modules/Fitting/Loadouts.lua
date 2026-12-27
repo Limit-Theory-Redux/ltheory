@@ -1,8 +1,8 @@
----Default loadouts (`LoadoutDefs`): the modules a ship is built with, by ship kind or `Player`. A slot
----whose type takes one module type (a reactor, maneuvering or engine slot) gets the design of that type
+---Default loadouts (`LoadoutDefs`): the modules a ship is built with, by its blueprint: a ship kind's
+---name, or `Player`. A standard slot (a reactor, maneuvering or engine slot) gets the design of its type
 ---at its size, or the largest smaller one, unless its loadout names one for that slot type; a loadout's
----`internal` modules then go into the first free internal slots they fit. Weapon mounts are left as
----they are. Checked once, against the fitting data.
+---`internal` modules then go into the free internal slots they fit, each into one of its own type before
+---a free slot. Weapon mounts are left as they are. Checked once, against the fitting data.
 ---Design: doc/script/fitting.md
 
 local FitRules = require("Modules.Fitting.FitRules")
@@ -16,41 +16,16 @@ local Loadouts = {}
 ---@field bySlotType table<string, string> Slot type -> the design it gets instead of its default
 ---@field internal string[] Design ids for the internal slots, in order
 
----The one module type a slot type takes; nil when it takes several, or weapons.
----@param data FittingTables
----@param slotType string
----@return string|nil
-local function soleType(data, slotType)
-    local entry = data.slotTypes[slotType]
-    local only = nil
-    for what in pairs(entry and entry.takes or {}) do
-        if only or not data.types[what] then return nil end
-        only = what
-    end
-    return only
-end
-
----Does a ship's internal slot of any type take `moduleType`?
----@param data FittingTables
----@param moduleType string
----@return boolean
-local function internalTakes(data, moduleType)
-    if FitRules.takes(data, "internal", moduleType) then return true end
-    for _, slotType in ipairs(data.reserved.ship) do
-        if FitRules.takes(data, slotType, moduleType) then return true end
-    end
-    return false
-end
-
 ---The design a slot of `slotType` and `size` gets by default: of the one module type it takes, at its
----size or the largest smaller, the first in the catalogue. Nil for a slot type without one module type.
+---size or the largest smaller, the first in the catalogue. Nil for a slot type that isn't standard.
 ---@param data FittingTables
 ---@param slotType string
 ---@param size string
 ---@return ModuleDesign|nil
 function Loadouts.defaultDesign(data, slotType, size)
-    local moduleType = soleType(data, slotType)
-    if not moduleType then return nil end
+    local entry = data.slotTypes[slotType]
+    if not (entry and entry.standard) then return nil end
+    local moduleType = next(entry.takes)
     local limit = FitRules.sizeRank(size)
     local best, bestRank = nil, 0
     for _, id in ipairs(data.designOrder) do
@@ -61,27 +36,46 @@ function Loadouts.defaultDesign(data, slotType, size)
     return best
 end
 
+---Checks that the internal modules of the blueprint `name` (`list`, their designs' ids; an unknown one is
+---passed over) each find a slot of it, whatever their sizes: those are the hull's, which only a ship has.
+---Without such a blueprint the hull's size sets how many slots there are, so only that some slot takes each.
+local function checkSlots(data, list, name, where, problems)
+    local blueprint = data.byBlueprint[name]
+    local slots, taken = {}, {}
+    for i, slotType in ipairs(blueprint or data.further.ship) do
+        slots[i] = { id = i, kind = "internal", type = slotType, size = "xl" }
+    end
+    for i, id in ipairs(list) do
+        local design = data.designs[id]
+        local slot = design
+            and FitRules.slotFor(data, slots, design, function(s) return not (blueprint and taken[s.id]) end)
+        if slot then
+            taken[slot.id] = true
+        elseif design then
+            problems[#problems + 1] = string.format("%s.internal[%d]: no slot for %s", where, i, design.id)
+        end
+    end
+end
+
 ---Checks one loadout's internal list into `loadout`.
-local function buildInternal(data, list, where, loadout, problems)
+local function buildInternal(data, list, name, where, loadout, problems)
     if not FittingData.isList(list) then
         problems[#problems + 1] = where .. ".internal: a list of design ids"
         return
     end
     for i, id in ipairs(list) do
-        local design = data.designs[id]
-        if not design then
-            problems[#problems + 1] = string.format("%s.internal[%d]: unknown design '%s'", where, i, tostring(id))
-        elseif not internalTakes(data, design.type) then
-            problems[#problems + 1] = string.format("%s.internal[%d]: internal slots take no %s", where, i, design.type)
-        else
+        if data.designs[id] then
             loadout.internal[#loadout.internal + 1] = id
+        else
+            problems[#problems + 1] = string.format("%s.internal[%d]: unknown design '%s'", where, i, tostring(id))
         end
     end
+    checkSlots(data, list, name, where, problems)
 end
 
 ---Checks one loadout: a design for a slot type that takes it, by slot type, and the internal list.
-local function buildLoadout(data, entry, where, problems)
-    local loadout = { bySlotType = {}, internal = {} }
+local function buildLoadout(data, name, entry, problems)
+    local loadout, where = { bySlotType = {}, internal = {} }, "loadouts." .. tostring(name)
     if type(entry) ~= "table" then
         problems[#problems + 1] = where .. ": a table"
         return loadout
@@ -89,7 +83,7 @@ local function buildLoadout(data, entry, where, problems)
     for key, value in pairs(entry) do
         local design = data.designs[value]
         if key == "internal" then
-            buildInternal(data, value, where, loadout, problems)
+            buildInternal(data, value, name, where, loadout, problems)
         elseif not data.slotTypes[key] then
             problems[#problems + 1] = string.format("%s.%s: not a slot type, or internal", where, tostring(key))
         elseif not design then
@@ -115,7 +109,7 @@ function Loadouts.build(defs, data)
     end
     local problems, loadouts = {}, {}
     for name, entry in pairs(defs) do
-        loadouts[name] = buildLoadout(data, entry, "loadouts." .. tostring(name), problems)
+        loadouts[name] = buildLoadout(data, name, entry, problems)
     end
     if #problems > 0 then return nil, problems end
     return loadouts, nil
@@ -136,9 +130,9 @@ function Loadouts.get()
     return loaded
 end
 
----Fits `loadout` into a hull's empty slots: each slot of one module type its named or default design,
----then the internal modules, each into the first free internal slot it fits. Returns the design ids
----it found no slot for.
+---Fits `loadout` into a hull's empty slots: each slot type it names a design for, or standard one, its
+---design, then the internal modules, each into the internal slot that is most its own
+---(`FitRules.slotFor`). Returns the design ids it found no slot for.
 ---@param slots SlotsComponent
 ---@param loadout Loadout|nil Nil fits the default designs only
 ---@param data FittingTables
@@ -152,16 +146,11 @@ function Loadouts.fill(slots, loadout, data)
         end
     end
     local left = {}
+    local function isFree(slot) return slot.kind == "internal" and not slots:getModule(slot.id) end
     for _, id in ipairs(loadout and loadout.internal or {}) do
-        local design, placed = data.designs[id], false
-        for _, slot in ipairs(slots:getSlots()) do
-            local free = not placed and slot.kind == "internal" and not slots:getModule(slot.id)
-            if free and FitRules.fits(data, slot, design) then
-                slots:setModule(slot.id, ShipModule.create(design))
-                placed = true
-            end
-        end
-        if not placed then left[#left + 1] = id end
+        local design = data.designs[id]
+        local slot = FitRules.slotFor(data, slots:getSlots(), design, isFree)
+        if slot then slots:setModule(slot.id, ShipModule.create(design)) else left[#left + 1] = id end
     end
     return left
 end

@@ -175,7 +175,7 @@ function EconomyDemo:simStep(dt)
     self.simSeconds = self.simSeconds + dt
     self.simSteps = self.simSteps + 1
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
-    TravelDriveSystem:update(dt)
+    TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
     self.world:update(dt)
 end

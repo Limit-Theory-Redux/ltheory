@@ -148,6 +148,9 @@ function PlanFlight.standOffGoal(shipPos, steerPos, steerDist, targetDist, safeR
         steerPos.z + (shipPos.z - steerPos.z) * back)
 end
 
+-- A body's place and an offset from it, for one call.
+local scratchBody, scratchOffset = Position(), Vec3d()
+
 ---Fly the agent to `goal`: a point that moves with `frameBody` keeps its place relative to the
 ---body, so the NavWorld matches the body's velocity; a bare point stays where it is.
 ---@param nav NavWorld
@@ -160,9 +163,9 @@ function PlanFlight.setGoal(nav, agent, frameBody, goal, arrivalRadius)
         nav:setArrive(agent, goal, arrivalRadius)
         return
     end
-    local bodyPos = frameBody:getPos()
-    nav:setArriveRelative(agent, frameBody,
-        Vec3d(goal.x - bodyPos.x, goal.y - bodyPos.y, goal.z - bodyPos.z), arrivalRadius)
+    local bodyPos, offset = frameBody:getPos(scratchBody), scratchOffset
+    offset.x, offset.y, offset.z = goal.x - bodyPos.x, goal.y - bodyPos.y, goal.z - bodyPos.z
+    nav:setArriveRelative(agent, frameBody, offset, arrivalRadius)
 end
 
 ---The drive multiplier the braking law wants at a distance from the goal (`TravelDriveMath`).
@@ -488,7 +491,7 @@ function PlanFlight.crossesBody(plan, from, to)
         local base = (i - 1) * BODY_STRIDE + 1
         local safe = bodies[base + Body.SafeRadius]
         if bodies[base + Body.Radius] > 0 then
-            local c = snapshot.frames[i].rb:getPos()
+            local c = snapshot.frames[i].rb:getPos(scratchBody)
             local along = math.max(0, math.min(1,
                 ((c.x - from.x) * abx + (c.y - from.y) * aby + (c.z - from.z) * abz) / lengthSq))
             local dx, dy, dz = from.x + abx * along - c.x, from.y + aby * along - c.y, from.z + abz * along - c.z

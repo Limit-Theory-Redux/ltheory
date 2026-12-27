@@ -109,16 +109,16 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 
 | Outcome | What happened |
 |---|---|
-| `robbed` | the raider stayed close for `raidS` and has the cargo |
+| `robbed` | the raiders [held it up](#the-hold-up) for `raidS` and have cargo |
 | `drivenOff` | a guard came within twice the `raidRange` of the raider, which leaves its prey alone for `pirateCooldownS`, or the raider was shot at |
 | `destroyed` | the raider is gone |
-| `escaped` | the raider hasn't been near its prey for `lostS` |
+| `escaped` | its travel drive took the prey away, it made port, or no raider has been near it for `lostS` |
 | `lost` | the prey is gone |
 
 - **The prey defends itself before a shot falls** (`SelfDefenceSystem:threaten`): it runs and calls the
-  patrols near it, as a ship under fire does. It runs on its thrusters: with a raider this close there is no time
-  to charge the travel drive, and hits [knock charge out of it](flight.md#hits-on-the-drive). So a fighter catches a
-  hauler, and only help in time saves the cargo.
+  patrols near it, as a ship under fire does. It runs on its thrusters until the first hit, and charges its travel
+  drive then. Too near a station for the drive it flies out first, or into a port there when that is nearer
+  (`HoldUp.refugeOf`). Several raiders are one danger: it runs from all of them by one order.
 - **A guard** is a ship on a fighting job of a faction hostile to the raider's, or the player's ship if it is
   armed.
 - **Who saved the ship** is the guard, or whoever hit the raider last before it was destroyed: the player or
@@ -131,11 +131,33 @@ prey (`RaidBegun`), and ends (`RaidEnded`) in one of five ways:
 - The ship says over the [radio](radio.md) that a raider is closing in, and how it ended. A mark in the flight
   view shows where a ship is that called.
 
-Raids between virtual ships far from the player have no chase: the raider takes the cargo once it has stayed
-close, or a guard drives it off.
+### The hold-up
 
-`Factions/RaidTest` checks the three ends that matter: nobody comes and the cargo is lost, a patrol comes, and
-the player does.
+A raider wants the cargo, not a wreck, and a travel drive takes a ship away within seconds. Hits
+[knock charge out of it](flight.md#hits-on-the-drive), so raiders hold a ship by their fire (`HoldUp`):
+
+- **Whom they can hold** is a sum (`TravelDriveMath.heldBy`): their damage a second against the ship's shield, the
+  strength of its drive, and the time it is under fire before the drive may charge. A lone fighter only delays a
+  ship with a working drive. Raiders count those of their faction within `joinM` that are free or after a ship too,
+  and pick only prey they can hold together: a miner before a hauler, a damaged ship before a sound one, or a
+  building depot, which has no drive. One joins the others in what they are after already.
+- **They gather** beside it, each at its own place, and strike once enough are there, `matesS` after the first, or
+  as soon as its drive charges.
+- **They shoot to stop the drive**: at the shield, and past it only while the drive is charged to `leaveCharge` or
+  more, or runs. They fire in bursts (`HoldUp:bursts`) that come to the damage a second the sum counts on: beside
+  a ship that flies straight on nearly every shot hits, and one fighter alone would hold a hauler. The budget is
+  all theirs together, so that the others make up for one that turns or misses. They hold fire at a hull below
+  `spareHull`, at a ship under truce, and once it gave up cargo.
+- **It ends** after `raidS` with a drive all but empty: the ship gives up part of its cargo. With its drive filling
+  it doesn't, and once the drive has taken it out of their reach they all let it go.
+
+The player's own ships run by the same rules, and so does a ship the player attacks.
+
+Raids between virtual ships far from the player have no chase and no hits: the raiders take the cargo once they
+have stayed close, if the same sum says that they hold the ship; else they let it go.
+
+`Factions/RaidTest` checks one raider and three, in the scene and far from the player, a hauler beside a station,
+and that a patrol, or the player, drives a raider off.
 
 ## Raids on stations
 
@@ -187,11 +209,12 @@ raider's day is a round trip: from home to a place, a wait there, and home again
 ore field, on a gate's axis, or `laneEndM` off a station, where its guards do not reach. One list serves all
 raiders and is made again every `placesS`. A place is worth the ships at work round it, less for the guards near
 it. A captain that looks for a raid takes the place with the most going on for the time the way there costs, and
-no more than `perPlace` go to one (`JobPlanner`).
+rather one where others wait, as they hold a ship up only together; no more than `perPlace` go to one
+(`JobPlanner`).
 
 **The wait.** The raider circles its place for up to `waitS`, from when it gets there, and goes for unarmed ships
-within `reachM` of it, laden ones first. Once it has taken cargo, or its time is up and it is after nobody, it
-goes home.
+within `reachM` of it that it can [hold up](#the-hold-up) with those near it, laden ones first. Once it has taken
+cargo, or its time is up and it is after nobody, it goes home.
 
 **Home** is the nearest station of its own faction: a den, or a pirate realm's stations. It sells its loot there
 like any trader, docks if a port is free, and else waits `holdM` off the hull. It rests about `restS`, while its

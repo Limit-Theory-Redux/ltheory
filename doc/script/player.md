@@ -321,8 +321,8 @@ refineries, ore works and power plants.
   design the player's next ship of it is built on: their ships of a kind take its designs in turn
   (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
   is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
-  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it), its
-  mining laser and the modules in its slots. A part is priced as other goods are
+  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it) and
+  the modules in its slots, its mining laser among them. A part is priced as other goods are
   (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each
   part type follows one good, the item it is (a ship computer, sensor or thruster) or the hub
   intermediate it is mostly made of (circuitry, structural alloy), and its price moves as that good's
@@ -501,11 +501,13 @@ own.
 - **Stations away.** A working station goes on trading into its own account (`FarStations`, kept in its
   record as `trade`). It makes what its modules make at start prices, less what they use, for the share of
   the time they ran before the player left, at most a tenth (`StationRaidConfig.awayUptime`). A station
-  too new to tell gets that tenth. Raiders come at the risk a far ship has of being lost, times their odds against
-  what guarded the station when the player left, once an hour at most, and only when the loot is worth it
-  to them, as in a [raid on a station here](factions.md#raids-on-stations). They take
-  30 % of what it made since they last came and of its goods, of these no more than their holds carry, and the player is told (`takeNotices`). It is never destroyed. When the player
-  is back, the station's account gets what it made, once: the record goes then.
+  too new to tell gets that tenth. Raiders come at the risk a far ship has of being lost, once an hour at most, and only
+  when a station without guards would be worth it to them, as in a
+  [raid on a station here](factions.md#raids-on-stations). They take 30 % of what it made since they last came
+  and of its goods, of these no more than their holds carry, and the player is told (`takeNotices`). Each ship that
+  guarded the station when the player left saves a tenth of that (`guardsEnough`): with five guards half as much is
+  lost as with none, however long the player is away, and with ten nothing. It is never destroyed. When the player is
+  back, the station's account gets what it made, once: the record goes then.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
@@ -692,8 +694,8 @@ screens (its class is the fleet kind for a ship [taken from the
 fleet](#flying-another-of-your-ships)): hull, flight numbers, defense, engines, the afterburner's
 fuel against its tank, hold, its mounts (the hull's sockets, with the weapon its battery puts on
 each and the weapon group that fires it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read
-without changing the ship, so a ship never flown shows the default groups), its capacitor's banks
-(each marked used when a weapon draws on it) and the power its fitted modules supply and draw.
+without changing the ship, so a ship never flown shows the default groups), its capacitor and the
+power its fitted modules supply and draw.
 `PlayerIntel` is what the player knows of the system, which so far is every market: `market()` (each
 item's prices at every market, best bid and ask), `stations()` (by distance from the player's ship,
 with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous first).
