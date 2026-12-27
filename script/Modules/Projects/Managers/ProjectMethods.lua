@@ -474,15 +474,13 @@ local Methods = {
             end
             if total <= 0 then return end
             local Reputation = require("Modules.Factions.Managers.Reputation")
-            -- One contract finished, however many of the player's ships share it.
-            local escrow, names, counted = data.escrow, {}, false
+            local escrow, names = data.escrow, {}
             for i, hunter in ipairs(hunters) do
                 -- The last takes what rounding left.
                 local amount = i == #hunters and data.escrow or math.floor(escrow * hunter.damage / total)
                 local players = Reputation:isPlayers(hunter.ship)
-                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty", players and not counted)
+                local paid = ProjectManager:pay(project, hunter.ship, amount, "bounty", hunter.damage / total)
                 if paid > 0 then
-                    counted = counted or players
                     local PeopleManager = require("Modules.People.Managers.PeopleManager")
                     local agent = PeopleManager:commandOf(hunter.ship, Economy.EconomyAgent)
                     if agent then
