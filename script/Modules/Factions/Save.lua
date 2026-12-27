@@ -150,6 +150,26 @@ SaveGame.section {
     end,
 }
 
+-- The raid on a station under way, and when the next may set out (`StationRaidSystem`): the orders its ships fly are
+-- their captains' own, and saved with them.
+local stationRaidData = SaveTypes.plainWith({ "station", "band", "ship", "by" }, { "item" })
+SaveGame.section {
+    id = "factions.stationRaid",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Raids = require("Modules.Factions.Systems.StationRaidSystem")
+        return { nextAt = Raids.nextAt, raid = Raids.raid and stationRaidData.save(Raids.raid, ctx) or nil }
+    end,
+    load = function(data, ctx)
+        local Raids = require("Modules.Factions.Systems.StationRaidSystem")
+        Raids:clear()
+        Raids.nextAt = data.nextAt
+        local raid = data.raid and stationRaidData.load(data.raid, ctx)
+        if raid and raid.station then Raids.raid = raid end
+    end,
+}
+
 -- The ships that gave up, and whose truce was broken by whom (`SurrenderSystem`); a demand not answered yet lapses.
 local surrenderData = SaveTypes.plainWith({ "ship", "victor", "owner" })
 SaveGame.section {

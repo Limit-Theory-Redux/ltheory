@@ -145,6 +145,11 @@ fn has_reached(
         })
 }
 
+/// The agent in a slot that is steered and seen: the slot is not free and its agent not lost.
+fn live(slot: &Option<Agent>) -> Option<&Agent> {
+    slot.as_ref().filter(|agent| !agent.lost)
+}
+
 impl World {
     /// Creates an empty world.
     pub fn new() -> Self {
@@ -167,6 +172,7 @@ impl World {
             avoidance_period: 0.0,
             next_avoidance: 0.0,
             held: None,
+            lost: false,
         };
         if let Some(index) = self.agents.iter().position(Option::is_none) {
             self.agents[index] = Some(agent);
@@ -196,6 +202,15 @@ impl World {
                 agent.commitment = None;
             }
         }
+    }
+
+    /// Marks an agent whose body has left the caller's world: from the next step on it gets no
+    /// input, has not arrived and is not an obstacle to the others. It keeps its slot until
+    /// [`remove_agent`](World::remove_agent). Panics if `id` isn't an agent of this world.
+    pub fn lose(&mut self, id: AgentId) {
+        self.agent_mut(id).lost = true;
+        self.axes[id.index()] = [0.0; AXIS_COUNT];
+        self.arrived[id.index()] = false;
     }
 
     /// The number of slots: the agents and the free slots between them. It is the length, in
@@ -358,15 +373,16 @@ impl World {
             "a step must be zero or more seconds long, got {dt}"
         );
         self.clock += dt;
-        // The set obstacles, then one sphere per live agent, each keeping its velocity. An agent
-        // leaves its own sphere out by swapping it behind the end of the slice it avoids.
+        // The set obstacles, then one sphere per live agent (not free and not lost), each keeping
+        // its velocity. An agent leaves its own sphere out by swapping it behind the end of the
+        // slice it avoids.
         self.scene.clear();
         self.scene.extend_from_slice(&self.obstacles);
         let agent_spheres = self
             .agents
             .iter()
             .enumerate()
-            .filter_map(|(index, agent)| Some((index, agent.as_ref()?)))
+            .filter_map(|(index, agent)| Some((index, live(agent)?)))
             .map(|(index, agent)| Obstacle {
                 key: ObstacleKey::Agent(AgentId::new(index)),
                 position: agent.body.position,
@@ -377,17 +393,17 @@ impl World {
         let last = self.scene.len().saturating_sub(1);
         // Whether an agent holds its goal is judged on the arrivals of the step before, so the
         // result doesn't depend on the order the agents are stepped in. Like the agents' spheres,
-        // it has no entry for a free slot.
+        // it has entries for the live agents only.
         self.was_arrived.clear();
         self.was_arrived.extend(
             self.agents
                 .iter()
                 .zip(&self.arrived)
-                .filter_map(|(agent, &arrived)| agent.as_ref().map(|_| arrived)),
+                .filter_map(|(agent, &arrived)| live(agent).map(|_| arrived)),
         );
         self.peers.clear();
         self.peers.extend(self.agents.iter().map(|agent| {
-            agent.as_ref().map_or(Peer::ABSENT, |agent| Peer {
+            live(agent).map_or(Peer::ABSENT, |agent| Peer {
                 steering: agent.behaviour.is_some(),
                 tracks: agent.tracked,
             })
@@ -405,7 +421,7 @@ impl World {
         // scene after the obstacles, and its entry in `was_arrived`.
         let mut rank = 0;
         for (index, (agent, (axes, arrived))) in self.agents.iter_mut().zip(slots).enumerate() {
-            let Some(agent) = agent else {
+            let Some(agent) = agent.as_mut().filter(|agent| !agent.lost) else {
                 *axes = [0.0; AXIS_COUNT];
                 *arrived = false;
                 continue;
