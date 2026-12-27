@@ -154,7 +154,7 @@ end
 ---@param ship Entity
 ---@param profile FlightProfile The ship's, its engines weaker than its thrusters
 function StatFoldTest:checkSteeredThrust(ship, profile)
-    local axes, input = ffi.new("double[?]", NavWorld.AxisCount()), ship:get(Constructs.ControlInput)
+    local axes, input = ffi.new("double[?]", NavWorld.AxisCount()), Constructs.ControlInput()
     local steered = FlightProfileHelper.steeredThrust(profile)
     self:check(profile.thrustForward < profile.thrustReverse, "its engines are weaker than its thrusters")
     for way, thrust in pairs({ [1] = profile.thrustForward, [-1] = profile.thrustReverse }) do
@@ -163,7 +163,6 @@ function StatFoldTest:checkSteeredThrust(ship, profile)
         local push = input:getThrustForward() * thrust
         self:check(near(push, way * steered), "an order's full axis %d pushes with %g of %g", way, push, steered)
     end
-    input:setThrustForward(0)
 end
 
 function StatFoldTest:checkDamage(style)
