@@ -10,13 +10,28 @@ local Reputation = require("Modules.Factions.Managers.Reputation")
 ---Whom a realm sells its warships to (`StandingDefs.shipLevel`): the player as their standing with the realm
 ---allows, any other buyer unless its faction and the seller are enemies. A shipyard sells for its own realm; in a
 ---system without one, where ships come from afar, the realm that holds the system decides. Unclaimed space, a realm
----the history doesn't know and the player's own shipyards ask the player for nothing.
+---the history doesn't know and the player's own shipyards ask the player for nothing. The realm they serve sells
+---them what their rank opens at any standing (`rankKinds`, `PlayerCommission`).
 ---
 ---It is asked as a ship is bought at the Shipyard screen (`PlayerShipyard`), as the player starts a task that orders
 ---ships (`PlayerOperations:problem`), and for each order of a project (`SpawnerSystem:offerShipyard`). An order of
 ---the player's that has begun stays good when their standing falls.
 ---@class ShipTrust
 local ShipTrust = {}
+
+-- What a rank in a realm's service opens.
+ShipTrust.rankKinds = { WingLeader = { Frigate = true }, Admiral = { Frigate = true, Battleship = true } }
+
+---Whether the player's rank in the realm they serve opens a kind at one of its sellers.
+---@param kind string
+---@param seller Entity
+---@return boolean
+local function opensByRank(kind, seller)
+    local PlayerCommission = require("Modules.Player.Managers.PlayerCommission")
+    if not PlayerCommission:servesUnder(FactionManager:factionOf(seller)) then return false end
+    local kinds = ShipTrust.rankKinds[PlayerCommission:rankNow()]
+    return kinds ~= nil and kinds[kind] == true
+end
 
 ---@param buyer Entity|nil The ship's owner to be
 ---@param kind string A `ShipKindDefs` key
@@ -31,7 +46,8 @@ function ShipTrust.short(buyer, kind, seller)
     end
     if Reputation:isPlayersOwn(seller) then return nil end
     local _, standing, history = Reputation:levelAt(seller)
-    return history ~= nil and not StandingDefs.reaches(standing, need) and need or nil
+    if history == nil or StandingDefs.reaches(standing, need) or opensByRank(kind, seller) then return nil end
+    return need
 end
 
 ---The shipyards here that sell a kind to a buyer.

@@ -149,7 +149,8 @@ function MapCommandCard.orders(overlay, ships, x, y, w, measure)
     ly = ly + 2 * (rowH + gap)
     if hint then MapStyle.text(MapStyle.fit(hint, F.Regular, 11, w), 11, x, ly - 2 * k, w, 14 * k, C.Ink3, 1, F.Regular) end
     ly = ly + 15 * k
-    caption(x, ly, w, "WORK WHEN FREE")
+    -- Ships lent to the player work for their realm when free.
+    if #slots.work > 0 then caption(x, ly, w, "WORK WHEN FREE") end
     ly = ly + head
     bw = (w - 4 * gap) / 5
     for i, work in ipairs(slots.work) do

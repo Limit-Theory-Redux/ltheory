@@ -48,6 +48,7 @@
 ---| "SystemScanned"  the player's system scan swept the system (`found` things newly detected)
 ---| "DataSold"       the player sold exploration data at a station's cartographic agency
 ---| "WarStrike"      a war front's enemy sent a strike wing through its gate (`WarFrontSystem`)
+---| "FleetOrderEnded" an admiral's `plan` ("attack" or "defend") is over: `outcome` "reached" or "failed"
 ---| "Offence"        a witnessed crime went into the law's books (`LawSystem`): `owner` is the offender's key, `realm` the faction whose law it broke
 
 ---@type table<WorldEventKind, table<string, string>>
@@ -98,6 +99,8 @@ return {
     Discovered = { space = "string", key = "number", entity = "entity?", what = "string", level = "number", how = "string", first = "boolean" },
     SystemScanned = { found = "number" },
     DataSold = { station = "entity?", credits = "number", count = "number" },
+    FleetOrderEnded = { leader = "entity", plan = "string", outcome = "string" },
+
     WarStrike = { attacker = "entity", target = "entity", ships = "number", wave = "string" },
     Offence = { offender = "entity?", owner = "string", realm = "entity?", crime = "string", fine = "number", bounty = "number" },
 }

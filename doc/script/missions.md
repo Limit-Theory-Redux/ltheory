@@ -225,6 +225,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Deliver` | sold an item at a role, out of the ship docked there or the player's warehouse there | the role |
 | `Destroy` | a role is gone or taken over, the player's hit last or their fleet's capture; with `within`, a role farther off than that takes the mission back to the step before | the role |
 | `Escort` | a role arrives, or a time on post passes, the player near it | the role |
+| `Stand` | the player was within a distance of a role for a time in all; farther off than `leave` takes the mission back to the step before. A role that is lost ends it as the step says (`lost`) | the role |
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
 | `Use` | the player used an action or opened a screen (tutorials) | the HUD element |
@@ -323,6 +324,10 @@ their outcome.
    nothing to find, a place examined already or settled in again is dropped, and one with no open way waits
    until there is one. Leaving the system before the survey puts the arrival back.
 10. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
+11. **Orders** (`CommissionMissions`). What the admiral of the realm the player serves wants of them
+    ([careers](careers.md#the-player)): fly to a place or an enemy, and stand there `guardS`, or until the enemy is
+    gone. One kind for each plan of an admiral. Dropping one is refusing the order; `PlayerCommission` gives and
+    lifts them. They pay what the realm pays its captains.
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.

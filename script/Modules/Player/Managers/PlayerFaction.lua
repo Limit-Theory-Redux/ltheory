@@ -108,14 +108,16 @@ function PlayerFaction:get()
     return Registry:alive(self.faction)
 end
 
----How a faction stands to the player (by their faction, when they have one).
+---How a faction stands to the player (by their faction, when they have one, and the realm they serve).
 ---@param faction Entity
 ---@return "own"|"liege"|"hostile"|"friendly"|"neutral"
 function PlayerFaction:stanceOf(faction)
     local own = self:get()
     if own and faction == own then return "own" end
     if own and FactionManager:liegeOf(own) == faction then return "liege" end
-    if FactionManager:isHostile(own, faction) then return "hostile" end
+    local served = FactionManager:served()
+    if FactionManager:isHostile(own or served, faction) then return "hostile" end
+    if served and served.id == faction.id then return "friendly" end
     if own and FactionManager:relation(own, faction) > 0.3 then return "friendly" end
     return "neutral"
 end
@@ -132,8 +134,21 @@ function PlayerFaction:whyNot(station)
     return nil
 end
 
+---Swears the player's faction to a realm: its liege from now on.
+---@param realm Entity
+function PlayerFaction:swear(realm)
+    local faction = self:get()
+    if not faction then return end
+    faction:add(Factions.Allegiance(realm.id, realm:get(Factions.Faction):getName(), self.startLoyalty))
+    local d = 0.8 * self.startLoyalty
+    FactionManager:setBaseline(faction, realm, d)
+    FactionManager:setRelation(faction, realm, d)
+    self.liegeEnemies = nil
+end
+
 ---Charters the player's faction at `station`, named `name`. In space another faction governs, at peace
----with the player, it swears to the governor. Returns the faction, or nil and why not.
+---with the player, it swears to the governor; in a realm's service, to that realm. Returns the faction, or nil and
+---why not.
 ---@param station Entity
 ---@param name string|nil
 ---@return Entity|nil faction, string|nil reason
@@ -151,14 +166,11 @@ function PlayerFaction:charter(station, name)
     self.faction = faction.id
     -- Every ship and station the player owns fights for the faction's team now.
     FactionManager:enlistAll(player)
-    local governor = TerritoryManager:governorOf(station)
+    local governor = FactionManager:served() or TerritoryManager:governorOf(station)
     if governor and governor ~= faction and not FactionManager:isHostile(faction, governor) then
-        local liegeName = governor:get(Factions.Faction):getName()
-        faction:add(Factions.Allegiance(governor.id, liegeName, self.startLoyalty))
-        local d = 0.8 * self.startLoyalty
-        FactionManager:setBaseline(faction, governor, d)
-        FactionManager:setRelation(faction, governor, d)
+        self:swear(governor)
     end
+    if FactionManager.service then require("Modules.Player.Managers.PlayerCommission"):bind() end
     self.lastBalance = AccountManager:balanceOf(player)
     self.nextLevyAt = MarketplaceSystem:now() + self.levyPeriodS
     Log.Info("[PlayerFaction] chartered %s%s", faction:get(Factions.Faction):getName(),
@@ -197,6 +209,9 @@ function PlayerFaction:declareIndependence()
     local liege = self:liege()
     if not faction or not liege then return nil, "sworn to no one" end
     local war = self:independenceOutlook()
+    -- One who serves the liege breaks with it as an officer too.
+    local PlayerCommission = require("Modules.Player.Managers.PlayerCommission")
+    if PlayerCommission:servesUnder(liege) then PlayerCommission:breakAway() end
     faction:remove(Factions.Allegiance)
     local d, baseline = -0.1, -0.1
     if war then d, baseline = -0.8, -0.6 end

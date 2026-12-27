@@ -13,7 +13,7 @@ local NAMES = {
     harbour = "Harbour fees", storage = "Warehouse storage", taxes = "Market tax", living = "Living",
     provisions = "Provisions", defense = "Defense", exploration = "Exploration data", charter = "Charter fee",
     levy = "Levy", equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
-    contract = "Contract pay", bounty = "Bounties", contractors = "Paid to contractors",
+    contract = "Contract pay", bounty = "Bounties", contractors = "Paid to contractors", commission = "Service pay",
     fines = "Fines and bounties", tribute = "Paid to be let go", permits = "Building permits", stations = "Your stations", estate = "Inheritance", protection = "Protection", toll = "Gate tolls",
     surplus = "Station takings",
 }

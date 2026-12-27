@@ -548,6 +548,8 @@ return function(LimitTheoryRedux)
         local PlayerContracts = require('Modules.Player.Managers.PlayerContracts')
         if PlayerContracts:current() then PlayerContracts:abandon() end
         require('Modules.Economy.Systems.EconomyAgentSystem'):setExternalClaim("player", nil)
+        -- The ships a realm lent the player stay with its fleet, and the fleet they lead gets another admiral.
+        require('Modules.Player.Managers.PlayerCommission'):onLeaving()
         UIViewInGame:setPlayer(nil)
         -- The ship's motion ends with the system it was flying in.
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)

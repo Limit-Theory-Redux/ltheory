@@ -50,6 +50,12 @@ SaveSchema.component(Factions.HomeFleet, {
     fields = { group = "number", kind = "string" },
 })
 
+SaveSchema.component(Factions.Service, {
+    version = 1,
+    create = function() return Factions.Service(0, 0) end,
+    fields = { ordersFrom = "entityId", wing = "entityId" },
+})
+
 -- The doctrine is kept; the manoeuvre in progress is chosen again.
 SaveSchema.component(Factions.CombatTactics, {
     version = 1,

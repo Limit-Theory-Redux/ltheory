@@ -151,7 +151,7 @@ function AgentCommands:canTake(ship, kind, target)
     local wants = self.Kinds[kind]
     if (wants == "ship" or wants == "any") and not target then return "no target" end
     if (kind == "attack" or kind == "assault")
-        and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
+        and not FactionManager:isHostile(FactionManager:sideOf(ship), FactionManager:sideOf(target)) then
         return "not hostile"
     end
     local side = FactionManager:factionOf(ship) or ship
@@ -284,7 +284,7 @@ end
 ---@param wanted Entity|nil
 ---@return Entity|nil station
 function AgentCommands:dockAt(ship, wanted)
-    local own, from = FactionManager:factionOf(ship), EntityPosition.Get(ship)
+    local own, from = FactionManager:sideOf(ship), EntityPosition.Get(ship)
     local function welcome(station)
         return station and not dead(station) and not FactionManager:isHostile(own, FactionManager:factionOf(station))
     end

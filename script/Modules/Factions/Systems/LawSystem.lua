@@ -190,7 +190,7 @@ function LawSystem:isCrime(attacker, victim)
     if next(FactionManager.hunts) ~= nil and FactionManager:hunting(faction, FactionManager:teamOf(victim)) then
         return false
     end
-    return not FactionManager:isHostile(faction, victimFaction)
+    return not FactionManager:isHostile(FactionManager:sideOf(attacker), FactionManager:sideOf(victim))
         or pirateRealm():keepsPeaceWith(faction, victimFaction)
 end
 

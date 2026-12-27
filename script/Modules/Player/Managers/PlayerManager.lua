@@ -17,9 +17,9 @@ local FLOWN_LABEL = "You"
 ---the ship they fly, its hold their cargo. Projects, contracts and markets take the player as any
 ---other owner: a project the player sets is owned by the player entity, and what their ship earns is
 ---paid into the player's account through the ship's ownership. The player is independent (no
----faction), so only marauders are hostile to them. They are a person as any other (`PersonComponent`,
----`CareerComponent`): the player entity stays the game's owner of everything, and who it is changes when
----the player dies and goes on as someone else (`become`, `Succession`).
+---faction), so only marauders are hostile to them, and in a realm's service its enemies (`Commissions`). They are
+---a person as any other (`PersonComponent`, `CareerComponent`): the player entity stays the game's owner of
+---everything, and who it is changes when the player dies and goes on as someone else (`become`, `Succession`).
 ---@class PlayerManager
 local PlayerManager = Class("PlayerManager", function(self)
     ---@type Entity|nil
@@ -53,6 +53,15 @@ function PlayerManager:begin(ship, spec)
     self:become(PlayerManager.named(spec.name or config.name))
     self:setShip(ship, spec.holdCapacity)
     return player
+end
+
+---What the player has done so far, as for any person (`CareerComponent`): their experience, and the trust of the
+---realm they serve. A player of a save without one starts it here.
+---@return CareerComponent|nil
+function PlayerManager:career()
+    local player = self:getPlayer()
+    if not player then return nil end
+    return player:get(People.Career) or player:add(People.Career())
 end
 
 ---Who a name as typed is: the last word is the family's when there are several.

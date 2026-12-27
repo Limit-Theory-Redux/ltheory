@@ -132,7 +132,7 @@ end
 function PlayerWings:move(ships, n, keep)
     local count = 0
     for _, ship in ipairs(ships) do
-        if PlayerFleet:owns(ship) then
+        if PlayerFleet:commands(ship) then
             if not keep then
                 for _, was in ipairs(PlayerFleet:groupsOf(ship)) do
                     if was ~= n then PlayerFleet:setInGroup(ship, was, false) end

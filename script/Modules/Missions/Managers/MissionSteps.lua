@@ -310,6 +310,28 @@ MissionSteps.register("Escort", {
     text = "Escort {role}",
 })
 
+-- The player within `within` metres (10 km by default) of a role for `seconds` (120 by default) in all; back to
+-- the step before once they are farther than `leave` metres. When the role is lost or taken over it is `lost`:
+-- "done" for a target, "failed" (the default) for what is to be guarded.
+MissionSteps.register("Stand", {
+    events = { "ShipLost", "StationLost", "Captured" },
+    heard = function(step, view, kind, e)
+        local gone = isRole(view, step.role, kind == "StationLost" and e.station or e.ship)
+        return gone and (step.lost or "failed") or nil
+    end,
+    check = function(step, view, dt)
+        local at = MissionSteps.positionOf(view, step.role)
+        if step.leave and at and not near(view, at, step.leave) then return "back" end
+        if near(view, at, step.within or 10e3) then step.onPost = (step.onPost or 0) + dt end
+        return (step.onPost or 0) >= (step.seconds or 120) and "done" or nil
+    end,
+    -- Its role going is what its events tell of.
+    roles = function() return {} end,
+    mark = markRole,
+    progress = function(step) return math.min(1, (step.onPost or 0) / (step.seconds or 120)) end,
+    text = "Stay at {role}",
+})
+
 -- A role found inside an area (`area` metres across, 20 km by default, centred off the thing; or the
 -- region of the role `at`, `areaUnits` game units in radius): done when the player comes within
 -- `within` metres (3 km by default) of it. The area is marked, the thing is not.

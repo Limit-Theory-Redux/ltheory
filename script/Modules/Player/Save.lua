@@ -144,6 +144,63 @@ SaveGame.section {
     end,
 }
 
+-- What an order of the player's is about ("defend 1234"), with the entity it names by its reference in the save.
+local function saveAbout(ctx, about)
+    local plan, id = (about or ""):match("^(%a+) (%d+)$")
+    return plan and { plan = plan, target = ctx:refOf(tonumber(id)) } or nil
+end
+
+local function loadAbout(ctx, saved)
+    local id = type(saved) == "table" and type(saved.plan) == "string" and ctx:idOf(saved.target)
+    return id and saved.plan .. " " .. id or nil
+end
+
+-- The realm the player serves (`PlayerCommission`), by its number in the history, what it owes them, the order they
+-- have, and what each realm thinks of them. The commission itself is a project, saved with the system.
+SaveGame.section {
+    id = "player.commission",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local commission = require("Modules.Player.Managers.PlayerCommission")
+        local trusts, order = {}, commission.order
+        for realm, trust in pairs(commission.trusts) do trusts[#trusts + 1] = { realm = realm, trust = trust } end
+        if not commission.realm and #trusts == 0 then return nil end
+        table.sort(trusts, function(a, b) return a.realm < b.realm end)
+        return {
+            realm = commission.realm, name = commission.name, rank = commission.rank, due = commission.due,
+            trusts = trusts, restTill = commission.restTill, last = saveAbout(ctx, commission.last),
+            refused = saveAbout(ctx, commission.refused),
+            order = order and { about = saveAbout(ctx, order.about), battle = order.battle, till = order.till,
+                mission = ctx:refOf(order.mission) } or nil,
+        }
+    end,
+    load = function(data, ctx)
+        local commission = require("Modules.Player.Managers.PlayerCommission")
+        local function number(value) return type(value) == "number" and value or nil end
+        commission:clear()
+        for _, entry in ipairs(type(data.trusts) == "table" and data.trusts or {}) do
+            if type(entry) == "table" and number(entry.realm) then
+                commission.trusts[entry.realm] = number(entry.trust)
+            end
+        end
+        commission.realm = number(data.realm)
+        if not commission.realm then return end
+        local ranks = require("Modules.Factions.Managers.Commissions").RANKS
+        commission.name = type(data.name) == "string" and data.name or nil
+        commission.rank = ranks[data.rank] and data.rank or "Pilot"
+        commission.due = number(data.due) or 0
+        commission.restTill = number(data.restTill)
+        commission.last, commission.refused = loadAbout(ctx, data.last), loadAbout(ctx, data.refused)
+        local order = type(data.order) == "table" and data.order or {}
+        local mission, about = ctx:idOf(order.mission), loadAbout(ctx, order.about)
+        if mission and about then
+            commission.order = { about = about, battle = order.battle == true, mission = mission,
+                till = number(order.till) or 0 }
+        end
+    end,
+}
+
 -- The player's finances (`PlayerFinancesSystem`): the book by category and its latest moves (their
 -- items by name, their parties by reference, dropped when not saved), the samples and the hourly net
 -- worth. A load keeps what has the shape a save writes and drops the rest.

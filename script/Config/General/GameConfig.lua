@@ -162,6 +162,7 @@ Config.game = {
         fightM        = 30e3, -- m: enemies this near the fleet are in its fight
         wingSize      = 8,
         crewLearns    = 0.5,  -- of the experience its captain has from a ship destroyed, the rest of the crew's
+        betterBy      = 1.1,  -- times as good for the post one must be to take it from who has it
         -- Odds are a fight's balance (`CombatPower.balance`, 0.5: even).
         acceptOdds    = 0.58, -- that they attack at
         quitOdds      = 0.18, -- under which they withdraw
@@ -193,6 +194,27 @@ Config.game = {
         berthOffM    = 4e3,
         groupGapM    = 6e3,  -- m between two groups at one base
         gapRadii     = 0.5,  -- of each hull's radius left free on either side of it
+    },
+
+    -- Captains in a realm's service, the player among them (Modules/Factions/Managers/Commissions.lua).
+    commissions = {
+        tickS       = 5,    -- between looks at what is owed, who is promoted and who gets orders
+        standing    = "Friendly", -- the player's with the realm, to be taken on
+        wingAt      = 10,   -- experience of war for the lead of a wing, with `wingTrust` of the realm's trust
+        wingTrust   = 0.5,
+        wing        = { { kind = "Fighter", count = 3 } },
+        squadronAt  = 20,   -- experience of war for a squadron (`BattleGroupDefs.Squadron`) in the wing's place
+        admiralAt   = 30,   -- experience of war for the player to lead the fleet, if they are the best for it
+        pay         = { Pilot = 500, WingLeader = 1000, Admiral = 2000 }, -- cr for an order carried out
+        killShare   = 0.1,  -- of an enemy ship's worth (`HunterWaveDefs.worthOf`), to who destroyed it
+        orderS      = 1800, -- s an order may take
+        restS       = 120,  -- s between an order done and the next
+        reachM      = 20e3, -- m from where an order sends them that they are there
+        leaveM      = 60e3, -- m past which they have left it
+        guardS      = 240,  -- s they stay where they are sent, unless what they fight is gone before
+        signUpS     = 600,  -- s between independent captains who take service for a war, `perRealm` at most
+        perRealm    = 2,
+        signUpBold  = 0.5,  -- the aggression it takes
     },
 
     -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).

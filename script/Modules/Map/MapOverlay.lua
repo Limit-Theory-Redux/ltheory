@@ -915,7 +915,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
     if battle then footer = footer + ((pilotAction or wormhole or send) and 30 or 40) * k end
     -- One of the player's fleet, on Command: what it can be told.
     local ordered = view.modeSet == "command" and s and s.entry and s.entry.own and s.entry.kind == "ship"
-        and PlayerFleet:owns(s.entry.entity) and { s.entry.entity } or nil
+        and PlayerFleet:commands(s.entry.entity) and { s.entry.entity } or nil
     local ordersH = ordered and MapCommandCard.orders(self, ordered, 0, 0, w - 28 * k, true) + 6 * k or 0
     footer = footer + ordersH
     -- No taller than its room: its lines scroll (`MapScroll`), the title and the footer stay.

@@ -284,6 +284,7 @@ CivModel.Kind = {
 ---@field trust number|nil How the goals they were given ended (`Careers.settle`)
 ---@field relieved number|nil The year they lost their post
 ---@field rose number|nil The year an admiral became their faction's ruler
+---@field player boolean|nil The player, while they serve the faction as its admiral
 
 ---@class CivEvent
 ---@field id integer Its index in `events`

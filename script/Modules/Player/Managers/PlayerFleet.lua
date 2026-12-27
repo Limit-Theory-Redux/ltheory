@@ -6,6 +6,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ConstructComponents = require("Modules.Constructs.Components")
+local Factions = require("Modules.Factions.Components")
 local PlayerComponents = require("Modules.Player.Components")
 local HullClasses = require("Shared.Economy.HullClasses")
 local EntityName = require("Shared.Helpers.EntityName")
@@ -22,7 +23,9 @@ local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 ---Groups, the classic way: Ctrl+digit puts the ships picked now (`selected`) in group 0 to 9, a digit
 ---picks a group again (`FleetGroupKeys`). A ship may be in several groups; its groups are kept on it
 ---(`FleetGroupComponent`). The picked ships are the ones direct orders go to (`command`: follow the
----player's ship, hold, or resume the standing orders; `AgentCommands`).
+---player's ship, hold, or resume the standing orders; `AgentCommands`). They may be the player's own ships or
+---those a realm lent to them (`commands`); what only an owner can do (sell, name, set standing orders) goes by
+---`owns`.
 ---@class PlayerFleet
 ---@field selection { group: integer|nil, ids: integer[] } The ships picked now, and the group they are, if one
 local PlayerFleet = Class("PlayerFleet", function(self)
@@ -116,11 +119,25 @@ end
 function PlayerFleet:ships()
     local player = PlayerManager:getPlayer()
     if not player then return {} end
+    return self:rowsOf(function(ship)
+        local ownership = ship:get(Economy.Ownership)
+        return ownership ~= nil and ownership:getOwner() == player.id and ship ~= PlayerManager:getShip()
+    end)
+end
+
+---The ships lent to the player (`isLent`), in the order they were built.
+---@return PlayerFleetRow[]
+function PlayerFleet:lentShips()
+    return self:rowsOf(function(ship) return self:isLent(ship) end)
+end
+
+---@param listed fun(ship: Entity): boolean
+---@return PlayerFleetRow[]
+function PlayerFleet:rowsOf(listed)
     local rows = {}
     for _, entry in ipairs(spawner():getAgents()) do
         local ship = entry.entity
-        local ownership = Registry:hasEntity(ship) and ship:get(Economy.Ownership)
-        if ownership and ownership:getOwner() == player.id and ship ~= PlayerManager:getShip() then
+        if Registry:hasEntity(ship) and listed(ship) then
             local agent = agentOf(ship)
             local name = ship:get(NameComponent)
             local inventory = ship:get(Economy.Inventory)
@@ -215,12 +232,30 @@ function PlayerFleet:owns(ship)
     return ownership ~= nil and ownership:getOwner() == player.id and agentOf(ship) ~= nil
 end
 
----The player's own ships in the system (not the one they fly), in the order they were bought.
+---Whether a ship is one a realm the player serves lent to them (`Commissions`): it flies by their orders, and stays
+---the realm's.
+---@param ship Entity|nil
+---@return boolean
+function PlayerFleet:isLent(ship)
+    local player = PlayerManager:getPlayer()
+    local service = player and ship and Registry:hasEntity(ship) and ship:get(Factions.Service)
+    return service ~= nil and service ~= false and service.ordersFrom == player.id and agentOf(ship) ~= nil
+end
+
+---Whether the player gives a ship its orders: one of their own, or one lent to them.
+---@param ship Entity|nil
+---@return boolean
+function PlayerFleet:commands(ship)
+    return self:owns(ship) or self:isLent(ship)
+end
+
+---The ships in the system the player gives orders to (not the one they fly), their own and those lent to them, in
+---the order they were built.
 ---@return Entity[]
 function PlayerFleet:ownShips()
     local list = {}
     for _, entry in ipairs(spawner():getAgents()) do
-        if self:owns(entry.entity) then list[#list + 1] = entry.entity end
+        if self:commands(entry.entity) then list[#list + 1] = entry.entity end
     end
     return list
 end
@@ -271,7 +306,7 @@ function PlayerFleet:assignGroup(n, ships)
     checkGroup(n)
     local chosen, count = {}, 0
     for _, ship in ipairs(ships) do
-        if self:owns(ship) and not chosen[ship.id] then
+        if self:commands(ship) and not chosen[ship.id] then
             chosen[ship.id] = true
             count = count + 1
         end
@@ -295,7 +330,7 @@ end
 ---@return boolean done
 function PlayerFleet:setInGroup(ship, n, on)
     checkGroup(n)
-    if not self:owns(ship) then return false end
+    if not self:commands(ship) then return false end
     groupsCmp(ship):set(n, on)
     return true
 end
@@ -303,11 +338,11 @@ end
 ---Picks these of the player's ships to take orders; `group` names the group they are, if one.
 ---@param ships Entity[]
 ---@param group integer|nil
----@return Entity[] picked The player's own ships among them
+---@return Entity[] picked The ships among them that take the player's orders
 function PlayerFleet:select(ships, group)
     local ids, picked, seen = {}, {}, {}
     for _, ship in ipairs(ships) do
-        if self:owns(ship) and not seen[ship.id] then
+        if self:commands(ship) and not seen[ship.id] then
             seen[ship.id] = true
             ids[#ids + 1] = ship.id
             picked[#picked + 1] = ship
@@ -335,7 +370,7 @@ end
 ---@param ship Entity
 ---@return boolean picked Whether it is picked now
 function PlayerFleet:togglePicked(ship)
-    if not self:owns(ship) then return false end
+    if not self:commands(ship) then return false end
     local ships, found = {}, false
     for _, picked in ipairs(self:selected()) do
         if picked == ship then found = true else ships[#ships + 1] = picked end
@@ -351,7 +386,7 @@ function PlayerFleet:selected()
     local list = {}
     for _, id in ipairs(self.selection.ids) do
         local ship = Registry:getEntityById(id)
-        if ship and self:owns(ship) then list[#list + 1] = ship end
+        if ship and self:commands(ship) then list[#list + 1] = ship end
     end
     return list
 end
@@ -362,7 +397,7 @@ end
 function PlayerFleet:isPicked(ship)
     if not ship then return false end
     for _, id in ipairs(self.selection.ids) do
-        if id == ship.id then return self:owns(ship) end
+        if id == ship.id then return self:commands(ship) end
     end
     return false
 end
@@ -404,7 +439,7 @@ function PlayerFleet:targetFor(kind)
     if kind == "attack" or kind == "assault" then return picked end
     if kind == "guard" then
         local FactionManager = require("Modules.Factions.Managers.FactionManager")
-        local friendly = picked and not FactionManager:isHostile(FactionManager:factionOf(PlayerManager:getPlayer()),
+        local friendly = picked and not FactionManager:isHostile(FactionManager:sideOf(PlayerManager:getPlayer()),
             FactionManager:factionOf(picked))
         return friendly and picked or own
     end
@@ -445,7 +480,7 @@ function PlayerFleet:command(ships, kind, target, label)
     target = target or self:targetFor(kind)
     local own = {}
     for _, ship in ipairs(ships) do
-        if self:owns(ship) then own[#own + 1] = ship end
+        if self:commands(ship) then own[#own + 1] = ship end
     end
     local note = self:passNote(kind, target)
     if note then
@@ -478,7 +513,7 @@ end
 ---@param ship Entity
 ---@return string|nil
 function PlayerFleet:commandOf(ship)
-    local agent = self:owns(ship) and agentOf(ship)
+    local agent = self:commands(ship) and agentOf(ship)
     return agent and agent.command or nil
 end
 
@@ -486,7 +521,7 @@ end
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerFleet:orderTarget(ship)
-    local agent = self:owns(ship) and agentOf(ship)
+    local agent = self:commands(ship) and agentOf(ship)
     return agent and agent.command and agent.commandTargetId and Registry:alive(agent.commandTargetId) or nil
 end
 
@@ -566,7 +601,7 @@ function PlayerFleet:orderSlots(ships, kinds)
         local target = kind ~= "resume" and self:targetFor(kind) or nil
         local note = self:passNote(kind, target)
         for _, ship in ipairs(ships) do
-            local agent = self:owns(ship) and agentOf(ship)
+            local agent = self:commands(ship) and agentOf(ship)
             if agent then
                 if kind == "resume" then
                     if agent.command then enabled = true end
@@ -595,7 +630,7 @@ end
 ---@param ship Entity
 ---@return string|nil
 function PlayerFleet:doing(ship)
-    local agent = self:owns(ship) and agentOf(ship)
+    local agent = self:commands(ship) and agentOf(ship)
     if not agent or not agent.command then return nil end
     local target = agent.commandSystem or (agent.commandTargetId and Registry:alive(agent.commandTargetId))
     if agent.command == "dock" and agent.activity and agent.activity:find("^docked at") then return agent.activity end

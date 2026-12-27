@@ -71,6 +71,19 @@ end
 ---@return number
 local function oddsAt(place) return CombatPower.balance(place.own, place.enemy) end
 
+---Where a patrol goes from where it is: on to the next stop when it has had a look round, home after the last.
+---@param base AdmiralBase
+---@param targetId integer|nil Where it was sent
+---@param cfg table `Config.game.admirals`
+---@return integer|nil stop nil after the last, or for one that was sent to none of them
+function AdmiralPlan.nextStop(base, targetId, cfg)
+    local seen = base.there and base.sinceS >= cfg.lookS
+    for i, id in ipairs(base.stops) do
+        if id == targetId then return base.stops[seen and i + 1 or i] end
+    end
+    return nil
+end
+
 ---What an admiral does with nobody to fight, from their base.
 ---@param s AdmiralSituation
 ---@param base AdmiralBase
@@ -79,11 +92,7 @@ local function oddsAt(place) return CombatPower.balance(place.own, place.enemy) 
 local function atPeace(s, base, cfg)
     local next = nil
     if s.plan == "patrol" then
-        -- On to the next stop when they have had a look round; home after the last.
-        local seen = base.there and base.sinceS >= cfg.lookS
-        for i, id in ipairs(base.stops) do
-            if id == s.targetId then next = base.stops[seen and i + 1 or i] end
-        end
+        next = AdmiralPlan.nextStop(base, s.targetId, cfg)
     elseif s.plan == "anchor" and base.sinceS >= cfg.anchorS * (1 - s.boldness * cfg.anchorShift) then
         next = base.stops[1]
     end
