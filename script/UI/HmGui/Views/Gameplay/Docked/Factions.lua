@@ -5,7 +5,7 @@
 --   their legal status there (`Reputation`, doc/script/law.md), and whom it is at war with;
 -- - **Your faction**: the charter (its fee, the governor here and its levy) or, once chartered, its
 --   liege, loyalty, the levy paid and the standing toward the liege, and independence with what it
---   would bring;
+--   would bring; and either way the service of the realm here (`PlayerCommission`), joined or resigned;
 -- - **Colonies** here: each one's planet, owner, size and people, and what its port needs;
 -- - **Relations** of the faction that owns this station toward each other faction.
 -- The screen fits the window: the factions, colonies and relations show as many as fit (`Style.beginList`)
@@ -24,6 +24,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 local Reputation = require("Modules.Factions.Managers.Reputation")
+local Commissions = require("Modules.Factions.Managers.Commissions")
 
 local C = Style.Color
 local F = Style.Font
@@ -395,6 +396,31 @@ local function drawProtection(ctx)
     end
 end
 
+---The service of the realm here: joining it, or the player's rank and what they are owed, and resigning.
+---@param ctx DockedContext
+local function drawService(ctx)
+    local PlayerCommission = require("Modules.Player.Managers.PlayerCommission")
+    if PlayerCommission:serves() then
+        local text = string.format("%s · %s", Commissions.RANKS[PlayerCommission:rankNow()], PlayerCommission.name)
+        local due = math.floor(PlayerCommission.due or 0)
+        if due >= 1 then text = string.format("%s · owes you %s cr", text, Style.thousands(due)) end
+        if actionLine(text, C.UpInk, "RESIGN") then
+            PlayerCommission:resign()
+            ctx.notify("You serve no one now")
+        end
+        return
+    end
+    local entry, why = PlayerCommission:offerAt(ctx.station)
+    if not entry then return end
+    local name = nameOf(entry.entity)
+    if why then
+        Style.cutText(string.format("Service with %s: %s", name, why), 12, C.Ink3, F.Regular)
+    elseif actionLine("Service with " .. name, C.Ink2, "TAKE A COMMISSION") then
+        local joined, reason = PlayerCommission:join(ctx.station)
+        ctx.notify(joined and ("You serve " .. name) or ("Can't join: " .. tostring(reason)))
+    end
+end
+
 ---What the player owes the law that can be settled here, each with its button.
 ---@param ctx DockedContext
 local function drawDues(ctx)
@@ -473,6 +499,7 @@ local function drawYours(ctx, own)
         local player = PlayerManager:getPlayer()
         if player then line("Your credits", Style.thousands(math.floor(AccountManager:balanceOf(player))) .. " cr") end
     end
+    drawService(ctx)
     drawDues(ctx)
     drawProtection(ctx)
     Gui:endContainer()

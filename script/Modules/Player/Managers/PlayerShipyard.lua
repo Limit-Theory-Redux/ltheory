@@ -28,6 +28,9 @@ local PlayerShipyard = {}
 -- The kinds a shipyard sells the player.
 PlayerShipyard.Kinds = { "Hauler", "Miner", "Fighter" }
 
+-- What a rank in a realm's service opens besides, at that realm's shipyards (`PlayerCommission`).
+PlayerShipyard.RankKinds = { WingLeader = { "Frigate" }, Admiral = { "Frigate", "Battleship" } }
+
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
     return require("Modules.Spawning.Systems.SpawnerSystem")
@@ -174,6 +177,16 @@ function PlayerShipyard.offerOf(station, kind, now)
     return offer
 end
 
+---The kinds the player's rank opens at a station: none but at a shipyard of the realm they serve.
+---@param station Entity
+---@return string[]
+function PlayerShipyard.rankKindsAt(station)
+    local PlayerCommission = require("Modules.Player.Managers.PlayerCommission")
+    local faction = require("Modules.Factions.Managers.FactionManager"):factionOf(station)
+    if not PlayerCommission:servesUnder(faction) or not spawner():shipyardEntryOf(station) then return {} end
+    return PlayerShipyard.RankKinds[PlayerCommission:rankNow()] or {}
+end
+
 ---The ships a station sells the player: none at a station that sells none.
 ---@param station Entity|nil
 ---@return ShipOffer[]
@@ -184,6 +197,9 @@ function PlayerShipyard:offers(station)
         local offer = PlayerShipyard.offerOf(station, kind)
         if not offer then return {} end
         offers[#offers + 1] = offer
+    end
+    for _, kind in ipairs(PlayerShipyard.rankKindsAt(station)) do
+        offers[#offers + 1] = PlayerShipyard.offerOf(station, kind)
     end
     return offers
 end

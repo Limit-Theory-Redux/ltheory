@@ -33,6 +33,8 @@ local ROLE = {
     Hauler = "Carries goods between stations: trade runs, sales and delivery contracts.",
     Miner = "Mines rocks and salvages wrecks with its laser, and sells what it takes.",
     Fighter = "Armed: patrols, sweeps, escorts and bounties, or escorts your own ship.",
+    Frigate = "A warship: holds a line, and screens larger ones. Yours by your rank.",
+    Battleship = "The largest warship the yards build. Yours by your rank.",
 }
 
 -- Each kind's hologram lenses (`LoadoutStage.lenses`), made at its first card.
