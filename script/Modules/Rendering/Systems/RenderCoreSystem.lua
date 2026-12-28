@@ -847,6 +847,23 @@ function RenderCoreSystem:skyGain()
     return nebula * GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale
 end
 
+--- How the sky's gas is lit (include/space_fog `spaceSkyLit`: its `look` and `star`), from Config.render.spaceLight.sky
+--- and the player's Nebula contrast.
+---@return number relief
+---@return number darkest
+---@return number brightest
+---@return number colour
+---@return number all
+---@return number star
+---@return number starFall
+---@return number starColour
+function RenderCoreSystem:skyLook()
+    local sky = Config.render.spaceLight.sky
+    local contrast = Math.Clamp(tonumber(GameState.render.nebulaContrast) or sky.contrast, 0, 2)
+    return sky.relief * contrast, sky.darkest, sky.brightest, sky.colour * contrast,
+        sky.all, sky.star, sky.starFall, sky.starColour
+end
+
 --- Shows the picture drawn last again, in place of `render`: for a scene that is as good as covered.
 ---@return boolean shown false without one of the size the scene is drawn at now, or with a hi-res shot due
 function RenderCoreSystem:renderStill()
@@ -1568,6 +1585,30 @@ function RenderCoreSystem:setDustFields(fields)
     self.dustFields = fields
 end
 
+--- The dense fields of rocks round the eye (AsteroidFieldSystem:gravelDust, at most 2): their dust is one of the
+--- space fog's media.
+---@param fields AsteroidGravelDust[]|nil
+function RenderCoreSystem:setGravelDust(fields)
+    self.gravelDust = fields
+end
+
+--- The dense fields' dust into light/fog_fill's Params.
+---@param p ffi.cdata*
+function RenderCoreSystem:packGravelDust(p)
+    local cfg = Config.render.spaceLight.gravelDust
+    local fields = self.gravelDust
+    local n = cfg.depth > 0 and fields and math.min(#fields, 2) or 0
+    for i = 1, n do
+        local f, k = fields[i], (i - 1) * 4
+        p.gravelPos[k], p.gravelPos[k + 1], p.gravelPos[k + 2], p.gravelPos[k + 3] = f.x, f.y, f.z, f.radius
+        p.gravelLook[k], p.gravelLook[k + 1] = f.height, cfg.depth * f.share / f.radius
+        p.gravelLook[k + 2], p.gravelLook[k + 3] = cfg.cell * f.radius, f.seed
+    end
+    p.gravelCount, p.gravelTint = n, cfg.tint
+    p.gravelLight.x, p.gravelLight.y = cfg.scatter, cfg.ambient
+    p.gravelLight.z, p.gravelLight.w = cfg.phaseMax, cfg.torn
+end
+
 -- LTHEORY_NO_DUST_BANDS=1 leaves the rings' dust from afar out (for before/after captures)
 local NO_DUST_BANDS = os.getenv('LTHEORY_NO_DUST_BANDS') == '1'
 
@@ -1802,7 +1843,10 @@ function RenderCoreSystem:deferredLighting()
         lightingView, Samplers.LinearClamp,       -- texLighting
         detail:mipView(0), Samplers.LinearClamp)  -- texDetail
     -- The planets and moons, which the haze veils less than other things
-    packOccluders(pass:alloc(compShader:blockType('Params')), star and star.occluders)
+    local comp = pass:alloc(compShader:blockType('Params'))
+    packOccluders(comp, star and star.occluders)
+    local skyLook, skyStar = comp.skyLook, comp.skyStar
+    skyLook.x, skyLook.y, skyLook.z, skyLook.w, skyStar.x, skyStar.y, skyStar.z, skyStar.w = self:skyLook()
     pass:drawFullscreen()
     pass:finish()
 
@@ -1813,6 +1857,9 @@ function RenderCoreSystem:deferredLighting()
         self:strikeLight(depth, eye, buffer1)
         self:accumulateFog(eye, true)
     end
+
+    -- What the blasts and engines light of the haze round them
+    self:hazeGlow(depth, eye, buffer1, fogOn)
 
     -- Swap buffer1 (lit result) into buffer0 (main scene buffer)
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
@@ -2324,6 +2371,73 @@ function RenderCoreSystem:fogDetail(depth, eye)
     return targets.history[cur]
 end
 
+-- The lights the haze glows round (light/haze_glow), and those of them that are no point light's.
+local glowList, glowSources = InstanceList(), InstanceList()
+
+--- A light the haze round it glows in, in the next frame's picture: an engine's (a point light has its own).
+---@param x number its place against the eye
+---@param y number
+---@param z number
+---@param reach number how far it lights the haze (world units)
+---@param red number its colour times its strength
+---@param green number
+---@param blue number
+function RenderCoreSystem:addHazeLight(x, y, z, reach, red, green, blue)
+    if glowSources.count >= Config.render.spaceLight.hazeGlow.most then return end
+    local m, tint = glowSources:add()
+    m[0], m[1], m[2], m[3] = x, y, z, reach
+    tint[0], tint[1], tint[2] = red, green, blue
+end
+
+--- The glow of the blasts', fires' and engines' light in the haze round them, added to `picture`.
+---@param depth any the linear depth view
+---@param eye Position
+---@param picture Tex2D
+---@param fogOn boolean
+function RenderCoreSystem:hazeGlow(depth, eye, picture, fogOn)
+    local cfg = Config.render.spaceLight.hazeGlow
+    local gain = Math.Clamp(tonumber(GameState.render.hazeGlow) or cfg.gain, 0, 2)
+    if gain <= 0 then fogOn = false end
+    glowList:reset()
+    if fogOn and cfg.engines > 0 then
+        for i = 0, glowSources.count - 1 do
+            local from, m, tint = glowSources.instances[i], glowList:add()
+            for k = 0, 3 do m[k] = from.model_matrix[k] end
+            for k = 0, 2 do tint[k] = from.color[k] * cfg.engines * gain end
+            tint[3] = cfg.core
+        end
+    end
+    glowSources:reset()
+    if fogOn and cfg.lights > 0 then
+        local lights = LightManager:getPointLights()
+        for i = 1, #lights do
+            local light = lights[i]
+            local at = light.pos
+            local x, y, z = at.x - eye.x, at.y - eye.y, at.z - eye.z
+            local reach = light.radius * cfg.reach
+            if reach > cfg.least * math.sqrt(x * x + y * y + z * z) then
+                local m, tint = glowList:add()
+                m[0], m[1], m[2], m[3] = x, y, z, reach
+                local strength = cfg.lights * gain * light.intensity
+                tint[0], tint[1], tint[2] = light.color.x * strength, light.color.y * strength, light.color.z * strength
+                tint[3] = cfg.core
+                if glowList.count >= cfg.most then break end
+            end
+        end
+    end
+    if glowList.count == 0 or not self.fogNoiseTex then return end
+    lightQuad = lightQuad or Primitive.Billboard(-1, -1, 1, 1)
+    local pass = Renderer:beginPass(self:colorPassDesc('Fog.glow', picture, 0, false))
+    local shader = Cache.Shader('point_light', 'light/haze_glow')
+    pass:setPipeline(Pipelines.get(shader, LightsAdditive))
+    pass:setInputs(
+        depth, Samplers.LinearClamp,                       -- texDepth
+        self.fogNoiseTex:view(), Samplers.LinearMipRepeat) -- fogNoise
+    packNoiseOrigin(allocParams(pass, shader, 'haze_glow').origin, eye, cfg.cell)
+    glowList:draw(pass, lightQuad)
+    pass:finish()
+end
+
 --- The light a storm's discharge gives its gas, added to `picture`: marched at the detail march's
 --- resolution (light/fog_strike), then upsampled by depth (light/fog_strike_apply).
 ---@param depth any the linear depth view
@@ -2414,6 +2528,7 @@ function RenderCoreSystem:fogGrid(eye)
     p.dustPhaseMax = shadows.dustPhaseMax or 1e3
     p.dustReach = shadows.cascades[#shadows.cascades]
 
+    self:packGravelDust(p)
     StormVolumes:pack(p, eye)
     pass:drawFullscreen()
     pass:finish()
@@ -2454,6 +2569,8 @@ function RenderCoreSystem:accumulateFog(eye, strikes)
         atlases.segmentHaze:mipView(0), Samplers.Point) -- texSegmentHaze
     p = allocParams(pass, shader, 'fog_integrate')
     packLight(p, light)
+    local glow = Config.render.spaceLight.fog.glow
+    p.lightColor.x, p.lightColor.y, p.lightColor.z = p.lightColor.x * glow, p.lightColor.y * glow, p.lightColor.z * glow
     p.grid.x, p.grid.y = atlases.x, atlases.y
     pass:drawFullscreen()
     pass:finish()
@@ -3370,7 +3487,8 @@ function RenderCoreSystem:film()
     p.size.x, p.size.y = self.resX, self.resY
     p.grain = grain
     -- The grain keeps its size on screen in a hi-res shot
-    p.grainSize = Config.render.photo.grainSize * self.shotScale
+    p.grainSize = (self.photoFx.active and Config.render.photo.grainSize or self.postSettings.film.grainSize)
+        * self.shotScale
     p.letterbox = letterbox
     p.seed = (Engine:getTime() * 7.31) % 61
     self:closeFilter(pass)

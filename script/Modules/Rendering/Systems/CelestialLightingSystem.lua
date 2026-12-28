@@ -99,6 +99,8 @@ function CelestialLightingSystem:update(starEntity)
     local shadows = Config.render.spaceLight.shadows
     RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades],
         true))
+    -- The dust between the rocks of dense fields
+    RenderCoreSystem:setGravelDust(AsteroidFieldSystem:gravelDust(eye, 2, spaceLight.gravelDust.reach))
     -- Every ring's band, for its dust from afar
     RenderCoreSystem:setDustBands(AsteroidFieldSystem:dustBands(eye, Config.render.spaceLight.dustBands.maxBands))
 

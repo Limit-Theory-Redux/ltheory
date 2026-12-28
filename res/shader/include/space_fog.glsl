@@ -120,6 +120,31 @@ float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
 const float spaceFogGlowStrength = 0.05;
 const float spaceFogGlowG = 0.6;
 
+// The star's own colour, of luminance 1.
+vec3 starHue() { return ubo_starLight.xyz / max(dot(ubo_starLight.xyz, vec3(0.2126, 0.7152, 0.0722)), 1e-4); }
+
+// The sky's gas `sky` (its light along V) as the star lights it: brighter round the star and dim away from it, and
+// with more between its bright banks and its dark lanes than it was baked with. The sky lies infinitely far off, so
+// the star stands before another part of it wherever the eye goes, and its light goes with it. `look` and `star` are the
+// config's (Config.render.spaceLight.sky, RenderCoreSystem:skyLook):
+//   look  x how far apart its bright and dark parts are drawn (a power), y the darkest one gets, times its own
+//         light, z the most light any of it has (it eases there: lit gas never blows out), w how much deeper the bright ones' colour is
+//   star  x its light all over, y how much more round the star, z how fast that falls off, w how much of the star's
+//         own colour it takes close round it
+vec3 spaceSkyLit(vec3 sky, vec3 V, vec4 look, vec4 star) {
+  const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+  float usual = dot(linear(textureLod(irMap, V, 8.0).xyz), luma) * skyBrightness;
+  float l = max(dot(sky, luma), 1e-6), of = l / max(usual, 1e-6);
+  float relief = max(pow(of, look.x), look.y);
+  // Bright gas glows deeper in its own hue, as a picture of a nebula shows it
+  sky = max(mix(vec3(l), sky, 1.0 + look.w * smoothstep(0.6, 2.0, of)), vec3(0.0));
+  // Close round the star the gas shows the star's own colour, not its own
+  float near = 1.0 - dot(V, starDir);
+  sky = mix(sky, starHue() * dot(sky, luma), star.w * exp(-90.0 * near));
+  float gain = relief * (star.x + star.y * exp(-star.z * near));
+  return sky * (gain / (1.0 + gain * l / (look.z * max(skyBrightness, 1e-3))));
+}
+
 // The hue the star's light takes in the haze (the nebula round the star).
 vec3 spaceFogGlowTint(vec3 L) {
   vec3 neb = linear(textureLod(envMap, L, skyLod(spaceHazeLod + 1.0)).xyz);
@@ -127,11 +152,20 @@ vec3 spaceFogGlowTint(vec3 L) {
   return lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
 }
 
+// Henyey-Greenstein's lobe, of mean 1: how much is scattered at an angle of cosine `c` off the light's way.
+float spaceFogLobe(float g, float c) {
+  return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+}
+
 vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
   float c = dot(V, L);
-  const float g = spaceFogGlowG;
-  float lobe = 0.85 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.15;
-  return lightColor * spaceFogGlowTint(L) * (spaceFogStarShare * spaceFogGlowStrength * lobe);
+  // Round the star its own colour, whatever gas it stands in; further off the nebula's, ever deeper
+  vec3 hue = spaceFogGlowTint(L), deep = hue * hue;
+  deep /= max(dot(deep, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+  vec3 lobe = 0.045 * spaceFogLobe(0.9, c) * mix(vec3(1.0), hue, 0.12)
+    + (0.028 * spaceFogLobe(0.6, c) + 0.008)
+      * mix(vec3(1.0), mix(hue, min(deep, vec3(5.0)), 0.5), 1.0 - exp(-40.0 * (1.0 - c)));
+  return lightColor * lobe * (spaceFogStarShare * spaceFogGlowStrength);
 }
 
 // The haze's glow seen from a surface facing N, all round it: the light that

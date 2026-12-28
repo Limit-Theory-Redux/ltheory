@@ -17,7 +17,7 @@
 const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % at 1000, capped at spaceFogMax beyond
 const float spaceNearHaze  = 0.3;      // the optical depth the haze has more within the first hundreds of km..
 const float spaceNearReach = 12.0;     // ..and over how far it builds up: 2 % at 1, 10 % at 5, 16 % at 10, 25 % at 40
-const float spaceFogBaseMax = 0.5;     // the most the haze takes of what is far away, the sky behind everything too
+const float spaceFogBaseMax = 0.4;     // the most the haze takes of what is far away, the sky behind everything too
 
 // The haze's strength, Settings > Graphics > Space Haze (Renderer:setSpaceHaze,
 // the w of the view block's star direction): 0 none, 1 the default, 2 twice as
@@ -28,6 +28,10 @@ const float spaceFogBaseMax = 0.5;     // the most the haze takes of what is far
 float spaceNearDepth(float d) { return spaceNearHaze * (1.0 - exp(-d / spaceNearReach)); }
 #define spaceNearSigma(d) (spaceHaze * (spaceNearHaze / spaceNearReach) * exp(-(d) / spaceNearReach))
 #define spaceHazeDepth(d) (spaceHaze * (spaceFogBaseDensity * (d) + spaceNearDepth(d)))
+// Its light comes from no further than this: from endless haze every way would fill up alike, its banks and the
+// gaps between them no more to be told apart.
+const float spaceHazeFar = 1100.0;
+float spaceHazeReach(float d) { return exp(-(d * d) / (spaceHazeFar * spaceHazeFar)); }
 float spaceFogMaxAt(float strength) {
   return min(spaceFogBaseMax * strength, mix(spaceFogBaseMax, 0.8, clamp(strength - 1.0, 0.0, 1.0)));
 }

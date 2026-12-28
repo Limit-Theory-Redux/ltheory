@@ -473,6 +473,7 @@ Config.gen = {
     skyRes                           = 4096,
     skyCompressed                    = true, -- false: as on an adapter that can't hold it compressed
     skyBrightness                    = 0.4,
+    skyFloor                         = 0.3,  -- the sky's even light, times the ruleset's `floor`: less is blacker
     nSkyStars                        = 40000,
     skyStarBrightness                = 0.16,
     skyKind                          = nil, ---@type string|nil

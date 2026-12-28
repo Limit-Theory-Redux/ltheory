@@ -117,7 +117,8 @@ vec3 wayThrough(vec2 at) {
 vec3 skyThere(vec3 d, vec2 at) {
   vec3 sky = skyBrightness * linear(textureLod(envMap, d, skyLod(0.5)).rgb);
   vec4 fog = fogAt(at, fogGridFar), detail = detailAt(at);
-  sky = sky * fogBackdrop(fog, detail.a) + max(fog.rgb + detail.rgb, vec3(0.0));
+  sky = spaceSkyLit(sky, d, mWorldIT[2], mWorldIT[3]) * fogBackdrop(fog, detail.a)
+    + max(fog.rgb + detail.rgb, vec3(0.0));
   return max(mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 1.25), vec3(0.0));
 }
 

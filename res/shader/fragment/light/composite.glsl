@@ -12,6 +12,8 @@ in vec3 worldDir;
 layout(std140) uniform Params {
   vec4 occluders[8];  // the planets and moons nearest the eye: camera-relative centre, radius
   int occluderCount;
+  vec4 skyLook;       // include/space_fog spaceSkyLit
+  vec4 skyStar;
 };
 
 #group 3
@@ -80,7 +82,7 @@ void main() {
     // storms hide it and add their light.
     vec4 fog = fogAt(uv, fogGridFar);
     vec3 through = fogBackdrop(fog, detail.a);
-    c = c * through + max(fog.rgb + detail.rgb, vec3(0.0));
+    c = spaceSkyLit(c, normalize(worldDir), skyLook, skyStar) * through + max(fog.rgb + detail.rgb, vec3(0.0));
   }
 
   // A mild saturation grade: the scene in the nebula's colour, deeper.

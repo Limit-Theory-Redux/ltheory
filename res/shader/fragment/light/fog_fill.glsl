@@ -129,6 +129,13 @@ layout(std140) uniform Params {
     vec4 stormBolt[4];
     vec4 stormLit[4];
     int stormCount;
+    int gravelCount;
+    float gravelTint;       // how much of the nebula's colour the star's light has in it (0: the star's own)
+    // The dust of the dense fields of rocks (AsteroidFieldSystem:gravelDust)
+    vec4 gravelPos[2];      // camera-relative centre, w: how far out it reaches
+    vec4 gravelLook[2];     // x how far up and down it reaches, y its extinction (mean), z the size of its clouds, w seed
+    vec4 gravelLight;       // x how much of the star's light it scatters, y of the sky's, z its most toward the star
+                            // (x its mean), w how torn it is
 };
 
 #group 3
@@ -155,29 +162,33 @@ float hazeMedium(vec3 p, float footprint) {
   return 1.0 + wispContrast * (2.0 * w - 1.0);
 }
 
-// The haze's banks: how dense it is at p (mean about 1), some thousands of km across, torn into billows of
-// hundreds. The noise is the same volume in smaller cells: whole multiples, so it stays where it lies.
+// The haze's banks: how dense it is at p, some thousands of km across and torn into billows of hundreds: gas whose
+// density varies by factors, so that dark lanes and bright shreds stand before the star. (Mean about 1. The noise is
+// the same volume in smaller cells: whole multiples, so it stays where it lies.)
 float hazeBanks(vec3 p, float footprint) {
   vec3 q = hazeOrigin.xyz + p / hazeOrigin.w;
   float f = footprint / hazeOrigin.w;
-  float bank = smoothstep(0.32, 0.68, noiseAt(q * 16.0, f * 16.0).r);
-  float billow = smoothstep(0.25, 0.75, noiseAt(q * 96.0, f * 96.0).b);
-  return mix(0.1, 1.9, bank) * mix(0.5, 1.5, billow);
+  vec4 large = noiseAt(q * 6.0, f * 6.0);
+  vec4 torn = noiseAt(q * 23.0 + 2.5 * (large.rga - 0.5), f * 23.0);
+  float shape = 3.4 * (large.r - 0.5) + 2.2 * (large.a - 0.5) + 2.6 * (torn.r - 0.5) + 1.6 * (torn.g - 0.42);
+  return min(0.4 * exp(3.2 * shape), 8.0);
 }
 
 // The haze near the eye in wisps of tens of km, with clear space between (mean about 1).
 float hazeWisps(vec3 p, float footprint) {
   vec3 q = hazeOrigin.xyz + p / hazeOrigin.w;
   float f = footprint / hazeOrigin.w;
-  vec4 n = noiseAt(q * 1024.0, f * 1024.0);
+  // Bent by larger forms, or the noise's own grid would show
+  vec3 bent = noiseAt(q * 170.0, f * 170.0).rga - 0.5;
+  vec4 n = noiseAt(q * 700.0 + 7.0 * bent, f * 700.0);
   return 0.15 + 2.6 * smoothstep(0.45, 0.85, n.g) * smoothstep(0.3, 0.6, n.r);
 }
 
 // How bright the star's light is at p after the banks between (mean about 1): a bank is bright on the side
 // toward the star and dark behind.
 float hazeShade(vec3 p, float footprint) {
-  float between = 0.6 * hazeBanks(p + lightDir * 30.0, footprint) + 0.4 * hazeBanks(p + lightDir * 120.0, footprint);
-  return exp(1.9 * (0.75 - between));
+  float between = 0.5 * hazeBanks(p + lightDir * 90.0, footprint) + 0.5 * hazeBanks(p + lightDir * 300.0, footprint);
+  return 0.1 + 1.7 * exp(-1.1 * between);
 }
 
 // --- The star's light at a point -------------------------------------------------------
@@ -225,6 +236,23 @@ float fieldDust(vec3 p) {
                                dustSigma[i]));
   }
   return best;
+}
+
+// How thick a dense field's dust is at p (x its mean extinction): torn clouds with clear lanes between, thinning
+// out to nothing at the field's edge.
+float gravelDust(int i, vec3 p, float footprint) {
+  vec3 q = p - gravelPos[i].xyz;
+  vec3 r = q / vec3(gravelPos[i].w, gravelLook[i].x, gravelPos[i].w);
+  float edge = 1.0 - dot(r, r);
+  if (edge <= 0.0) return 0.0;
+  // From its own middle, small numbers: the noise stays sharp anywhere in the system
+  vec3 c = q / gravelLook[i].z + gravelLook[i].w;
+  float f = footprint / gravelLook[i].z;
+  vec4 large = noiseAt(c, f);
+  vec4 torn = noiseAt(c * 3.7 + 1.6 * (large.rga - 0.5), f * 3.7);
+  vec4 fine = noiseAt(c * 13.0 + 2.2 * (torn.rga - 0.5), f * 13.0);
+  float shape = 3.0 * (large.r - 0.5) + 2.4 * (torn.r - 0.5) + 1.8 * (torn.g - 0.42) + 1.4 * (fine.r - 0.5);
+  return min(edge * exp(gravelLight.w * shape), 5.0);
 }
 
 // The froxel along view ray V between t0 and t1 as the previous frame's grid
@@ -296,12 +324,14 @@ void main() {
   float cast = casterShadow(p);
   vis *= cast;
 
+  // The haze's forms no finer than the slice is deep: finer ones would come out as grain
+  float coarse = max(footprint, 0.5 * (t1 - t0));
   float medium = hazeMedium(p, footprint);
-  float banks = hazeBanks(p, footprint);
-  float sigmaHaze = banks * (spaceFogDensity * medium + spaceNearSigma(t) * hazeWisps(p, footprint));
+  float banks = hazeBanks(p, coarse);
+  float sigmaHaze = banks * (spaceFogDensity * medium * spaceHazeReach(t) + spaceNearSigma(t) * hazeWisps(p, coarse));
   // Its star's light by the banks before it, its light from all round by how deep in a bank it is
-  float shade = spaceHaze > 0.0 ? hazeShade(p, footprint) : 1.0;
-  float open = mix(1.45, 0.45, smoothstep(0.3, 1.9, banks));
+  float shade = spaceHaze > 0.0 ? hazeShade(p, coarse) : 1.0;
+  float open = mix(1.45, 0.45, smoothstep(0.2, 2.5, banks));
 
   vec3 light = vec3(0.0);
   vec3 iso = vec3(0.0);
@@ -366,6 +396,32 @@ void main() {
     }
   }
 
+  // The dust of the dense fields of rocks: the star's light through it, dimmed by the clouds between, cut by the
+  // rocks' shadows
+  for (int k = 0; k < 2; k++) {
+    if (k >= gravelCount) break;
+    // Looked at in several places along the slice, evenly apart, as the dust clouds are
+    float dens = 0.0;
+    float fine = max(footprint, 0.5 * (t1 - t0) / float(WITHIN));
+    for (int i = 0; i < WITHIN; i++) {
+      dens += gravelDust(k, V * mix(t0, t1, (float(i) + offset) / float(WITHIN)), fine) / float(WITHIN);
+    }
+    if (dens <= 0.0) continue;
+    float s = dens * gravelLook[k].y;
+    float cell = gravelLook[k].z;
+    float before = gravelDust(k, p + lightDir * 0.25 * cell, coarse) * 0.4 * cell
+                 + gravelDust(k, p + lightDir * 0.9 * cell, coarse) * 1.0 * cell;
+    float through = exp(-gravelLook[k].y * before);
+    const float g = 0.45;
+    float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), gravelLight.z);
+    vec3 grains = 0.25 * gravelLight.x * dustGrain * lightColor
+      * mix(vec3(1.0), nebulaLightTint(lightDir, spaceLightTint), gravelTint) * (vis * through);
+    vec3 dim = spaceFogColor(V) * gravelLight.y;
+    light += s * (grains * phase + dim);
+    iso += s * (grains + dim);
+    sigma += s;
+  }
+
   // The ion storms, as the dust clouds
   vec3 stormSum = vec3(0.0);
   for (int k = 0; k < 4; k++) {
@@ -387,10 +443,11 @@ void main() {
     }
   }
 
-  // The haze between the eye and here, and what of it still veils a surface
-  float floorT = 1.0 - spaceFogMax;
-  float hazeT = exp(-spaceHazeDepth(t));
-  vec3 stormLight = stormSum * max(hazeT, floorT);
+  // The haze between the eye and here veils the light of all the dust and gas as it veils a surface
+  float hazeT = spaceHazeThrough(t);
+  light *= hazeT;
+  iso *= hazeT;
+  vec3 stormLight = stormSum * hazeT;
   vec4 media = vec4(light + stormLight, sigma);
   // The share of it alike in every direction (the storms glow alike every way)
   const vec3 luma = vec3(0.2126, 0.7152, 0.0722);

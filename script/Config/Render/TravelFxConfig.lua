@@ -104,3 +104,13 @@ Config.render.travelFx = {
         shake    = 0.6,  -- the player's camera jolt at its centre (trauma), falling off out to 3x the radius
     },
 }
+
+-- The gas out of the ships' engines (EngineExhaustSystem).
+Config.render.enginePlume = {
+    -- Its length in nozzle radii and its brightness, without thrust, at full thrust and at full boost
+    length = { idle = 1.5, full = 30, boost = 56 },
+    light  = { idle = 0.03, full = 0.7, boost = 1 },
+    -- The thin trail it leaves far behind: its length times the gas's, its width times the nozzle's, its brightness
+    -- times the gas's (0: none)
+    tail   = { length = 3.5, width = 0.7, light = 0.35 },
+}

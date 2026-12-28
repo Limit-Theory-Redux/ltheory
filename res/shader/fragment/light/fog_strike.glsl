@@ -120,7 +120,7 @@ float strikeLight(int k, vec3 V, float t0, float t1, float pixel) {
     float d = stormSoft(k, u, across).x;
     if (d <= 1e-4) continue;
     d *= stormFine(k, u, across);
-    light += through(t - t0) * d * flash * stormThroughHaze(t) * dt;
+    light += through(t - t0) * d * flash * spaceHazeThrough(t) * dt;
   }
   return light / unit;
 }

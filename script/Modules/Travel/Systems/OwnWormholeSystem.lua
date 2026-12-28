@@ -283,6 +283,8 @@ local function fill(block, wormhole, quality)
     wormhole:look(look)
     free[0], free[1], free[2], free[3] = depthOf(wormhole), look.calm, look.fray, look.pale
     free[4] = wormhole.nature and 1 or 0
+    -- How the star lights the sky seen through it (include/space_fog spaceSkyLit)
+    free[8], free[9], free[10], free[11], free[12], free[13], free[14], free[15] = RenderCoreSystem:skyLook()
     user[0], user[1], user[2], user[3] = shape.x, shape.y, shape.z, wormhole:radius()
     user[4], user[5], user[6], user[7] = frame.f.x, frame.f.y, frame.f.z, wormhole.time % 1000
     user[8], user[9], user[10], user[11] = frame.r.x, frame.r.y, frame.r.z, wormhole.seed

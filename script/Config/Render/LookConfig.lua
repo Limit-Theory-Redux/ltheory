@@ -27,10 +27,13 @@ Config.render.looks = {
         -- Physically based: the scene's own colour, no stylised grade, a little lens
         [Enums.Looks.Realistic] = {
             postFx = {
+                tonemap    = { splitTone = { enable = false } },
+                bloom      = { glow = 0.0, spread = 0.15 },
                 colorgrade = {
                     mode        = Enums.ColorGrades.Neutral,
                     temperature = 0.0,
                     saturation  = 1.0,
+                    contrast    = 1.0,
                     brightness  = 0.0,
                     vibrance    = 0.0,
                     lift        = { 0.0, 0.0, 0.0 },
@@ -53,19 +56,19 @@ Config.render.looks = {
             postFx = {
                 tonemap    = {
                     mode        = Enums.Tonemappers.LimitTheory,
-                    splitTone   = { enable = true, strength = 1.25 },
+                    splitTone   = { enable = true, strength = 0.8 },
                     -- A lit hull or an engine flare keeps most of its colour as it rolls off to white
-                    limitTheory = { keepHue = 0.75 },
+                    limitTheory = { keepHue = 0.75, toe = 1.5 },
                     -- The owner's pick of the grades (tools/lut/make_lut.py): muted colour, violet-grey mist in
                     -- the blacks
-                    lut         = { file = "violetdust", strength = 0.75 },
+                    lut         = { file = "violetdust", strength = 0.35 },
                 },
                 colorgrade = { saturation = 0.94 },
                 -- The owner's "dreamy grittiness": big soft glows in the light's own colour, a haze over the dark,
                 -- crisp edges under a fine film grain
                 bloom      = { glow = 0.6, haze = 0.25, spread = 0.25, glowTint = { 0.1, 0.3, 1.0, 0.15 } },
-                sharpen    = { strength = 1.0 },
-                film       = { grain = 0.04 },
+                sharpen    = { strength = 0.6 },
+                film       = { grain = 0.012 }, -- barely there
                 aberration = { strength = 0.0 },
                 vignette   = { strength = 0.35, hardness = 32.0, beforeCurve = true },
                 -- His curve rolls the highlights off later (white near +3.5 EV over mid-grey): more room over the key
@@ -77,13 +80,14 @@ Config.render.looks = {
         [Enums.Looks.DeepSpace] = {
             postFx = {
                 tonemap    = {
-                    mode = Enums.Tonemappers.LimitTheory,
-                    lut  = { file = "deepspace" },
+                    mode      = Enums.Tonemappers.LimitTheory,
+                    splitTone = { enable = false },
+                    lut       = { file = "deepspace" },
                 },
                 bloom      = { glow = 0.25 },
                 aberration = { strength = 0.0 },
                 vignette   = { strength = 0.35, hardness = 32.0, beforeCurve = true },
-                film       = { grain = 0.03 },
+                film       = { grain = 0.012 },
                 -- The curve whites out later than Illustris: the auto exposure leaves it the Limit Theory look's room
                 autoExposure = { headroom = 1.9 },
             },

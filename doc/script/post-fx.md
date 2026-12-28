@@ -126,7 +126,7 @@ the LUT's name.
 ## Film grain
 
 `film.grain` lays film grain over the finished picture (`filter/film.glsl`), strongest in the mid-tones and new every
-frame; PhotoConfig's `grainSize` is its size. 0 is none and costs nothing. A look may set it, and photo mode's grain
+frame; `film.grainSize` is its size in pixels (photo mode has its own in PhotoConfig). 0 is none and costs nothing. A look may set it, and photo mode's grain
 starts from it. The player's Film Grain setting (Settings → Graphics, `film.enable`) turns every look's grain off; photo
 mode's own grain still works. The noise comes from an integer hash: a `fract` or sine hash of the screen's coordinates
 loses its precision across the screen and weaves a regular pattern into the grain.
@@ -218,22 +218,21 @@ after the tone curve (`LensFlareSystem`, `filter/lensflare`: see [Stars](stars.m
 - `spread`: how much of the blur's colour spreads into the dark parts of the frame;
 - `haze`: a geometric average with the blur where it is dark, a soft haze that keeps detail;
 - `glow`: the HDR glow round bright light, the blur weighted by its luminance to the power 1.5 and added over
-  the three rounds. `glowTint` pulls its hue toward a colour, by the tint's fourth value. It is 0 but in the
-  Limit Theory look.
+  the three rounds. `glowTint` pulls its hue toward a colour, by the tint's fourth value. It is 0 in the
+  Realistic look.
 
 ### Dreamy grittiness
 
 The original's frames are grittier than ours and still soft: on a reference shot the owner chose, the fine detail
 (the mean of a Laplacian) is several times ours, while the light around stars and lit hulls blooms wide. Over Josh's
 values the look adds, as picked by the owner from captures of stronger and weaker sets:
-- a stronger split tone (`strength` 1.25) and HDR glow (`glow` 0.6, `glowTint` 0.15), and Josh's `haze` and
+- a split tone (`strength` 0.8) and HDR glow (`glow` 0.6, `glowTint` 0.15), and Josh's `haze` and
   `spread` blooms at 0.25: big soft glows in the light's own colour and a haze over the dark;
 - `keepHue` 0.75: a lit hull keeps most of its colour as it rolls off to white;
-- the `violetdust` LUT at 0.75: muted colour and a violet-grey mist in the blacks;
-- sharpening (`sharpen.strength` 1.0) and film grain (`film.grain` 0.04): crisp edges under fine grain;
+- the `violetdust` LUT at 0.35: muted colour and a touch of violet mist in the blacks, which stay near black;
+- light sharpening (`sharpen.strength` 0.6) and very fine film grain (`film.grain` 0.012);
 - a vignette of 0.35.
 
-With them the frames' fine detail is about 1.5 to 4.5 times the look's without, still under the reference's.
 
 ### The vignette before the curve
 
