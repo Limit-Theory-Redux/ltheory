@@ -36,6 +36,7 @@ end)
 
 -- Where the ship looked at is (read at once, kept by nobody).
 local scratchPos = Position()
+local NONE = {}
 
 ---@class StarHeatStatus
 ---@field flux number solar constants
@@ -132,6 +133,37 @@ function StarHeatSystem:heatAt(pos)
     return hottest
 end
 
+-- The stars of a check: where each is and how far its warning reaches, one after the other in fours.
+local places = {}
+
+---Lists where the stars are, for `isNear`.
+---@return integer n
+function StarHeatSystem:placeStars()
+    local n = 0
+    for _, s in ipairs(self.stars) do
+        if Registry:hasEntity(s.entity) then
+            local p = s.entity:get(Physics.Transform):getPos()
+            places[n + 1], places[n + 2], places[n + 3], places[n + 4] = p.x, p.y, p.z, s.warn
+            n = n + 4
+        end
+    end
+    return n
+end
+
+---Whether a place may be within a star's warning radius: a quick look, a little wider than `heatAt`'s own.
+---@param x number
+---@param y number
+---@param z number
+---@param n integer From `placeStars`
+---@return boolean
+local function isNear(x, y, z, n)
+    for i = 1, n, 4 do
+        local dx, dy, dz, reach = places[i] - x, places[i + 1] - y, places[i + 2] - z, places[i + 3] * 1.001
+        if dx * dx + dy * dy + dz * dz <= reach * reach then return true end
+    end
+    return false
+end
+
 ---The heat on `ship` now (nil without a body or away from every star's warning radius).
 ---@param ship Entity
 ---@return StarHeatStatus|nil
@@ -171,13 +203,27 @@ function StarHeatSystem:onPreSim(data)
     if self.sinceCheck < 1 / cfg.checksPerSecond then return end
     local elapsed = self.sinceCheck
     self.sinceCheck = 0
-    for ship in Registry:iterEntities(Constructs.Defense) do
-        local rbCmp = ship:get(Physics.RigidBody)
+    -- Those near a star are listed first: a ship that burns may be destroyed, which moves the components kept.
+    local n, near = self:placeStars(), nil
+    local defenses, count = Registry:arraysOf(Constructs.Defense)
+    local _, _, bodies = Registry:arraysOf(Physics.RigidBody)
+    for i = 1, count do
+        local id = defenses[i].entityId
+        local rbCmp = bodies[id]
         local rb = rbCmp and rbCmp:getRigidBody()
         if rb then
-            local heat = self:heatAt(rb:getPos(scratchPos))
-            if heat and heat.perSecond > 0 then self:burn(ship, heat.perSecond * elapsed) end
+            local at = rb:getPos(scratchPos)
+            if isNear(at.x, at.y, at.z, n) then
+                near = near or {}
+                near[#near + 1] = Registry:handleOf(id)
+            end
         end
+    end
+    for _, ship in ipairs(near or NONE) do
+        local rbCmp = ship:get(Physics.RigidBody)
+        local rb = rbCmp and rbCmp:getRigidBody()
+        local heat = rb and self:heatAt(rb:getPos(scratchPos))
+        if heat and heat.perSecond > 0 then self:burn(ship, heat.perSecond * elapsed) end
     end
 end
 

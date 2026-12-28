@@ -132,7 +132,12 @@ Config.render.postFx = {
                                 -- so space looks alike near it and far from it, and stays black..
         groundLo       = 0.5,   -- ..up to a planet's disc of this radius in view (heights of the view), going to evMax
         groundHi       = 1.0,   -- at this one: it fills the view
-        tauBright      = 0.6,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
+        -- The share of the EV the meter asks for that the exposure goes: little in space, where hulls, stations and
+        -- stars pass through the view all the time, more over a planet's ground, going over as `evMax` does. Times
+        -- the player's Automatic exposure setting (GameState.render.autoExposure)
+        strength       = 0.35,
+        groundStrength = 0.8,
+        tauBright      = 1.5,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
         tauDark        = 4.0,   -- ..and to a darker one: the eye is slower to adapt to the dark
         -- The night look (the Purkinje shift): the rods' grey, tinted blue, over the dim parts of the scene
         -- as the eye's adaptation goes from nightLo to nightHi EV over the tonemap's own
@@ -151,9 +156,9 @@ Config.render.postFx = {
             enable            = true,
             highlightContrast = 0.5,  -- the share of a brighter cell's distance past the headroom kept (1: none)
             shadowContrast    = 0.85, -- the share of a darker one's kept: shadows lift little, a night side stays dark
-            maxDrop           = 1.5,  -- most EV a cell is darkened by
+            maxDrop           = 1.0,  -- most EV a cell is darkened by
             maxLift           = 1.0,  -- most EV a cell's surfaces are brightened by (the backdrop never is)
-            tau               = 0.15, -- seconds to follow the view most of the way, both ways
+            tau               = 0.6,  -- seconds to follow the view most of the way, both ways
         },
     },
     colorgrade = {

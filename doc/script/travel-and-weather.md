@@ -200,11 +200,16 @@ off a trail is one and the same effect:
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
 A flown ship dropping out of its drive pushes the ships within `shockwave.radius` of its radius
-away, harder the nearer they are, as a force spread over `shockwave.time`. A ship heavier than the one
-that arrives is given as much less speed. Their flight answers it as any shove (they rock, their pilots
-steer back). The player's camera jolts when the eye is near. One neighbour query per arrival
-(`Nav.neighbours`), so its cost is per jump. A virtual ship's arrival is far from everyone and pushes
-nothing.
+away, more the nearer they are, as a force spread over `shockwave.time`. It is a nudge: a ship is given at most
+`shockwave.most` of its own top speed, however large the one that arrives, and ships that arrive together push it
+once. A ship heavier than the one that arrives is given as much less speed. Their flight answers it as any
+push (they rock, their pilots steer back).
+
+The player's camera jolts when the eye is near: hardly for a fighter, clearly for a ship of a kilometre
+(`shockwave.shake`, times the speed effects setting). Of ships that arrive together, the one felt most counts.
+
+One neighbour query per arrival (`Nav.neighbours`), so its cost is per jump. A virtual ship's arrival is far from
+everyone and pushes nothing.
 
 ### Seen from the cockpit and close behind: `SpeedFeelSystem`
 

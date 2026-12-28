@@ -11,7 +11,7 @@ local MapBattles = require("Modules.Map.MapBattles")
 -- system is, as the Map's Security mode draws it.
 
 local A, OTHER = CommandMarks.ACCENT, CommandMarks.OTHER
-local HOSTILE = { 1.0, 0.51, 0.533 }
+local HOSTILE = CommandMarks.HOSTILE
 local WAR = { 0.878, 0.282, 0.31 }
 -- Danger (`ThreatSystem:dangerAt`) above which an asset is at risk.
 local AT_RISK = 0.2

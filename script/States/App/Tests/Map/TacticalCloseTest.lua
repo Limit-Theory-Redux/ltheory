@@ -144,7 +144,8 @@ add(function(self, n, s)
     if n == 3 then self:map().camera:turn(-math.pi, 0) end
     return s > 1
 end)
--- Three ships far above the system's plane, out of the sensors' reach: they go virtual, and nobody has found them.
+-- Three ships far off the system's plane, out of the sensors' reach: they go virtual, and nobody has found them. The
+-- first is below it and the others above: one of those is the player's later, and mustn't see the first.
 -- One trades (`far`): it flies off to its work at once, and later it is the player's.
 add(function(self, n, s)
     local map = self:map()
@@ -152,7 +153,8 @@ add(function(self, n, s)
         local p = bodyOf(self.playerShip):getPos()
         for i, name in ipairs({ "hidden", "near", "far" }) do
             local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = name == "far",
-                position = Position(p.x + ScaleConfig:toGameUnits(200e3 * i, "starSystem"), p.y + 0.3 * map.systemReach, p.z) })
+                position = Position(p.x + ScaleConfig:toGameUnits(200e3 * i, "starSystem"),
+                    p.y + (name == "hidden" and -0.3 or 0.3) * map.systemReach, p.z) })
             Presence.DormantShips:allow(ship)
             self[name] = ship
         end
@@ -262,6 +264,12 @@ add(function(self, _, s)
     self:check(self.far:get(Presence.Components.Dormant) == nil and self.far:get(Rendering.Render):isVisible(),
         "which is in the scene as the view gets there")
     shot(self, "far-ship")
+    self:check(map.unseen[self.hidden.id] == true, "the ship nobody found, far from it, stays unfound")
+    Presence.DormantShips:wake(self.hidden)
+    local p = bodyOf(self.far):getPos()
+    bodyOf(self.hidden):setPos(Position(p.x + ScaleConfig:toGameUnits(8e3, "starSystem"), p.y, p.z))
+    map:scanBodies()
+    self:check(map:entryOf(self.hidden) ~= nil and not map.unseen[self.hidden.id], "beside a ship of the player's it is found")
     return true
 end)
 

@@ -73,7 +73,7 @@ end
 ---@return FlightProfile
 function FlightProfileComponent.ProfileOf(shipEntity)
     local component = shipEntity:get(FlightProfileComponent)
-    assert(component, "ship has no FlightProfile: " .. tostring(shipEntity))
+    if not component then error("ship has no FlightProfile: " .. tostring(shipEntity)) end
     return (component:getProfile())
 end
 

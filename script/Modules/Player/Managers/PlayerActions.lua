@@ -61,6 +61,7 @@ local function sourcesOf(self)
             require("Modules.Travel.Systems.WormholeDriveSystem"),
             require("Modules.Travel.Systems.GateEntrySystem"),
             require("Modules.Player.Systems.PlayerSalvageSystem"),
+            require("Modules.Player.Managers.ShipSwitch"),
             require("Modules.Player.Managers.PlayerScan"),
             require("Modules.Player.Managers.MiningGuide"),
         }

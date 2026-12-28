@@ -1,5 +1,6 @@
 mod audio;
 mod bank;
+mod battle_piece;
 mod bus;
 mod clip;
 mod convert;
@@ -14,6 +15,7 @@ pub mod synth;
 mod voices;
 
 pub use audio::*;
+pub use battle_piece::*;
 pub use lua::{recipe_from_lua, register_lua};
 pub use mixer::MixGroup;
 pub use rehearsal::Rehearsal;

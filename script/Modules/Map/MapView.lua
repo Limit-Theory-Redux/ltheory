@@ -18,6 +18,7 @@ local MapCamera = require("Modules.Map.MapCamera")
 local MapBattles = require("Modules.Map.MapBattles")
 local MapData = require("Modules.Map.MapData")
 local QueryKinds = require("Shared.Query.QueryKinds")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
@@ -242,6 +243,13 @@ function MapView:close()
     self:useWorldCamera(false)
 end
 
+---The player flies another ship of the scene.
+---@param ship Entity
+function MapView:setPlayerShip(ship)
+    self.playerShip = ship
+    self:scanBodies()
+end
+
 ---Ends the map: its camera is given back and destroyed.
 function MapView:destroy()
     -- The scene's cameras go with the scene: none is given back.
@@ -431,7 +439,6 @@ function MapView:scanBodies()
     if self.away then return self:scanRemembered() end
     local entries, orbits = {}, {}
     local stars, planets = 0, 0
-    local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
     local historyColor, historyId = self:historyFactionColors()
     local layers = self.layers
     local ownIds = PlayerAssets:ids()
@@ -594,7 +601,7 @@ function MapView:scanBodies()
         local key = faction and faction.id or "none"
         local banner = banners[key]
         if banner then return banner end
-        banner = { stance = PlayerStance.between(playerFaction, faction) }
+        banner = { stance = self.playerShip and PlayerStance.ofFaction(faction, self.playerShip) or PlayerStance.between(nil, faction) }
         banners[key] = banner
         local fc = faction and faction:get(Factions.Faction)
         if fc then
@@ -686,8 +693,15 @@ function MapView:scanBodies()
     self.sysScale = self.sysRadius / reach
     local counts = {}
     for _, e in ipairs(entries) do counts[e.kind] = (counts[e.kind] or 0) + 1 end
-    Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
-        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
+    -- (Once a second: said only when it is another than the last.)
+    local found = string.format(
+        "%d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
+        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach,
+        self.sysRadius)
+    if found ~= self.lastFound then
+        self.lastFound = found
+        Log.Debug("MapView: %s", found)
+    end
     self.entries, self.orbits = entries, orbits
     -- Counts the scans: what is made from the entries (the system's legend) is made again.
     self.scanStamp = (self.scanStamp or 0) + 1
@@ -704,7 +718,7 @@ end
 
 ---Of the system's entries and orbits, what the player knows (`Knowledge`; all with discovery off):
 ---bodies and stations once located, named once surveyed; other ships only as contacts within
----`DiscoveryDefs.ContactRange` of the system's reach from the player's ship or in a fight with a ship of theirs, and a
+---`DiscoveryDefs.ContactRange` of the system's reach from a ship of the player's or in a fight with one, and a
 ---station's ships only once it is surveyed; an orbit once its body (a belt's parent) is known. The scale is the whole
 ---system's: it does not change as the player finds more.
 ---@return table[] entries, table[] orbits
@@ -716,6 +730,15 @@ function MapView:knownOnly(entries, orbits, reach)
     local here = self.playerShip and Registry:hasEntity(self.playerShip) and QueryKinds.positionOf(self.playerShip) or nil
     local contact = DiscoveryDefs.ContactRange * reach
     local fought, own = self:foughtByOwn(entries)
+    -- The ships of the player's that see others: the one flown and the fleet, shown on the map or not.
+    local eyes = { here }
+    for _, ship in ipairs(PlayerFleet:ownShips()) do eyes[#eyes + 1] = QueryKinds.positionOf(ship) end
+    local function sighted(p)
+        for _, eye in ipairs(eyes) do
+            if (p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2 <= contact * contact then return true end
+        end
+        return false
+    end
     local kept, keep = {}, {}
     for _, e in ipairs(entries) do
         local ok
@@ -723,8 +746,7 @@ function MapView:knownOnly(entries, orbits, reach)
             -- The player's own ships report in wherever they are.
             ok = true
         elseif e.kind == "ship" then
-            local p = posOf(e)
-            ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
+            ok = sighted(posOf(e))
             if not ok then
                 -- One that fights a ship of the player's: that one reports it.
                 local combat = e.entity:get(Factions.CombatAgent)

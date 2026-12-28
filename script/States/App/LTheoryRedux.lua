@@ -118,6 +118,7 @@ local PlayerMining             = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerScan               = require('Modules.Player.Managers.PlayerScan')
 local PlayerScanView           = require('Modules.Player.Managers.PlayerScanView')
+local ShipSwitch               = require('Modules.Player.Managers.ShipSwitch')
 -- What the player knows of the battles in the system, and with it the system that finds them.
 require('Modules.Player.Managers.BattleReports')
 -- What the player can say in a fight.
@@ -846,6 +847,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     -- What is made from here to `markGenerated` is the world the seed gives: a save keys it instead
     -- of storing it (`SaveKeys`).
     SaveGame.begin()
+    require('Modules.Audio.Systems.SoundSystem'):expectSystem()
     self.sceneEntities = {}
     self.sceneConstructs = {}
     self.historyTimelapse = nil
@@ -1486,6 +1488,9 @@ function LimitTheoryRedux:maxFps()
     if not menu then return 0 end
     -- A held button drags something (a slider, the map): it keeps up with the cursor at the screen's rate.
     if Input:mouse():isDown(MouseControl.Left) then return HELD_FPS end
+    -- Over the living scene (a wing led from close by) the map is play, not a menu.
+    local map = self.mapMode == 2 and not GameState.paused and self.gameMap
+    if map and map:worldAlpha() > 0 then return HELD_FPS end
     return Config.render.general.menuFps
 end
 
@@ -1698,13 +1703,16 @@ end
 
 --- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its
 --- history and the player's system and ship, and made again when any of them is another than it was
---- made from (a rebuilt scene, a load, another ship).
+--- made from (a rebuilt scene, a load). While the ship it knew is still there, another one flown is told to it
+--- (`MapView:setPlayerShip`): the view stays as it is.
 ---@return MapView
 function LimitTheoryRedux:map()
     local last = require("Modules.History").Genesis.last
     local model = last and last.model
     local shipId = self.playerShip and self.playerShip.id
     local map = self.gameMap
+    local known = map and map.playerShip
+    if known and shipId and known.id ~= shipId and Registry:hasEntity(known) then map:setPlayerShip(self.playerShip) end
     if map and (map.data.graph ~= self.galaxy or map.data.model ~= model or map.here ~= self.galaxySystem
             or (map.playerShip and map.playerShip.id) ~= shipId) then
         map:close()
@@ -1832,6 +1840,7 @@ function LimitTheoryRedux:pointerActions()
             end
             return rows
         end,
+        flyRow = function(entity) return ShipSwitch:row(entity) end,
     }
     self.pointerActionsCache = actions
     return actions

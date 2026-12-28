@@ -31,6 +31,8 @@ local AgentCommands = {
     holdRadiusM = 150,
     waitM = 3e3,
     holdPoints = 6,
+    -- One told to hold is on its way there while it is farther off than this (metres).
+    placeM = 500,
     -- The shape of a wing following a leader (`FormationDefs`).
     wingShape = "Wedge",
     -- A guarded station is patrolled this many of its radii out, on this many points (as a guard job's).
@@ -164,6 +166,31 @@ function AgentCommands:canTake(ship, kind, target)
         if not opens and not farAssets():gateToward(target) then return "no way there" end
     end
     return nil
+end
+
+---Where a ship told to hold keeps to: its spot, which moves with what it was ordered to stay by. Nil when that is
+---gone, or for another order.
+---@param agent EconomyAgentComponent
+---@return Position|nil
+function AgentCommands.placeOf(agent)
+    local at = agent.command == "hold" and agent.commandAt
+    if not at then return nil end
+    if not agent.commandTargetId then return Position(at.x, at.y, at.z) end
+    local by = Registry:alive(agent.commandTargetId)
+    if not by then return nil end
+    local from = EntityPosition.Get(by)
+    return Position(from.x + at.x, from.y + at.y, from.z + at.z)
+end
+
+---Where a ship told to hold still flies to; nil once it is there.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return Position|nil
+function AgentCommands:headingFor(ship, agent)
+    local place = self.placeOf(agent)
+    if not place then return nil end
+    local off = ScaleConfig:toRealMeters(EntityPosition.Get(ship):distance(place), "starSystem")
+    return off > self.placeM and place or nil
 end
 
 ---Gives the captain an order (`Kinds`), with its target. Ends its job first.
@@ -370,11 +397,9 @@ function AgentCommands:apply(ship, agent)
     -- A fight it still has (one a load brought back) gives way to the order's own.
     if kind ~= "follow" and ship:get(combatComponent()) then combatSystem():release(ship) end
     if kind == "hold" then
-        local at = agent.commandAt
         local by = Registry:alive(agent.commandTargetId)
-        if agent.commandTargetId and not by then return self:lift(ship, agent) end
-        local from = by and EntityPosition.Get(by)
-        local centre = from and Position(from.x + at.x, from.y + at.y, from.z + at.z) or Position(at.x, at.y, at.z)
+        local centre = self.placeOf(agent)
+        if not centre then return self:lift(ship, agent) end
         if armed(ship) and not agent.commandHoldsFire then
             local radius = ScaleConfig:toGameUnits(self.holdRadiusM, "starSystem")
             ship:add(combatComponent()(Enums.CombatTask.Patrol, circleRound(centre, radius, self.holdPoints), nil))
@@ -385,7 +410,7 @@ function AgentCommands:apply(ship, agent)
             agent.order = Nav.order(ship, there and Nav.Orders.Hold {}
                 or Nav.Orders.MoveTo { target = centre, frame = by })
         end
-        agent.activity = "holding position"
+        agent.activity = self:headingFor(ship, agent) and "flying to its place" or "holding position"
     elseif kind == "follow" then
         local leader = Registry:alive(agent.commandTargetId)
         if not leader then return self:lift(ship, agent) end
@@ -597,6 +622,7 @@ function AgentCommands:step(ship, agent)
         local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
         if not status or status:hasEnded() then agent.commandApplied = false end
     elseif kind == "hold" then
+        agent.activity = self:headingFor(ship, agent) and "flying to its place" or "holding position"
         if armed(ship) and not agent.commandHoldsFire then
             if not ship:get(combatComponent()) then agent.commandApplied = false end
         else

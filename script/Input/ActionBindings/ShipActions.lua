@@ -135,6 +135,15 @@ local ShipActions = {
         gamepad = { Control.Single(Button.GamepadSouth) },
     }),
 
+    -- Held with another of the player's ships as the target, the player goes over to it (`ShipSwitch`). The dock key:
+    -- with a station in reach, it is the station's.
+    ---@type ActionBinding
+    FlyShip = ActionBinding({
+        hidden = true,
+        keyboard = { Control.Single(Button.KeyboardF) },
+        gamepad = { Control.Single(Button.GamepadNorth) },
+    }),
+
     -- Says over the radio what the HUD's line offers (`PlayerCalls`): answers a call for help. The undock
     -- key: with the ship in a port, it is the port's.
     ---@type ActionBinding

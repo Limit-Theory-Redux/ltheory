@@ -659,6 +659,15 @@ impl Renderer {
         });
     }
 
+    /// Have `pipeline` made ahead for `targets` (see `RenderCommand::WarmPipelineFor`).
+    pub fn warm_pipeline_for_intern(&mut self, pipeline: u32, targets: &str, meshes: bool) {
+        self.submit(RenderCommand::WarmPipelineFor {
+            pipeline: PipelineId(pipeline),
+            targets: targets.to_string(),
+            meshes,
+        });
+    }
+
     /// Block the caller until the GPU has finished everything recorded so
     /// far: `Flush` submits it and makes the render thread wait for the GPU,
     /// and the fence behind it comes back once that wait is over. `false` if

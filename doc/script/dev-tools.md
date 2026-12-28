@@ -32,11 +32,26 @@ A signal is made by `SignalSystem:make`, a storm by `WeatherSystem:formStorm`. A
 `ConstructionSites.finish`, with all its goods. A ship made the player's changes hands as a captured one does
 (`SurrenderSystem:handShip`).
 
+## Teleports
+
+A teleport puts the ship the player flies next to a thing, at a place or in front of a gate, at rest. Next to a star it
+arrives outside the heat, as far off as the autopilot keeps. The map's right-click menu has the same for whatever is
+under the cursor (its rows begin with *Dev:*).
+
+What flew or held the ship ends first (`letGo` in `DevTools`): a docking, whose port is free again, the autopilot's
+flight, a course or journey plotted, and the travel drive's run. So the ship stays where it is put, and the player has
+the controls. While a jump or a load is under way nothing is moved: the menu's lower edge says why, and the map's rows
+are greyed.
+
 ## Switches
 
 A switch shows whether it is on. None is written to the player's settings or a save: `DevSwitches.reset` puts
 everything back when the game ends, also when another one is loaded. The effects under *Display* change the
 renderer's settings of this run (`RenderCoreSystem.settings`), the ones that `LTHEORY_NO_*` turns off at the start.
+
+*No damage to me* and *Weapons and drive always charged* also show as a sign in flight, above the build number, so
+that nobody forgets they are on (`DevSwitches.Signs`). No damage is one check where every hit starts
+(`DamageChain.spares`), so it covers shield, armor, hull and modules, and goes with the player to another ship.
 
 ## Whose a ship is
 
@@ -71,4 +86,8 @@ other sides, changing ships in open space, things and cheats.
 `Player/DebugToolsTest` finishes a building site, starts every event, gives the target its orders, sets every
 switch and puts them back, and jumps to a system by name.
 
-With `LTHEORY_DEBUG_SHOTS=<folder>` either saves a picture of each tab.
+`Player/DebugTravelTest` teleports the ship next to each kind of body, and out of a dock, a docking, an autopilot's
+flight and a running travel drive, and checks that it stays there unhurt. It also checks that no damage follows a
+change of ship, the signs, and that a teleport is refused during a jump.
+
+With `LTHEORY_DEBUG_SHOTS=<folder>` the first two save a picture of each tab, the last one of the signs.

@@ -338,6 +338,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "battle-music"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "wide",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3032,6 +3040,7 @@ name = "phx"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "battle-music",
  "byteorder",
  "chrono",
  "cli-table",

@@ -141,6 +141,12 @@ uniform sampler2D src;
   rectangle (`clearScissor` drops it; a new pass starts without one).
 - **Resource writes** (texture uploads, `material:commit`) go outside open
   passes.
+- **Pipelines made ahead:** a pipeline drawn for the first time compiles its shaders, and the frame
+  waits for it. `RenderCoreSystem:warm` has the scene's made on threads of their own while the menu
+  shows. A frame that had to make one itself reports it (`Renderer:takeLatePipeline`), with the formats
+  it draws to; `Render/PipelineManifest` keeps those in `pipelines_late.txt`, and the next run has them
+  made ahead too (`Renderer:warmPipelineFor`). `res/pipelines.txt` and `res/pipelines_late.txt` ship the
+  lists of runs through the game, for the first run: copy the user's files there after adding shaders.
 - **Data textures** read only with `texelFetch` should be created with
   `TexUsage.Data` (`Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })`):
   32-bit floats then keep full precision on adapters that cannot filter them.
@@ -436,6 +442,9 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   the exposure that much later, and that much of the brightening skips `darkAdaptation`: a twilight sky over dark
   ground is exposed for the ground while the sky by the star stays about as bright as without it. A view whose
   bases all sit within the headroom (a high star, snow, a world from orbit) is exposed as by one exposure.
+- The exposure goes only a share of the way asked for, so the picture stays calm as bright and dark things pass
+  through the view: `strength` in space, `groundStrength` once a planet fills the view, times the player's
+  Settings > Graphics > Automatic exposure (0% keeps the tonemap's own).
 - The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
   `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
 - The night look (the Purkinje shift): as the adapted level goes from `nightLo` to `nightHi` EV, dim pixels take the

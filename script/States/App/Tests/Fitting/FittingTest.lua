@@ -7,11 +7,14 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
   are two or more of each size there is, of different makers, and none beats another in every number. A cargo
   pod that holds more than another of its size weighs more.
 - A type's plain design gives at least as much as its plain one a size smaller, in every number.
+- Every design costs something: the plain one what its type and size do, one that gives more than another of its
+  type and size more than that one, and none more than the plain one a size up.
 - Every module type and weapon mount says what it does and what a ship can't do without it, for the
   Loadout screen's card.
 - Broken data is refused, each problem named.
 - A game's designs are its own: one added or changed is there until another game begins, and moves no
   slot's default; one that doesn't check, or is of another type or size than the one of its id, is refused.
+  One changed without a price factor keeps the one it starts with, and a module the one it was built with.
 - The fit rules: a module fits a slot whose type takes its type and whose size is its own or larger; a
   weapon fits a mount whose type takes its family.
 - Size classes from a hull's length, and internal slots: the ones reserved on its kind of hull (a ship's
@@ -47,6 +50,7 @@ local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
+local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
 local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
 local ModuleDesignDefs = require("Shared.Definitions.ModuleDesignDefs")
@@ -64,8 +68,12 @@ local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 7 }
 -- The largest size of a module type without an XL one: no cloak hides a hull of 1 km, and four lasers of size l
 -- are plenty for an industry ship.
 local LARGEST = { cloak = "m", ["mining-laser"] = "l" }
--- The numbers a module gives that are better lower.
-local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true }
+-- The numbers of a module that are better lower, besides what it draws, gives off and weighs.
+local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true,
+    price = true }
+-- More of something for so many times its share of the power is a trade, not more for more: a relay that reaches
+-- half as far again on twice the power and more.
+local TRADED_POWER = 1.3
 
 function FittingTest:check(ok, what)
     if ok then
@@ -117,33 +125,43 @@ function FittingTest:checkData(data)
         "a module's condition follows its health")
 end
 
----The mining laser that a design is, or nil.
----@param design ModuleDesign
----@return LaserDesign|nil
-local function laserOf(design)
-    return design.type == "mining-laser" and LaserDesigns.get(design.stats.model) or nil
-end
-
----The numbers a design gives its ship, each turned so that more is better; a mining laser's are its model's.
+---What a design gives, each number turned so that more is better; a mining laser's are its model's.
 ---@param design ModuleDesign
 ---@return table<string, number>
 local function givenBy(design)
     local given = {}
-    for name, value in pairs(laserOf(design) or design.stats) do
-        if type(value) == "number" and name ~= "price" then given[name] = LOWER[name] and -value or value end
+    local laser = design.type == "mining-laser" and LaserDesigns.get(design.stats.model)
+    for name, value in pairs(laser or design.stats) do
+        if type(value) == "number" then given[name] = LOWER[name] and -value or value end
     end
     return given
 end
 
----All of a design's numbers, turned the same way: what it gives, and what it costs a ship to have it.
+---A design's numbers, each turned so that more is better: what it gives, and what it asks for it.
 ---@param design ModuleDesign
 ---@return table<string, number>
 local function figuresOf(design)
-    local figures, laser = givenBy(design), laserOf(design)
-    figures.health, figures.idle, figures.full = design.health, -design.power.idle, -design.power.full
-    figures.heat, figures.mass, figures.volume = -design.heat, -design.mass, -design.volume
-    figures.price = laser and -laser.price
+    local figures = givenBy(design)
+    figures.health, figures.heat, figures.mass, figures.volume = design.health, -design.heat, -design.mass,
+        -design.volume
+    figures.idle, figures.full = -design.power.idle, -design.power.full
     return figures
+end
+
+---Whether a design gives more than `other`, of its type and size: nothing less and something more, for no more
+---power than goes with it (`TRADED_POWER`).
+---@param design ModuleDesign
+---@param other ModuleDesign
+---@return boolean
+local function givesMore(design, other)
+    if design.stats.drones ~= other.stats.drones then return false end
+    local most, theirs = 1, givenBy(other)
+    for name, value in pairs(givenBy(design)) do
+        local was = theirs[name]
+        if value < was then return false end
+        if value > was then most = math.max(most, value > 0 and value / was or was / value) end
+    end
+    return most > 1 and design.power.full <= other.power.full * most * TRADED_POWER
 end
 
 ---Whether nobody would pick `other` over `design`: it does the same, and is no better in any number.
@@ -206,7 +224,8 @@ function FittingTest:checkChoice(data, typeId, size)
 end
 
 ---Of a type's plain designs, each gives at least as much as the one a size smaller. A slot takes a smaller module
----as well, which is lighter and cheaper, so nobody would fit a larger one that gives less.
+---as well, which is lighter and cheaper, so nobody would fit a larger one that gives less. A larger laser may cost
+---more.
 ---@param data FittingTables
 ---@param typeId string
 function FittingTest:checkSteps(data, typeId)
@@ -214,17 +233,44 @@ function FittingTest:checkSteps(data, typeId)
     for _, size in ipairs(FittingData.SIZES) do
         local plain = designsOf(data, typeId, size)[1]
         if plain and smaller then
-            local gives = givenBy(plain)
-            for name, least in pairs(givenBy(smaller)) do
-                self:check(gives[name] >= least, string.format("%s gives no less than %s: %s %g against %g", plain.id,
-                    smaller.id, name, math.abs(gives[name]), math.abs(least)))
+            local gives, least = givenBy(plain), givenBy(smaller)
+            least.price = nil
+            for name, value in pairs(least) do
+                self:check(gives[name] >= value, string.format("%s gives no less than %s: %s %g against %g", plain.id,
+                    smaller.id, name, math.abs(gives[name]), math.abs(value)))
             end
         end
         smaller = plain or smaller
     end
 end
 
----Of two cargo pods of a size, which cost the same, the one that holds more weighs more.
+---What the designs of a type and size cost where no market moves it.
+---@param data FittingTables
+---@param typeId string
+---@param size string
+function FittingTest:checkPrices(data, typeId, size)
+    local designs, name = designsOf(data, typeId, size), typeId .. " " .. size
+    for _, design in ipairs(designs) do
+        self:check(ShipPrices.modulePrice(design) > 0, design.id .. " costs something")
+    end
+    -- A mining laser costs what its model does.
+    if #designs == 0 or typeId == "mining-laser" then return end
+    self:check(ShipPrices.modulePrice(designs[1]) == ShipPrices.partPrice(typeId, size),
+        name .. ": the plain design costs what its type and size do")
+    local larger = designsOf(data, typeId, FittingData.SIZES[FitRules.sizeRank(size) + 1])[1]
+    for _, design in ipairs(designs) do
+        local price = ShipPrices.modulePrice(design)
+        self:check(not larger or price < ShipPrices.modulePrice(larger),
+            string.format("%s (%d) costs less than a size up", design.id, price))
+        for _, other in ipairs(designs) do
+            self:check(not givesMore(design, other) or price > ShipPrices.modulePrice(other),
+                string.format("%s (%d) gives more than %s, and costs more (%d)", design.id, price, other.id,
+                    ShipPrices.modulePrice(other)))
+        end
+    end
+end
+
+---Of two cargo pods of a size, the one that holds more weighs more.
 function FittingTest:checkPods(data, size)
     local pods = designsOf(data, "cargo-pod", size)
     table.sort(pods, function(a, b) return a.mass < b.mass end)
@@ -258,6 +304,7 @@ function FittingTest:checkBrokenData()
     designOf(designs, "engine-m").stats.warp = 3
     designOf(designs, "capacitor-sm").stats.recharge = -1
     designOf(designs, "cargo-sm").power = { idle = 2, full = 1 }
+    designOf(designs, "armor-sm").priceFactor = 0
     designs[#designs + 1] = designOf(designs, "computer-sm")
     slots.slotTypes.missile.takes = { "torpedo" }
     slots.slotTypes.cargo.takes = {}
@@ -277,6 +324,7 @@ function FittingTest:checkBrokenData()
         "design engine-m: stats.warp: no stat of type engine",
         "design capacitor-sm.stats.recharge: a number, at least 0",
         "design cargo-sm: power: idle at least 0, full at least idle",
+        "design armor-sm: priceFactor: above 0, or none",
         "id 'computer-sm' twice",
         "slotTypes.missile.takes: 'torpedo' is no module type or weapon family",
         "slotTypes: no slot type takes 'cargo-pod'",
@@ -524,6 +572,25 @@ function FittingTest:checkHulls(data)
     self:checkShip("legacy fighter", nil, Enums.ShipHulls.Solo, soloScale, nil, data)
 end
 
+---What a module costs when its game changes its design.
+function FittingTest:checkGamePrices(data)
+    local light, full = "shield-m-light", ShipPrices.partPrice("shield-generator", "m")
+    local factor = FittingData.starting().designs[light].priceFactor
+    local function priceOf(module) return ShipPrices.modulePrice(module or data.designs[light]) end
+    local module, changed = ShipModule.create(data.designs[light]), DeepClone(data.designs[light])
+    self:check(priceOf() < full and priceOf(module) == priceOf(), "a module costs what its design does")
+    changed.revision, changed.priceFactor = 2, nil
+    self:check(ModuleDesigns.put(changed) == nil and data.designs[light].priceFactor == factor,
+        "a design changed without a price factor keeps the one it starts with")
+    changed.priceFactor = 1
+    self:check(ModuleDesigns.put(changed) == nil and priceOf() == full, "one with a price factor has that")
+    self:check(priceOf(module) == ShipPrices.modulePrice(FittingData.starting().designs[light]),
+        "a module built before costs what it did")
+    changed.id, changed.priceFactor = "test-shield", nil
+    self:check(ModuleDesigns.put(changed) == nil and priceOf(data.designs["test-shield"]) == full,
+        "a new design without one costs what its type and size do")
+end
+
 ---The designs of one game, and of the next.
 function FittingTest:checkGameDesigns(data)
     local starting = FittingData.starting()
@@ -551,6 +618,7 @@ function FittingTest:checkGameDesigns(data)
     changed.stats.regen, changed.size = regen, "m"
     self:check(anyMatch(ModuleDesigns.put(changed), "another type or size"), "a design's size is its own for good")
     self:check(anyMatch(ModuleDesigns.put({}), "a table with an id"), "a design has an id")
+    self:checkGamePrices(data)
 
     SaveGame.begin()
     self:check(FittingData.get() == data and #data.designOrder == count and data.designs["test-reactor"] == nil,
@@ -566,7 +634,10 @@ function FittingTest:onInit()
     local data = FittingData.get()
     self:checkData(data)
     for _, typeId in ipairs(data.typeOrder) do
-        for _, size in ipairs(FittingData.SIZES) do self:checkChoice(data, typeId, size) end
+        for _, size in ipairs(FittingData.SIZES) do
+            self:checkChoice(data, typeId, size)
+            self:checkPrices(data, typeId, size)
+        end
         self:checkSteps(data, typeId)
     end
     for _, size in ipairs(FittingData.SIZES) do self:checkPods(data, size) end

@@ -82,7 +82,10 @@ void main() {
     // storms hide it and add their light.
     vec4 fog = fogAt(uv, fogGridFar);
     vec3 through = fogBackdrop(fog, detail.a);
-    c = spaceSkyLit(c, normalize(worldDir), skyLook, skyStar) * through + max(fog.rgb + detail.rgb, vec3(0.0));
+    // Only the sky is lit as the sky's gas: a star or a planet this far off (a map zoomed out) keeps its own light, or
+    // it would change with the distance.
+    if (depth <= 0.0) c = spaceSkyLit(c, normalize(worldDir), skyLook, skyStar);
+    c = c * through + max(fog.rgb + detail.rgb, vec3(0.0));
   }
 
   // A mild saturation grade: the scene in the nebula's colour, deeper.

@@ -4,15 +4,17 @@
 -- splits the frame into the event loop (the Lua subscribers, each system's handler of an event, with
 -- the engine work they call), the wait for the render thread at the frame's end and the rest of the
 -- engine's frame (window events, input); lists the subscribers that took the most and the sections
--- they mark by name (`SubscriberProfile:mark`); tells what the Lua compiler did in it (`JitWatch`); and
--- adds the render thread's times in the frames after it. Averages (`FrameTimeLog`, `SubscriberProfile`) smooth such a frame away; this names what made it
--- long.
+-- they mark by name (`SubscriberProfile:mark`); tells what the Lua compiler did in it (`JitWatch`) and
+-- how much of the frame the main thread had a processor, and how fast that ran (`CpuClock`); and adds
+-- the render thread's times in the frames after it. Averages (`FrameTimeLog`, `SubscriberProfile`)
+-- smooth such a frame away; this names what made it long.
 --
 -- The timings come from `SubscriberProfile`, which times every subscriber and section while this is
 -- on and hands each timing over as it is taken. Recording a frame allocates nothing: the frame's
 -- lists are reused, and only a hitch's report is built as tables.
 local SubscriberName = require("Shared.Tools.SubscriberName")
 local CostCapture = require("Shared.Tools.CostCapture")
+local CpuClock = require("Shared.Tools.CpuClock")
 local JitWatch = require("Shared.Tools.JitWatch")
 
 -- Frames whose times give the median a frame is judged against.
@@ -55,6 +57,8 @@ local HitchRecorder = Class("HitchRecorder", function(self)
     self.slot, self.stamp = {}, {}
     self.keys, self.isSection, self.secs, self.calls, self.kb, self.n = {}, {}, {}, {}, {}, 0
     self.startAt, self.loopEndAt = nil, nil
+    -- The main thread's processor time at the frame's start (s), nil where it can't be told.
+    self.cpuAt = nil
     -- The compiler's counts at the frame's start, and the frame of its last flush.
     self.compiled, self.givenUp, self.flushes, self.flushFrame = 0, 0, 0, nil
     -- Reports waiting for the render thread's times (`SETTLE_FRAMES`).
@@ -177,7 +181,7 @@ function HitchRecorder:frameStart()
     end
     self.frameNo = self.frameNo + 1
     self.n = 0
-    self.startAt = now
+    self.startAt, self.cpuAt = now, CpuClock.threadSeconds()
     self.compiled, self.givenUp, self.flushes = JitWatch.compiled, JitWatch.givenUp, JitWatch.flushes
 end
 
@@ -214,10 +218,12 @@ function HitchRecorder:hold(ms, median)
     -- The main thread's wait at the end of the frame that just ended.
     local waitMs = tonumber(Renderer:statsMainWaitUs()) / 1000
     self.hitches = self.hitches + 1
+    local cpu = CpuClock.threadSeconds()
     self.pending[#self.pending + 1] = {
         number = self.hitches, at = self.startAt, ms = ms, median = median, entries = entries,
         loopMs = loopMs, outsideMs = math.max(0, loopMs - subscribersMs), waitMs = waitMs,
         restMs = math.max(0, ms - loopMs - waitMs),
+        cpuMs = cpu and self.cpuAt and (cpu - self.cpuAt) * 1000, core = CpuClock.describe(),
         compiled = JitWatch.compiled - self.compiled, givenUp = JitWatch.givenUp - self.givenUp,
         flushAgo = self.flushFrame and self.frameNo - self.flushFrame <= FLUSH_FRAMES
             and self.frameNo - self.flushFrame or nil,
@@ -333,6 +339,10 @@ function HitchRecorder:write(p)
         p.loopMs, p.outsideMs, p.waitMs, p.restMs)
     writeSubscribers(p.entries)
     writeSections(p.entries)
+    if p.cpuMs then
+        Log.Info("HitchRecorder:   main thread on a processor for %.1f ms of it%s", p.cpuMs,
+            p.core and "; " .. p.core or "")
+    end
     if p.compiled + p.givenUp > 0 or p.flushAgo then
         Log.Info("HitchRecorder:   Lua compiler: %d traces compiled, %d given up%s", p.compiled, p.givenUp,
             p.flushAgo and string.format("; it dropped all its code %d frames before (%d times so far)", p.flushAgo,
