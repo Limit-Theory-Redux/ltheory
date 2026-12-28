@@ -276,8 +276,9 @@ The player's own ships tell them what they hear (`FleetContacts`), while each of
 - What it makes out joins the player's sensor picture where their own sensor doesn't hear it, or knows less of it
   (`SensorPicture.addShared`). It has the tier the other ship has it at (`SensorContact.shared`), and radio waves on
   both sides of its icon or blob: on the radar, in the view, at the screen's edge, and in the
-  [close look](map.md#the-close-look) of the map. The map shows ships from farther away than any relay reaches, so
-  no ship is on it for being shared.
+  [close look](map.md#the-close-look) of the map.
+- The map doesn't go by radio: it shows the ships near any ship of the player's ([Discovery](discovery.md)). One near
+  a ship that is out of reach shows there without the waves.
 - It isn't the player's own reading: their scan can't read it, and as a target it shows as no contact in the
   target panel.
 - It goes 5 seconds after the last ship that heard it stopped hearing it, and within a second once the ships are
