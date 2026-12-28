@@ -356,6 +356,10 @@ function WingDriveTest:runNudged()
             count, fastest / units(1))
         FlightScene.despawn(self.world, ships)
     end
+    local fighter, corvette, battleship = JumpShockwaveSystem:jolt(units(15)), JumpShockwaveSystem:jolt(units(100)),
+        JumpShockwaveSystem:jolt(units(HUGE_M))
+    self:check(fighter < corvette and corvette < battleship and battleship < 1,
+        "a larger ship's arrival jolts the camera more (%.2f, %.2f, %.2f)", fighter, corvette, battleship)
 end
 
 function WingDriveTest:onInit()
