@@ -32,6 +32,7 @@ uniform sampler2D texDepth;
 uniform sampler2D texScene; // the picture so far
 uniform sampler2D texGas;
 uniform sampler2D texDetail; // light/fog_detail, as light/composite takes it
+uniform sampler2D texSky; // light/fog_integrate's outSky, as light/composite takes it
 uniform sampler3D fogNoise; // gen/fog_noise: r smooth, g ridged, b billows, a a second smooth one
 
 #include wormhole_gas
@@ -108,11 +109,18 @@ vec4 detailAt(vec2 at) {
   return sum / all;
 }
 
+// The way the screen's place `at` is looked through.
+vec3 wayThrough(vec2 at) {
+  return normalize(vec3((2.0 * at - 1.0) / vec2(mProj[0][0], mProj[1][1]), -1.0) * mat3(mView));
+}
+
 // The sky the way `d`, under what lies before the backdrop at the screen's place `at` (as light/composite).
 vec3 skyThere(vec3 d, vec2 at) {
   vec3 sky = skyBrightness * linear(textureLod(envMap, d, skyLod(0.5)).rgb);
   sky = mix(sky, spaceBackdropHaze(d), spaceSkyHaze);
-  vec4 detail = detailAt(at);
+  vec2 cells = vec2(textureSize(texSky, 0)) / vec2(float(fogGridTilesX), float(fogGridTilesY));
+  vec2 before = textureLod(texSky, fogGridAtlasUV(at, fogGridSlices - 1, cells), 0.0).xy;
+  vec4 detail = fogBackdropDetail(detailAt(at), before, wayThrough(at));
   sky = sky * pow(vec3(max(detail.a, 1e-5)), vec3(0.75, 1.0, 1.32))
       + max(fogAt(at, fogGridFar).rgb + detail.rgb, vec3(0.0));
   return max(mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 1.25), vec3(0.0));
@@ -132,11 +140,6 @@ float edgeAlong(vec3 way) {
   // Where it reaches past the eye there is no edge.
   float over = length(way * c - C * w) - rho * sign(c) * w;
   return over > 0.0 ? min(rho * abs(c) / over, kBentFar) : kBentFar;
-}
-
-// The way the screen's place `at` is looked through.
-vec3 wayThrough(vec2 at) {
-  return normalize(vec3((2.0 * at - 1.0) / vec2(mProj[0][0], mProj[1][1]), -1.0) * mat3(mView));
 }
 
 // Whether the picture shows something at `at` that stands behind the opening.
