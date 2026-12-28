@@ -28,8 +28,8 @@ local Icon = require("UI.HmGui.Views.Gameplay.Docked.Style").Icon
 -- things.
 local WIDE, HIGH = 1500, 880
 local HEAD, SHARE, CARD, LINE, SPACE, PAD = 176, 0.62, 52, 26, 8, 28
--- The steps a fade is drawn in.
-local FADE = 28
+-- The window is this high at least; it grows with what is on the table. A fade's steps are this many pixels wide.
+local LOW, FADE = 660, 2
 -- Frames an answer is kept for while nothing here changes it.
 local KEEP = 60
 -- What credits and goods are given in, one click after another.
@@ -72,10 +72,7 @@ function TalkScreen.open(realm)
     talk = { realm = realm, deal = kind and Weigh.plain(you, realm, kind) or empty(you, realm), age = 0 }
 end
 
-function TalkScreen.close()
-    talk = nil
-    SeatPicture.clear()
-end
+function TalkScreen.close() talk = nil end
 
 ---The realm talked to, or nil.
 ---@return integer|nil
@@ -382,13 +379,12 @@ local function drawAnswer(overlay, r, x, y, w)
         MapStyle.text(text, 13, bx, by, tw + 4 * k, bh, C.Ink3, 1, F.Regular)
         bx = bx + tw + 10 * k
     end
-    word("They would sign")
     local first = true
     for _, way in ipairs(r.ways) do
-        local before = first and (way.without and "" or "with") or (way.without and "or" or "or with")
+        local before = (first and "They would sign" or "or") .. (way.without and "" or " with")
         local bw = MapStyle.font(F.Medium, 13):getSize2(way.text).x + 28 * k
         if bx + MapStyle.font(F.Regular, 13):getSize2(before).x + 10 * k + bw > ix + iw then break end
-        if before ~= "" then word(before) end
+        word(before)
         ScreenKit.button(overlay, bx, by, bw, bh, way.text, way.off and Look.Off or Look.Selected, function()
             if not way.off and talk then talk.deal, talk.read = way.deal, nil end
         end, 13)
@@ -427,7 +423,7 @@ local function drawWhy(overlay, r, x, y, w)
     for i, reason in ipairs(r.reasons) do
         if i > 9 then break end
         local color = reason.good and C.UpInk or C.DownInk
-        MapStyle.text(reason.good and "+" or "−", 15, x, y, 16 * k, LINE * k, color, 1, F.Semibold)
+        ScreenKit.sign(x, y, LINE * k, reason.good, color)
         local text = MapStyle.fit(reason.text, F.Regular, 13, w - mw - 30 * k)
         MapStyle.text(text, 13, x + 20 * k, y, w, LINE * k, C.Ink, 1, F.Regular)
         marks(x + w - mw, y, LINE * k, reason.marks, color)
@@ -468,11 +464,11 @@ end
 ---@param from number How much of it covers at its left side, 0..1
 ---@param to number At its right side
 local function fade(x, y, w, h, from, to)
-    for i = 0, FADE - 1 do
-        local x0, x1 = math.floor(x + w * i / FADE), math.floor(x + w * (i + 1) / FADE)
-        local t = (i + 0.5) / FADE
+    x, w = math.floor(x), math.ceil(w)
+    for i = 0, w - 1, FADE do
+        local t = (i + FADE * 0.5) / w
         t = t * t * (3 - 2 * t)
-        DrawEx.SimpleRect(x0, y, x1 - x0, h, MapStyle.color(C.Panel, from + (to - from) * t))
+        DrawEx.SimpleRect(x + i, y, math.min(FADE, w - i), h, MapStyle.color(C.Panel, from + (to - from) * t))
     end
 end
 
@@ -482,11 +478,11 @@ local function drawHead(overlay, model, page, r, x, y, w)
     local h = math.floor(HEAD * k)
     DrawEx.SimpleRect(x, y, w, h, MapStyle.color(C.Panel))
     local px, pw = math.floor(x + w * 0.34), math.floor(w * 0.56)
-    local picture = SeatPicture.of(model, page.id, page.seat, r.stations, pw, h)
+    local picture, alpha = SeatPicture.of(model, page.id, page.seat, r.stations, pw, h)
     if picture then
-        Imm.Image(picture, Samplers.LinearClamp, px, y, pw, h, 0, 0, 1, 1, Color(1, 1, 1, 1))
+        Imm.Image(picture, Samplers.LinearClamp, px, y, pw, h, 0, 0, 1, 1, Color(1, 1, 1, alpha))
         fade(px, y, w * 0.16, h, 1, 0)
-        fade(x + w * 0.66, y, px + pw - (x + w * 0.66), h, 0, 1)
+        fade(x + w * 0.66, y, px + pw + 1 - (x + w * 0.66), h, 0, 1)
     end
     local red, green, blue = MapData.factionColor(page.id)
     local data = overlay.view.data
@@ -522,7 +518,8 @@ end
 function TalkScreen.draw(overlay, model, page, x, y, w, h)
     local k = MapStyle.scale
     local r = read(model)
-    local ww, wh = math.floor(math.min(w, WIDE * k)), math.floor(math.min(h, HIGH * k))
+    local ww = math.floor(math.min(w, WIDE * k))
+    local wh = math.floor(math.min(h, HIGH * k, math.max(LOW * k, talk.high or 0)))
     x, y, w, h = math.floor(x + (w - ww) * 0.5), math.floor(y + (h - wh) * 0.5), ww, wh
     drawHead(overlay, model, page, r, x, y, w)
     local top = y + HEAD * k
@@ -536,8 +533,9 @@ function TalkScreen.draw(overlay, model, page, x, y, w, h)
     if r.offer then ly = drawOffer(overlay, model, r, lx, ly, lw) end
     if #r.has > 0 then ly = drawHas(overlay, model, r, lx, ly, lw) end
     ly = drawDeal(overlay, r, lx, ly, lw)
-    drawAnswer(overlay, r, lx, ly, lw)
-    drawWhy(overlay, r, rx, top + 14 * k, x + w - pad - rx)
+    ly = drawAnswer(overlay, r, lx, ly, lw)
+    local ry = drawWhy(overlay, r, rx, top + 14 * k, x + w - pad - rx)
+    talk.high = math.max(ly, ry) - y + 74 * k
     -- What to do with it.
     local by, bh = y + h - 54 * k, 36 * k
     ScreenKit.button(overlay, lx, by, 110 * k, bh, "BACK", Look.Plain, TalkScreen.close, 13)

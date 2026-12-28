@@ -265,7 +265,9 @@ end
 ---The sky and the ships drawn before into `t`, with a star and a patch of clear space.
 ---@param star number[] its place and radius
 ---@param clear number[] its middle, radius and edge
-local function drawScene(t, gain, star, clear)
+---@param haze number
+---@param stars number how bright the small stars are, 0 for none
+local function drawScene(t, gain, star, clear, haze, stars)
     local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
     local width, height = t.width, t.height
     local forward, right, up = camera()
@@ -274,7 +276,7 @@ local function drawScene(t, gain, star, clear)
         set(p.forward, forward.x, forward.y, forward.z)
         set(p.right, right.x * SCENE_HALF_WIDE, right.y * SCENE_HALF_WIDE, right.z * SCENE_HALF_WIDE)
         set(p.up, up.x * high, up.y * high, up.z * high)
-        set(p.sky, gain, RenderCoreSystem:hazeStrength(), FAR_AWAY, 0)
+        set(p.sky, gain, haze, FAR_AWAY, stars)
         set(p.star, star[1], star[2], star[3], width / height)
         set(p.clear, clear[1], clear[2], clear[3], clear[4])
     end, t.ship:view())
@@ -292,10 +294,10 @@ function PicturePreview.scene(width, height, gain)
     local t = targets(width, height)
     if not ship then makeShip() end
     drawShips(t, gain, { NEAR, FAR, DARK }, DARK_LIGHT)
-    return drawScene(t, gain, STAR, CLEAR)
+    return drawScene(t, gain, STAR, CLEAR, require("Modules.Rendering.Systems.RenderCoreSystem"):hazeStrength(), 0)
 end
 
----One hull before the sky, in a picture of its own that stays as it is. Outside any render pass.
+---One hull before a clear sky with stars, in a picture of its own that stays as it is. Outside any render pass.
 ---@param hull PreviewHull
 ---@param at number[] where it is, in its radii (right, up, ahead)
 ---@param nose number[] where its -z points, in the same axes
@@ -312,7 +314,7 @@ function PicturePreview.portrait(hull, at, nose, up, width, height)
         shown = Tex2D.Create(width, height, TexFormat.RGBA8),
     }
     drawShips(t, gain, { { at = at, nose = nose, up = up, kind = 1 } }, 0, hull)
-    return drawScene(t, gain, NOWHERE, NOWHERE)
+    return drawScene(t, gain, NOWHERE, NOWHERE, 0, 1)
 end
 
 ---A piece of the picture drawn last, `factor` times as large: as wide as the picture and half as high, round

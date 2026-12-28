@@ -103,7 +103,8 @@ page Realms, a realm's card on the map, the Factions screen of a station and an 
 The leader speaks at the top and in the answer (`Shared/Diplomacy/Voice`). Each line stands for the reason that weighs
 most, so it never says more than the reasons do; a bold or ruthless leader says it bluntly. A reason they keep to
 themselves stays unsaid. Over the leader is the station they live at (`Modules/Diplomacy/Managers/SeatPicture`): in
-the player's system the largest one of theirs, elsewhere one made in their realm's style.
+the player's system the largest one of theirs, elsewhere one made in their realm's style. Making one takes some seconds, so it
+starts when the realm's page is shown; the picture fades in once it is there, and the last few are kept.
 
 ## The page Realms
 
