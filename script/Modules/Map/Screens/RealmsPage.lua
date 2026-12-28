@@ -185,7 +185,7 @@ RealmsPage.chip = chip
 
 ---Gets the page ready for this frame; returns where the map stays bright.
 ---@param overlay MapOverlay
----@return number x, number y, number w, number h
+---@return number|nil x, number|nil y, number|nil w, number|nil h
 function RealmsPage.window(overlay, x, y, w, h)
     local history = live()
     local model = history.system and history:model()
@@ -194,7 +194,8 @@ function RealmsPage.window(overlay, x, y, w, h)
     local left, right = split(w)
     local rx, ph = x + left + (w - left - right), math.floor(PICTURE * MapStyle.scale)
     local page = state.page
-    if page and talkScreen().realm() == page.id then return talkScreen().window(overlay, page, x, y, w) end
+    -- A talk's window has the whole map dimmed behind it.
+    if page and talkScreen().realm() == page.id then return nil end
     local seat = page and page.seat or history.system
     NewsPicture.aim(overlay.view, { system = seat, name = "", color = C.Cyan }, rx, y, right, ph)
     return rx, y, right, ph

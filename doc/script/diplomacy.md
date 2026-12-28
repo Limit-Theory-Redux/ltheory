@@ -94,10 +94,16 @@ ship or frame:
 
 ### The talk
 
-`Modules/Map/Screens/TalkScreen` lies over the page Realms: what the two have, a deal put together from agreements and
-gifts, the leader's answer to it as it stands with its ways out as buttons, the reasons in their eyes, the player's word
-and how it reaches them. It is opened from the page Realms, a realm's card on the map, the Factions screen of a station
-and an offer on the action line (`RealmsPage.open`).
+`Modules/Map/Screens/TalkScreen` is a window in the middle of the dimmed map: what the two have, a deal put together
+from agreements and gifts, the leader's answer to it as it stands with its ways out as buttons, the reasons in their
+eyes, the player's word and how it reaches them. A way out the player can't pay for says so. It is opened from the
+page Realms, a realm's card on the map, the Factions screen of a station and an offer on the action line
+(`RealmsPage.open`).
+
+The leader speaks at the top and in the answer (`Shared/Diplomacy/Voice`). Each line stands for the reason that weighs
+most, so it never says more than the reasons do; a bold or ruthless leader says it bluntly. A reason they keep to
+themselves stays unsaid. Over the leader is the station they live at (`Modules/Diplomacy/Managers/SeatPicture`): in
+the player's system the largest one of theirs, elsewhere one made in their realm's style.
 
 ## The page Realms
 
