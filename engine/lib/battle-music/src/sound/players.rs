@@ -7,7 +7,7 @@ use super::mix::{BLOCK, Mix};
 use crate::rng::Rng;
 
 /// Where a throat or a body lets a sound through: how high in Hz, how much, and how narrow.
-type Formant = (f32, f32, f32);
+type Resonance = (f32, f32, f32);
 
 /// How an instrument sounds.
 #[derive(Clone, Copy)]
@@ -23,7 +23,7 @@ pub(crate) struct Players {
     pub bright: f32,
     /// How much of the string or the lips is heard beside the formants.
     pub direct: f32,
-    pub formants: &'static [Formant],
+    pub formants: &'static [Resonance],
     /// How far a tone wavers.
     pub vibrato: f32,
     /// How far they are out of tune, in hundredths of a half step.
