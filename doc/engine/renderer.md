@@ -442,6 +442,9 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   the exposure that much later, and that much of the brightening skips `darkAdaptation`: a twilight sky over dark
   ground is exposed for the ground while the sky by the star stays about as bright as without it. A view whose
   bases all sit within the headroom (a high star, snow, a world from orbit) is exposed as by one exposure.
+- The exposure goes only a share of the way asked for, so the picture stays calm as bright and dark things pass
+  through the view: `strength` in space, `groundStrength` once a planet fills the view, times the player's
+  Settings > Graphics > Automatic exposure (0% keeps the tonemap's own).
 - The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
   `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
 - The night look (the Purkinje shift): as the adapted level goes from `nightLo` to `nightHi` EV, dim pixels take the

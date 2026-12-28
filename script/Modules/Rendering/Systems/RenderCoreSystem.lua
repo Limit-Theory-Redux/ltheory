@@ -2524,7 +2524,12 @@ function RenderCoreSystem:fogGrid(eye)
     -- At half rate the even and the odd slices take turns
     p.grid.w = self:fogQuality().halfRate and atlases.frame % 2 or -1
     self:packFogHistory(p, eye)
-    p.wispContrast = fog.wispContrast
+    -- With nothing kept from the frame before, a new place every frame would flicker
+    if p.eyeMove.w == 0 then p.grid.z = 0.5 end
+    -- The map's camera crosses many of the haze's banks a frame: each frame would show others, so the haze is even there
+    local forms = CameraManager.activeCamera == "Map" and 0 or 1
+    p.hazeForms = forms
+    p.wispContrast = fog.wispContrast * forms
 
     -- Where the eye sits in the haze's noise
     packNoiseOrigin(p.hazeOrigin, eye, fog.cellScale)
