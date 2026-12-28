@@ -19,16 +19,15 @@ local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
 local People = require("Modules.People.Components")
 local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
-local CombatPower = require("Shared.Combat.CombatPower")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local CargoList = require("Shared.Helpers.CargoList")
 local EntityName = require("Shared.Helpers.EntityName")
 
 local HoldUp = require("Modules.Factions.Managers.HoldUp")
+local TargetWeight = require("Modules.Factions.Managers.TargetWeight")
 local Stagger = require("Shared.Helpers.Stagger")
 
 local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem") end
-local function BattleSystem() return require("Modules.Factions.Systems.BattleSystem") end
 local function DormantShips() return require("Modules.Presence").DormantShips end
 local function ConstructionSites() return require("Modules.Construction.Managers.ConstructionSites") end
 
@@ -41,7 +40,7 @@ local function ConstructionSites() return require("Modules.Construction.Managers
 ---hostiles in reach a captain takes the one nearest by a measure that grows with the others already
 ---engaging it (`crowding`) and leans by the captain's own bias, so a group spreads over the enemy
 ---instead of all of them picking the same nearest ship. One nearly finished, one that shoots at the ship or its ward,
----and one its guns can really hurt count as nearer (`weightOf`). It looks again every `lookAgainS` in a fight, and
+---and one its guns can really hurt count as nearer (`TargetWeight`). It looks again every `lookAgainS` in a fight, and
 ---goes for another only when that one is clearly better (`switchAt`). On a raid, a ship circles the place it lies in
 ---wait at (`RaiderSystem`), and goes for the nearest trader or miner of a faction it is hostile to that comes within
 ---`huntRange` (not one docked) and that the raiders near can hold up (`HoldUp`), and keeps beside it; staying within
@@ -294,81 +293,20 @@ local function sparedBy(ship)
     return control and control:getSpared()
 end
 
--- What makes a target seem nearer or farther than it is (`chooseEnemy`).
--- One of a doctrine's preferred sizes (a bomber's large ships).
-local PREFERRED = 0.25
--- One with next to nothing left of its hull and shield; a whole one is as near as it is.
-local FINISHED = 0.55
--- One that shot at the ship or at its ward lately.
-local THREAT = 0.5
--- One that the ship's guns can do nothing to seems 1 / `HARMLESS` as far as one they do all their damage to.
-local HARMLESS = 0.35
--- The nearest any of them can seem, for its distance.
-local LEAST_WEIGHT = FINISHED * THREAT
-
--- Seconds after which a ship's guns are added up again: some may be shot away, or others fitted.
-local GUNS_AGAIN_S = 30
-
----What a ship's guns do a second, added up now and then and kept with its fighting job.
+---Whether a captain may take a ship as its target: an enemy that no cloak hides from it.
 ---@param ship Entity
----@param agent CombatAgentComponent
----@param now number
-local function sumGuns(ship, agent, now)
-    if agent.gunsAt and now >= agent.gunsAt and now - agent.gunsAt < GUNS_AGAIN_S then return end
-    agent.gunRate, agent.gunLight, agent.lightGun = BattleSystem().weaponRate(ship)
-    agent.gunsAt = now
-end
-
----The share of its damage a ship lands on a target, against what it lands on a small one: light guns do nothing to
----one they can't bring down in reasonable time, and a large narrow hull is missed by part of the shots. 1 for a ship
----without guns, which have no say then.
----@param agent CombatAgentComponent
----@param row ContactRow
----@param hull number The target's hull and armor now
----@param shield number
----@return number 0 to 1
-local function hurtShare(agent, row, hull, shield)
-    local rate = agent.gunRate or 0
-    if rate <= 0 then return 1 end
-    local cfg, size = Config.game.battles, row.sizeClass
-    local landed, gun = rate - agent.gunLight, agent.lightGun
-    if gun and CombatPower.canKill(gun, size, hull, shield) then
-        landed = landed + agent.gunLight * (CombatPower.LARGE[size] and gun.toLarge or 1)
-    end
-    local hit = CombatPower.hitOn(size, ScaleConfig:toRealMeters(row.radius, "starSystem"), cfg.hitBySize,
-        cfg.hitNarrow)
-    return math.min(1, landed / rate * hit / cfg.hitBySize.small)
-end
-
----How much nearer or farther than it is a target seems to a ship for the state it is in, for whom it shoots at, and
----for what the ship's guns do to it. All of it a pilot sees: hull and shield of a contact, and who hits them.
----@param ship Entity
----@param agent CombatAgentComponent|nil
----@param row ContactRow The target
----@param now number
----@return number At least `LEAST_WEIGHT`
-local function weightOf(ship, agent, row, now)
-    local health, defense = row.health, row.entity:get(ConstructComponents.Defense)
-    local hull, most = health and health:getCurrentHealth() or 0, health and health:getMaxHealth() or 0
-    local shield = 0
-    if defense then
-        shield = defense:getCurrentShield()
-        hull, most = hull + defense:getArmor(), most + defense:getMaxArmor() + defense:getMaxShield()
-    end
-    local left = most > 0 and math.max(0, math.min(1, (hull + shield) / most)) or 1
-    local weight = FINISHED + (1 - FINISHED) * left
-    local battles, ward = BattleSystem(), agent and agent.ward
-    if battles:hasHit(row.id, ship.id) or ward and battles:hasHit(row.id, ward) then weight = weight * THREAT end
-    if agent then
-        sumGuns(ship, agent, now)
-        weight = weight / (HARMLESS + (1 - HARMLESS) * hurtShare(agent, row, hull, shield))
-    end
-    return weight
+---@param own Entity|nil Its faction
+---@param other Entity
+---@param armedOnly boolean|nil Whether unarmed ones are left alone
+---@return boolean
+local function mayEngage(ship, own, other, armedOnly)
+    return FactionManager:engages(own, other, ship)
+        and (not armedOnly or other:get(ConstructComponents.WeaponControl) ~= nil)
 end
 
 ---The hostile ship within `range` that is nearest by distance, made longer by the ships already
 ---engaging it (`crowding`) and by the captain's bias, and longer or shorter by its size, its state, whom it shoots at
----and what the ship's guns do to it (`weightOf`).
+---and what the ship's guns do to it (`TargetWeight`).
 ---@param ship Entity
 ---@param from Position
 ---@param own Entity|nil Its faction
@@ -400,12 +338,11 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly, now, c
             local isCurrent = other.id == currentId
             local others = math.max(0, (engagers[other.id] or 0) - (isCurrent and 1 or 0))
             local score = math.sqrt(d2s[i]) * (1 + crowding * others) * lean
-            if prefers and prefers[row.sizeClass] then score = score * PREFERRED end
+            if prefers and prefers[row.sizeClass] then score = score * TargetWeight.PREFERRED end
             -- (Most are too far for anything else about them to matter.)
-            if (score * LEAST_WEIGHT <= bestScore or isCurrent)
-                and FactionManager:engages(own, other, ship)
-                and (not armedOnly or other:get(ConstructComponents.WeaponControl)) then
-                score = score * weightOf(ship, agent, row, now)
+            if (score * TargetWeight.LEAST <= bestScore or isCurrent)
+                and mayEngage(ship, own, other, armedOnly) then
+                score = score * TargetWeight.of(ship, agent, row, now)
                 if isCurrent then currentScore = score end
                 if score < bestScore or (score == bestScore and best and other.id < best.id) then
                     best, bestScore = other, score
@@ -451,6 +388,17 @@ function CombatAgentSystem:foeOf(agent, pos, now)
     return foe
 end
 
+---Whether a ship that could fight is against a raider: an enemy of its faction, under no peace.
+---@param ship Entity The raider
+---@param own Entity|nil Its faction
+---@param other Entity
+---@param faction Entity|nil The other's
+---@return boolean
+local function isAgainst(ship, own, other, faction)
+    return FactionManager:isHostile(own, faction or FactionManager:sideOf(other))
+        and not FactionManager:atPeace(own or ship, other)
+end
+
 ---The strength round a place, a raider's own by default within twice the `raidRange`: the armed ships against its
 ---faction there (guards, and the player in an armed ship), the nearest of them, and the fighting ships of its own,
 ---itself included.
@@ -473,9 +421,7 @@ function CombatAgentSystem:strengthNear(ship, pos, own, range)
         local faction = FactionManager:factionOf(other)
         if own and faction and faction.id == own.id then
             mates = mates + 1
-        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid)
-            and FactionManager:isHostile(own, faction or FactionManager:sideOf(other))
-            and not FactionManager:atPeace(own or ship, other) then
+        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and isAgainst(ship, own, other, faction) then
             foes = foes + 1
             if d2 < nearestD2 or (d2 == nearestD2 and other.id < guard.id) then guard, nearestD2 = other, d2 end
         end
@@ -639,38 +585,76 @@ function CombatAgentSystem:reconsider(ship, agent, target, from, own, now)
     return best and score < current * self.switchAt and best or target
 end
 
+---The target a captain keeps. One its owner ordered it to attack is kept while it lives, however far it flies; any
+---other while it lives, stays within reach and is still an enemy (no peace made, no bounty paid). A raider's prey
+---stays prey, until it has paid the raider's realm for protection.
+---@param ship Entity
+---@param agent CombatAgentComponent
+---@param from Position Where its reach is reckoned from
+---@param own Entity|nil Its faction
+---@return Entity|nil
+function CombatAgentSystem:keptTarget(ship, agent, from, own)
+    local raids = agent.task == Enums.CombatTask.Raid
+    local target = Registry:alive(agent.forcedTarget)
+    if not target then
+        target = Registry:alive(agent.target)
+        local at = target and positionOf(target)
+        if not at or distance(from, at) > (raids and self.huntRange or self.guardRange) * 1.5 then return nil end
+        if not raids and not FactionManager:engages(own, target, ship)
+            and not (FactionManager:attackersOf(ship.id) or NO_ATTACKERS)[target.id] then
+            return nil
+        end
+    end
+    if raids and PirateRealmSystem:spares(own, target) then return nil end
+    return target
+end
+
+---What a captain without a target flies: beside its ward, in its wing, or its patrol.
+---@param ship Entity
+---@param agent CombatAgentComponent
+---@param ward Entity|nil
+---@param now number
+function CombatAgentSystem:flyRoute(ship, agent, ward, now)
+    agent.target = nil
+    if agent.task == Enums.CombatTask.Patrol and agent.postId then self:joinWing(ship, agent) end
+    if ward then
+        -- An escort flies beside its ward, under the travel drive as the ward does.
+        if agent.orderKind ~= "escort" then
+            self:dropOrder(agent)
+            agent.order = Nav.order(ship, Nav.Orders.Follow { target = ward,
+                offset = Vec3d(self.followGapM, 0, -self.followGapM) })
+            agent.orderKind = "escort"
+        end
+        agent.activity = "escorting " .. EntityName.within(ward, tostring(ward))
+        return
+    end
+    if FormationSystem:isWingman(ship) then
+        -- The wing flies it: no route of its own.
+        if agent.orderKind ~= "wing" then
+            self:dropOrder(agent)
+            agent.orderKind = "wing"
+        end
+    elseif agent.orderKind ~= "patrol" and #agent.patrol >= 2 then
+        self:dropOrder(agent)
+        agent.order = Nav.order(ship, Nav.Orders.Patrol { points = agent.patrol, loop = true })
+        agent.orderKind = "patrol"
+    end
+    if agent.activity ~= "fleeing security" or now >= (agent.cooldownUntil or 0) then
+        agent.activity = "patrolling"
+    end
+end
+
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param now number
 function CombatAgentSystem:decide(ship, agent, now)
+    local Task = Enums.CombatTask
     local pos = positionOf(ship)
     local own = FactionManager:factionOf(ship)
-    local target = Registry:alive(agent.target)
-
-    -- Keep a target while it lives and stays within reach; else look for one. An escort reckons
-    -- from its ward.
-    local Task = Enums.CombatTask
-    local ward = agent.task == Task.Escort and Registry:alive(agent.ward)
+    -- Keep a target, else look for one. An escort reckons from its ward.
+    local ward = agent.task == Task.Escort and Registry:alive(agent.ward) or nil
     local wardPos = ward and positionOf(ward)
-    local range = agent.task == Task.Raid and self.huntRange or self.guardRange
-    local targetPos = target and positionOf(target)
-    -- A target its owner ordered it to attack is kept while it lives, however far it flies.
-    local forced = Registry:alive(agent.forcedTarget)
-    if forced then
-        target = forced
-    elseif not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then
-        target = nil
-    end
-    -- Any other target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey
-    -- stays prey.
-    if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target, ship)
-        and not (FactionManager:attackersOf(ship.id) or NO_ATTACKERS)[target.id] then
-        target = nil
-    end
-
-    -- Nor is prey that has paid the raider's realm for protection.
-    if target and agent.task == Task.Raid and PirateRealmSystem:spares(own, target) then target = nil end
-
+    local target = self:keptTarget(ship, agent, wardPos or pos, own)
     if agent.task == Task.Raid then
         target = self:raidTarget(ship, agent, now, pos, own, target)
     else
@@ -678,7 +662,7 @@ function CombatAgentSystem:decide(ship, agent, now)
         target = target or attackerOf(ship, pos)
         if not target then
             target = self:chooseEnemy(ship, wardPos or pos, own, self.guardRange, agent.armedOnly, now)
-        elseif not isNew and not forced then
+        elseif not isNew and not Registry:alive(agent.forcedTarget) then
             target = self:reconsider(ship, agent, target, wardPos or pos, own, now)
         end
         if isNew then agent.lookAgainAt = now + self.lookAgainS end
@@ -743,31 +727,7 @@ function CombatAgentSystem:decide(ship, agent, now)
         agent.activity = (agent.task == Task.Raid and not agent.fights and "hunting " or "engaging ")
             .. EntityName.within(target, tostring(target))
     else
-        agent.target = nil
-        if agent.task == Enums.CombatTask.Patrol and agent.postId then self:joinWing(ship, agent) end
-        if ward and wardPos then
-            -- An escort flies beside its ward, under the travel drive as the ward does.
-            if agent.orderKind ~= "escort" then
-                self:dropOrder(agent)
-                agent.order = Nav.order(ship, Nav.Orders.Follow { target = ward,
-                    offset = Vec3d(self.followGapM, 0, -self.followGapM) })
-                agent.orderKind = "escort"
-            end
-            agent.activity = "escorting " .. EntityName.within(ward, tostring(ward))
-            return
-        end
-        if FormationSystem:isWingman(ship) then
-            -- The wing flies it: no route of its own.
-            if agent.orderKind ~= "wing" then
-                self:dropOrder(agent)
-                agent.orderKind = "wing"
-            end
-        elseif agent.orderKind ~= "patrol" and #agent.patrol >= 2 then
-            self:dropOrder(agent)
-            agent.order = Nav.order(ship, Nav.Orders.Patrol { points = agent.patrol, loop = true })
-            agent.orderKind = "patrol"
-        end
-        if agent.activity ~= "fleeing security" or now >= (agent.cooldownUntil or 0) then agent.activity = "patrolling" end
+        self:flyRoute(ship, agent, wardPos and ward, now)
     end
 end
 
