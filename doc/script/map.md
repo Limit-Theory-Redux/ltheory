@@ -61,8 +61,10 @@ nearer than the body's closest. The wheel closes on the selection and draws it t
 is. A body, ship or mark gives way to another system pointed at in the galaxy, which the wheel then closes
 on. With nothing selected it closes on the mark under the cursor, else on the point under the cursor
 (on the active plane, the ecliptic or the galaxy's middle plane), which keep their place on the screen
-(`MapCamera:hold`), and zooming out keeps following. A galaxy system counts as the selection only while the
-galaxy shows. During a flight the wheel changes how close the flight ends, and the flight goes on. A
+(`MapCamera:hold`), and zooming out keeps following. On Command, where the ships picked stay selected, the wheel
+closes on the selection only while the view is focused on it (`MapView:isFocusedOn`: it goes along with it, in the
+middle, as after F or a double click); else it zooms to the cursor, in and out. A galaxy system counts as the
+selection only while the galaxy shows. During a flight the wheel changes how close the flight ends, and the flight goes on. A
 selection that is gone (a ship destroyed or out of contact) is deselected at the next scan, and a selected
 search area moves as a scan narrows it.
 
@@ -522,7 +524,7 @@ again when the map scans its bodies, not every frame.
 | M | open and close the map (the game menu's Map tab) |
 | I, K, Y, L | the game menu's Ship, Command, Missions and Universe tabs |
 | Q / E, or the tab bar | the game menu's previous and next tab |
-| scroll | zoom, towards the selection; with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
+| scroll | zoom, towards the selection (on Command only while it is centred, else towards the cursor); with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | Space (Command) | the next that needs you, or with none the next idle ship: picked, and the view flies there |
