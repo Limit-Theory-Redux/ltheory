@@ -1407,15 +1407,21 @@ function MapOverlay:drawMenu(sw, sh)
     local mp = Input:mouse():position()
     for i, item in ipairs(items) do
         local iy = y + headH + (i - 1) * rowH
-        local over = mp.x >= x and mp.x <= x + w and mp.y >= iy and mp.y < iy + rowH
+        local off = item.off
+        local over = not off and mp.x >= x and mp.x <= x + w and mp.y >= iy and mp.y < iy + rowH
         if over then DrawEx.SimpleRect(x + 1, iy, w - 2, rowH, MapStyle.color(C.Raise)) end
-        MapStyle.text(item[1], 13, x + 12 * k, iy, w - 24 * k, rowH, over and C.Cyan or C.Ink, 1, F.Medium)
-        if item[3] then
+        MapStyle.text(item[1], 13, x + 12 * k, iy, w - 24 * k, rowH, off and C.Ink3 or over and C.Cyan or C.Ink, 1,
+            F.Medium)
+        if off then
+            MapStyle.text(off, 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Regular, 1)
+        elseif item[3] then
             MapStyle.text(ControlsHelp.keysOf(item[3]), 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Semibold, 1)
         elseif item.hint then
             MapStyle.text(item.hint, 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Regular, 1)
         end
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = iy, w = w, h = rowH, action = item[2] }
+        if not off then
+            self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = iy, w = w, h = rowH, action = item[2] }
+        end
     end
 end
 

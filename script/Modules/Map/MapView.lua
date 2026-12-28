@@ -243,6 +243,13 @@ function MapView:close()
     self:useWorldCamera(false)
 end
 
+---The player flies another ship of the scene.
+---@param ship Entity
+function MapView:setPlayerShip(ship)
+    self.playerShip = ship
+    self:scanBodies()
+end
+
 ---Ends the map: its camera is given back and destroyed.
 function MapView:destroy()
     -- The scene's cameras go with the scene: none is given back.
