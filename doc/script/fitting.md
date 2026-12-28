@@ -305,6 +305,10 @@ What is measured as a share of a ship's strength (a hit on its [travel drive](fl
 and the time of a repair) counts its hull and the plates its kind is built with (`ShipFit.strengthOf`), whatever
 plates it has now.
 
+What a captain goes by is what is left of the hull and the armor together, with the plates the ship has now
+(`ShipFit.leftOf`): when to [break off](battle-ai.md#breaking-off), and when to
+[give up](surrender.md#who-gives-up).
+
 ## Wear and repair
 
 What reaches a ship's hull, past its shield and its armor ([What a hit does](weapons.md#what-a-hit-does)),

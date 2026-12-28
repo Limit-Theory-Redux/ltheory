@@ -128,21 +128,24 @@ end
 
 -- Conditions and actions ------------------------------------------------------------------------
 
----The share of its hull a captain breaks off at: the doctrine's, raised by caution and low morale, lowered by
----aggression.
+---The share of its hull and armor together (`ShipFit.leftOf`) a captain breaks off at: the doctrine's, raised by
+---caution and low morale, lowered by aggression. Never while more than 0.6 of the hull is left, so that a ship its
+---crew has patched can always return.
 ---@param doctrine CombatDoctrine
+---@param hullPart number The part of the two that is the hull's
 ---@return number 0..1
-local function breakOffShare(doctrine, caution, aggression, morale)
+local function breakOffShare(doctrine, hullPart, caution, aggression, morale)
     local share = doctrine.retreatHull * (0.6 + caution * 0.8 - aggression * 0.4 + (0.6 - morale))
-    return math.max(0.05, math.min(0.6, share))
+    return math.max(0.05, math.min(0.6 * hullPart, share))
 end
 
 local conditions = {
     hullLow = function(c)
-        local share = breakOffShare(c.doctrine, c.caution, c.aggression, c.morale)
-        -- A ship that broke off stays out until its damage control has patched it well past that.
-        if c.tactics.brokeOff then share = math.min(REPAIR_CAP, share * RETURN_FACTOR) end
-        return c.hull < share
+        local share = breakOffShare(c.doctrine, c.hullPart, c.caution, c.aggression, c.morale)
+        if not c.tactics.brokeOff then return c.left < share end
+        -- A ship that broke off stays out until its damage control has patched it well past that: by its hull alone,
+        -- as its crew mends no armor.
+        return c.hull < math.min(REPAIR_CAP, share / c.hullPart * RETURN_FACTOR)
     end,
     -- A cautious captain jinks again sooner.
     hitLately = function(c)
@@ -261,6 +264,8 @@ local function lookAt(ship, target, tactics, doctrine, now)
     local health = ship:get(CoreComponents.Health)
     local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
     local hit = noteHit(ship, tactics, hull, now)
+    local left, hullPart = 1, 1
+    if health then left, hullPart = ShipFit.leftOf(ship) end
     -- The captain: their traits and morale, or the middle of each without one.
     local commander = PeopleManager:commanderOf(ship)
     local persona = commander and commander:get(People.Person)
@@ -275,7 +280,7 @@ local function lookAt(ship, target, tactics, doctrine, now)
         -- How fast the two close (positive) or open, and this ship's own speed, in game units a second.
         closing = (v.x - tv.x) * dir.x + (v.y - tv.y) * dir.y + (v.z - tv.z) * dir.z,
         speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z),
-        hull = hull, hit = hit,
+        hull = hull, left = left, hullPart = hullPart, hit = hit,
         aggression = persona and persona:getTrait("aggression") or 0.5,
         caution = persona and persona:getTrait("caution") or 0.5,
         discipline = persona and persona:getTrait("discipline") or 0.6,
@@ -453,7 +458,8 @@ function CombatTacticsSystem:isSpent(ship)
     local health, doctrine = ship:get(CoreComponents.Health), Doctrines[self:doctrineOf(ship)]
     if not health or not doctrine or health:getMaxHealth() <= 0 then return false end
     local aggression, caution, morale = temperOf(ship)
-    return health:getCurrentHealth() / health:getMaxHealth() < breakOffShare(doctrine, caution, aggression, morale)
+    local left, hullPart = ShipFit.leftOf(ship)
+    return left < breakOffShare(doctrine, hullPart, caution, aggression, morale)
 end
 
 ---Damage control on a ship out of a fight for `seconds`: its crew patches its hull and its modules, each up to

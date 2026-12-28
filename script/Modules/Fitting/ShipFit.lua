@@ -223,6 +223,25 @@ function ShipFit.strengthOf(ship)
     return (health and health:getMaxHealth() or 0) + (slots and slots:getBuilt().maxArmor or 0)
 end
 
+---What is left of a ship's hull and armor, as a share of what the two take together. Its plates count as whole for
+---that: one that breaks leaves the ship no better off.
+---@param ship Entity
+---@return number left 0 to 1; 0 for a wreck
+---@return number hullPart The part of the two that is the hull's, up to 1 for a ship without plates
+function ShipFit.leftOf(ship)
+    local health, defense, slots = ship:get(CoreComponents.Health), ship:get(Constructs.Defense), slotsOf(ship)
+    local hull = health and health:getCurrentHealth() or 0
+    if hull <= 0 then return 0, 1 end
+    local plates = 0
+    for _, slot in ipairs(slots and slots:getSlots() or {}) do
+        local module = slots:getModule(slot.id)
+        if module and module.type == PLATING then plates = plates + module.stats.armor end
+    end
+    local armor = defense and defense:getArmor() or 0
+    local all = health:getMaxHealth() + math.max(plates, defense and defense:getMaxArmor() or 0)
+    return (hull + armor) / all, health:getMaxHealth() / all
+end
+
 ---The armor of a plate, by its health; 0 for any other module, and for none.
 ---@param module ShipModule|nil
 ---@return number

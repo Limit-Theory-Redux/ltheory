@@ -22,7 +22,7 @@
 ---@field evadeM number How far off the path a jink goes
 ---@field evadeS number How long a jink lasts
 ---@field evadeCooldownS number The least time between two jinks
----@field retreatHull number The share of its hull a ship breaks off at
+---@field retreatHull number The share of its hull and armor together a ship breaks off at
 ---@field minManeuverS number How long a maneuver is kept at least, unless an evasion or a retreat comes
 ---@field combatSpeedMS number|nil The fastest it flies while it fights, in metres a second (its flight
 ---profile's top speed is for travel; a hundred-metre fighter crossing thirty hull lengths a second
