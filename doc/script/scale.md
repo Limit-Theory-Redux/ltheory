@@ -134,8 +134,9 @@ the budget allows it.
   over twice the median is logged with the systems that took the most, the sections they mark, what
   they allocated, the event loop's time outside them, the wait for the render thread, what the Lua
   compiler did (`JitWatch`: the traces it compiled, and whether it had just dropped all its code, after
-  which every system runs slower for a while) and the render thread's own times in the frames after
-  it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
+  which every system runs slower for a while), how much of the frame the main thread had a processor
+  and, on Linux, how fast that core ran (`CpuClock`: a power-saving governor makes everything slow at
+  once), and the render thread's own times in the frames after it. `LTHEORY_GC_LOG=1` (`GcPacer`) logs every cycle of the Lua
   garbage collector: the heap before and after, its time, its longest slice of a frame and its longest
   single step. The [benchmark tour](benchmark-tour.md) (`Perf/Tour`)
   runs the game through its heaviest places and reports each part's frames, hitches and memory.

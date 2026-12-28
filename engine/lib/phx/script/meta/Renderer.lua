@@ -36,6 +36,27 @@ function Renderer:statsRecvWaitUs() end
 ---@return integer
 function Renderer:statsPresentWaitUs() end
 
+-- Time the render thread waited in the last frame for the GPU to be done with an earlier one,
+-- microseconds: part of `stats_frame_time_us`.
+---@return integer
+function Renderer:statsGpuWaitUs() end
+
+-- Command buffers the last frame submitted.
+---@return integer
+function Renderer:statsSubmits() end
+
+-- Time the last frame took to close and submit its command buffers, microseconds.
+---@return integer
+function Renderer:statsSubmitUs() end
+
+-- Time the last frame took to write buffers and textures, microseconds.
+---@return integer
+function Renderer:statsUploadUs() end
+
+-- Time the last frame took to make shaders and pipelines, microseconds.
+---@return integer
+function Renderer:statsPipelineUs() end
+
 -- Frames the render thread has completed (to de-duplicate stats samples).
 ---@return integer
 function Renderer:statsFrameCount() end
@@ -244,6 +265,20 @@ function Renderer:setSkyBrightness(brightness) end
 -- where the backend has such a cache (Vulkan's); nothing on the others (Metal keeps its own).
 ---@param dir string
 function Renderer:setPipelineCacheDir(dir) end
+
+-- A pipeline a frame had to wait for, each once: its shader's resource id, what it draws to (for
+-- `warm_pipeline_for`) and its state (`PipelineDesc::encode_state`), tab after tab; empty when there
+-- is none.
+---@return string
+function Renderer:takeLatePipeline() end
+
+-- Have a pipeline made ahead of its first draw, off the render thread, for passes to `targets` (as
+-- `take_late_pipeline` gives them, in this run or an earlier one); nothing for targets it doesn't
+-- know. With `meshes`, for the mesh draw its shader is made for.
+---@param pipeline integer
+---@param targets string
+---@param meshes boolean
+function Renderer:warmPipelineFor(pipeline, targets, meshes) end
 
 -- Set the star's light colour the shaders read (the haze's glow on what
 -- is drawn after the lighting composite: rings, atmospheres) for the

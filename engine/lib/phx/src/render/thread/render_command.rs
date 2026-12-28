@@ -221,6 +221,14 @@ pub enum RenderCommand {
     /// where the backend has one, Vulkan's), under a name for the adapter and its driver.
     SetPipelineCacheDir { dir: String },
 
+    /// Have a pipeline made ahead of its first draw for passes to `targets` (`Targets::encode`'s text,
+    /// as `Renderer::take_late_pipeline` gives it), outside any pass.
+    WarmPipelineFor {
+        pipeline: PipelineId,
+        targets: String,
+        meshes: bool,
+    },
+
     /// Swap buffers (present frame)
     SwapBuffers,
 
@@ -274,6 +282,7 @@ impl RenderCommand {
             // === Resource Creation / Destruction ===
             CreateShader { .. }
             | CreatePipeline { .. }
+            | WarmPipelineFor { .. }
             | CreateSampler { .. }
             | CreateBindGroup { .. }
             | DestroyBindGroups { .. }

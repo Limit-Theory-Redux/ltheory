@@ -8,6 +8,7 @@
 //! `LoadOp::Load`) and carry on.
 
 use super::bind::{GroupState, is_dynamic_block};
+use super::warm::Targets;
 use super::*;
 use crate::render::{MAX_COLOR_ATTACHMENTS, Samplers, VertexLayout, face_layer};
 
@@ -555,7 +556,8 @@ impl WgpuCommandExecutor {
                 self.frame_counters.state_changes += 1;
             }
             PassCmd::WarmPipeline { pipeline, meshes } => {
-                self.warm_variant(pass, *pipeline, *meshes)
+                let (colors, depth) = pass.formats();
+                self.warm_variant(Targets { colors, depth }, *pipeline, *meshes)
             }
             PassCmd::SetBindGroup { group, id } => {
                 self.frame_counters.bind_group_switches += 1;
@@ -947,24 +949,41 @@ impl WgpuCommandExecutor {
         if let Some(p) = self.variants.get(key) {
             return Some(p.clone());
         }
+        let started = Instant::now();
+        self.frame_counters.pipelines_made += 1;
         if let Some(slot) = self.pending_variants.remove(key) {
             let pipeline = slot.take(&self.device);
+            self.frame_counters.pipeline_us += started.elapsed().as_micros() as u64;
             self.variants.insert(key.clone(), pipeline.clone());
             self.pipeline_made();
             return Some(pipeline);
         }
         let desc = self.pipeline_descs.get(&key.pipeline)?.clone();
-        let started = Instant::now();
         let pipeline = self.prepare_variant(key, &desc)?.create(&self.device);
+        self.frame_counters.pipeline_us += started.elapsed().as_micros() as u64;
         // Made in the frame that draws with it: what warming it ahead (`warm_variant`) saves.
         debug!(
-            "wgpu: pipeline {:?} made in the frame in {:.1} ms",
+            "wgpu: pipeline {:?} of '{}' made in the frame in {:.1} ms",
             key.pipeline,
+            self.shader_name(desc.shader),
             started.elapsed().as_secs_f64() * 1000.0
         );
+        let targets = Targets {
+            colors: key.colors,
+            depth: key.depth,
+        };
+        warm::made_late(key.pipeline, targets.encode());
         self.variants.insert(key.clone(), pipeline.clone());
         self.pipeline_made();
         Some(pipeline)
+    }
+
+    /// What the shader is called, for the log.
+    fn shader_name(&self, shader: ResourceId) -> &str {
+        match self.resources.get(&shader) {
+            Some(WgpuResource::Shader(s)) => &s.name,
+            _ => "?",
+        }
     }
 
     /// The mesh draw a shader is made for, by the inputs its vertex stage reads: instanced
@@ -988,11 +1007,18 @@ impl WgpuCommandExecutor {
         })
     }
 
-    /// Queues pipeline `id` to be made for the attachments of `pass` (`PassCmd::WarmPipeline`), unless
+    /// `RenderCommand::WarmPipelineFor`: `warm_variant` for targets by name (`Targets::encode`).
+    pub(super) fn warm_for(&mut self, id: PipelineId, targets: &str, meshes: bool) {
+        if let Some(targets) = Targets::decode(targets) {
+            self.warm_variant(targets, id, meshes);
+        }
+    }
+
+    /// Queues pipeline `id` to be made for `targets`, a pass's attachments (`PassCmd::WarmPipeline`), unless
     /// it is made or on its way: in the fullscreen, `Imm2D` or `Imm3D` layout as its description has
     /// it; in the mesh layout (`meshes`) for the mesh draw its shader is made for, with the vertex
     /// format every mesh has (`mesh_flavor_of`), else not at all.
-    fn warm_variant(&mut self, pass: &PassRt, id: PipelineId, meshes: bool) {
+    fn warm_variant(&mut self, targets: Targets, id: PipelineId, meshes: bool) {
         let Some(desc) = self.pipeline_descs.get(&id) else {
             warn!("wgpu: WarmPipeline: pipeline {id:?} was never created");
             return;
@@ -1008,12 +1034,11 @@ impl WgpuCommandExecutor {
             },
             VertexLayout::Mesh => return,
         };
-        let (colors, depth) = pass.formats();
         let key = VariantKey {
             pipeline: id,
             shader_generation: self.generation_of(shader),
-            colors,
-            depth,
+            colors: targets.colors,
+            depth: targets.depth,
             flavor,
         };
         if self.variants.contains_key(&key) || self.pending_variants.contains_key(&key) {

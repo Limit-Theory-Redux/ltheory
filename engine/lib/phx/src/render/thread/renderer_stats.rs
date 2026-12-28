@@ -70,6 +70,16 @@ pub struct RenderStats {
     pub texture_binds_skipped_cumulative: u64,
     /// Render passes begun in the last frame
     pub passes: u64,
+    /// Command buffers submitted in the last frame.
+    pub submits: u64,
+    /// Parts of `last_frame_time_us`, microseconds: waiting until the GPU was done with the frame that
+    /// last used this one's ring slot, closing and submitting command buffers, writing buffers and
+    /// textures, and making shaders and pipelines (`pipelines_made` of these). The rest is recording the passes.
+    pub gpu_wait_us: u64,
+    pub submit_us: u64,
+    pub upload_us: u64,
+    pub pipelines_made: u64,
+    pub pipeline_us: u64,
     /// `SetBindGroup` commands executed in the last frame
     pub bind_group_switches: u64,
     /// Resource census at the last frame end. [`STAT_NA`] when the backend
