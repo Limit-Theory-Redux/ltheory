@@ -23,6 +23,7 @@ stats-server = ["dep:tiny_http", "internal/stats-server"]
 
 [dependencies]
 # workspace crates
+battle-music.workspace = true
 internal.workspace = true
 luajit-ffi-gen.workspace = true
 nav.workspace = true

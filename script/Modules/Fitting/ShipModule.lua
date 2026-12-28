@@ -19,6 +19,7 @@
 ---@field heat number What it gives off, fully working (`ShipHeat`)
 ---@field mass number kg
 ---@field volume number m3
+---@field priceFactor number What it costs, times what its type and size do (`ShipPrices.modulePrice`)
 ---@field stats table<string, any> Its type's stats
 ---@field traits string[]
 
@@ -71,6 +72,7 @@ function ShipModule.create(design, options)
         heat = design.heat,
         mass = design.mass,
         volume = design.volume,
+        priceFactor = design.priceFactor or 1,
         stats = copy(design.stats),
         traits = copy(design.traits),
     }
@@ -97,6 +99,7 @@ local function ownOf(module, design)
         if not DeepEquals(module[field], design[field]) then own[field] = copy(module[field]) end
     end
     if module.health.max ~= design.health then own.health = module.health.max end
+    if module.priceFactor ~= (design.priceFactor or 1) then own.priceFactor = module.priceFactor end
     for stat, value in pairs(module.stats) do
         if value ~= design.stats[stat] then stats[stat] = value end
     end

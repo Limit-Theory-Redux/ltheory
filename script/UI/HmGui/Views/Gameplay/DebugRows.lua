@@ -31,12 +31,14 @@ require("Shared.Definitions.ItemDefs") -- (the goods, in the registry before the
 ---@field said string|nil What was done last, or why it wasn't; nil: what `DevSpawner` says
 local DebugRows = { said = nil }
 
----Runs `action` and goes back to the game, unless it could not be done (it returned false).
----@param action fun(): any
+---Runs `action` and goes back to the game, unless it could not be done: it returned false, and why, which is shown.
+---@param action fun(): any, string|nil
 ---@return fun()
 local function andPlay(action)
     return function()
-        if action() ~= false then LimitTheoryRedux:closePauseMenu() end
+        local done, why = action()
+        if done ~= false then return LimitTheoryRedux:closePauseMenu() end
+        if why then DebugRows.said = why:sub(1, 1):upper() .. why:sub(2) end
     end
 end
 
@@ -126,40 +128,53 @@ local systemLists, systemListNames = {}, {}
 ---@return boolean
 local function hasSystems() return #systemLists > 0 end
 
----@param component table
----@return fun(): boolean
-local function toNearest(component)
-    return function()
-        local entity = DevTools:nearest(component)
-        return entity ~= nil and DevTools:teleportTo(entity)
-    end
+---Goes to what `find` returns and back to the game; without one the menu says `none`.
+---@param find fun(): Entity|nil
+---@param none string
+---@param go (fun(self: DevTools, entity: Entity): boolean, string|nil)|nil How: `DevTools.teleportTo` when nil
+---@return fun()
+local function goTo(find, none, go)
+    return andPlay(function()
+        local entity = find()
+        if not entity then return false, none end
+        return (go or DevTools.teleportTo)(DevTools, entity)
+    end)
 end
+
+---@param component table
+---@param none string
+---@return fun()
+local function toNearest(component, none)
+    return goTo(function() return DevTools:nearest(component) end, none)
+end
+
+---@return Entity|nil
+local function nextGate() return (DevTools:nextGate()) end
+
+local NO_GATE = "There is no gate here that can be crossed"
 
 DebugRows.travel = {
     section("Teleport"),
-    button("Nearest station", "Go there", andPlay(toNearest(require("Modules.Economy.Components").Marketplace)),
-        "Puts the ship next to the nearest station, at rest."),
-    button("Nearest planet", "Go there", andPlay(toNearest(Celestial.Planet)),
+    button("Nearest station", "Go there", toNearest(require("Modules.Economy.Components").Marketplace,
+        "There is no station here"), "Puts the ship next to the nearest station, at rest."),
+    button("Nearest planet", "Go there", toNearest(Celestial.Planet, "There is no planet here"),
         "Puts the ship next to the nearest planet, at rest."),
-    button("Nearest asteroid", "Go there", andPlay(toNearest(Celestial.Asteroid)),
+    button("Nearest asteroid", "Go there", toNearest(Celestial.Asteroid, "There is no asteroid near you"),
         "Puts the ship next to the nearest asteroid, at rest."),
-    button("Next gate", "Go there", andPlay(function()
-        local gate = DevTools:nextGate()
-        return gate ~= nil and DevTools:teleportToGate(gate)
-    end), "Puts the ship in front of a gate's mouth, facing it."),
-    button("My target", "Go there", andPlay(function()
-        local picked = require("Modules.Player.Managers.PlayerAim"):getPicked()
-        return picked ~= nil and DevTools:teleportTo(picked)
-    end), "Puts the ship next to what you have targeted."),
-    button("Nearest moon", "Go there", andPlay(toNearest(Celestial.Moon)),
+    button("Next gate", "Go there", goTo(nextGate, NO_GATE, DevTools.teleportToGate),
+        "Puts the ship in front of a gate's mouth, facing it."),
+    button("My target", "Go there", goTo(function()
+        return require("Modules.Player.Managers.PlayerAim"):getPicked()
+    end, "You have no target"), "Puts the ship next to what you have targeted."),
+    button("Nearest moon", "Go there", toNearest(Celestial.Moon, "There is no moon here"),
         "Puts the ship next to the nearest moon, at rest."),
-    button("Star", "Go there", andPlay(toNearest(Celestial.Star)), "Puts the ship next to the nearest star, at rest."),
+    button("Star", "Go there", toNearest(Celestial.Star, "There is no star here"),
+        "Puts the ship next to the nearest star, at rest and outside its heat."),
     button("Nearest ore field", "Go there", andPlay(DevWorld.toField),
         "Puts the ship next to a rock of the nearest field with ore."),
-    button("Nearest building site", "Go there", andPlay(function()
-        local _, place = DevBuild.nearestSite()
-        return place ~= nil and DevTools:teleportTo(place)
-    end), "Puts the ship next to the nearest station that is being built or extended.",
+    button("Nearest building site", "Go there", goTo(function()
+        return (select(2, DevBuild.nearestSite()))
+    end, "Nothing is being built here"), "Puts the ship next to the nearest station that is being built or extended.",
         function() return DevBuild.nearestSite() ~= nil end),
 
     section("Another system"),
@@ -179,13 +194,12 @@ DebugRows.travel = {
         "Jumps straight there, without a gate.", hasSystems),
 
     section("Gates"),
-    button("Jump through next gate", "Jump", andPlay(function()
-        local gate = DevTools:nextGate()
-        return gate ~= nil and (DevTools:jumpThrough(gate))
-    end), "Puts the ship in front of a gate and has the autopilot fly it through: the jump a player makes."),
+    button("Jump through next gate", "Jump", goTo(nextGate, NO_GATE, DevTools.jumpThrough),
+        "Puts the ship in front of a gate and has the autopilot fly it through: the jump a player makes."),
     button("Jump to nearest war front", "Jump", andPlay(function()
         local id = DevTools:nearestFront()
-        return id ~= nil and (DevTools:jumpTo(id))
+        if not id then return false, "No war front is known" end
+        return DevTools:jumpTo(id)
     end), "Jumps straight to the nearest system on a war front, without a gate."),
     button("Gate chain x3", "Start", andPlay(function() DevTools:startChain(3) end),
         "Jumps through three gates in a row, each to a system not visited yet."),

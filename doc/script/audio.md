@@ -1,6 +1,6 @@
 # Sound
 
-Every sound of the game but the music is computed: a recipe says how it is built up, the engine
+Every sound of the game but the soundtrack is computed: a recipe says how it is built up, the engine
 cooks it on worker threads while the game loads, and the mixer plays it.
 
 - `Config/Gen/Rulesets/Sound/StandardSounds.lua`: the recipes, each sound in several characters.
@@ -71,6 +71,19 @@ click that opens the map is the map that opens. The screens are heard in the mai
 the start of the program on. Until all are ready, or where none are computed, a menu's click is `click.wav`.
 
 Ships outside the scene make no sound. While the game is paused the world is silent, the interface isn't.
+
+## Battle music
+
+Every battle has a piece of its own, composed and computed from a random seed by the crate
+[`battle-music`](../../engine/lib/battle-music/README.md) on threads in the background (`BattlePiece`). It consists of
+parts that fit each other whoever plays; `BattleMusic` lets them in and out by the heat of the fight and by how badly
+it goes for the player (`Config.audio.mix.battle`), and the soundtrack steps back meanwhile.
+
+- While a star system is built (a new game, a load, a jump), `SoundSystem:expectSystem` has the first battle's piece
+  made on several threads.
+- Once a battle is over for good, one thread makes the next piece beside the game.
+- A piece takes some eighty megabytes, and only one is kept: the last is freed before the next is made.
+- A battle that comes before its piece is ready begins with the soundtrack, and nothing is made while the music is off.
 
 ## Settings
 

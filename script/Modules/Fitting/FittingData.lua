@@ -70,6 +70,8 @@ FittingData.isList = isList
 
 local function isText(value) return type(value) == "string" and #value > 0 end
 
+local function isAbove0(value) return type(value) == "number" and value > 0 and value < math.huge end
+
 local function isCount(value) return type(value) == "number" and value >= 0 and value == math.floor(value) end
 
 -- The weapon families a mount may take.
@@ -129,11 +131,12 @@ local function checkDesign(design, types, where, problems)
     need(isText(design.archetype), "archetype: a name")
     need(type(design.revision) == "number" and design.revision >= 1, "revision: 1 or above")
     need(isCount(design.year), "year: a whole year")
-    need(type(design.health) == "number" and design.health > 0, "health: above 0")
+    need(isAbove0(design.health), "health: above 0")
     need(checkPower(design.power), "power: idle at least 0, full at least idle")
     need(type(design.heat) == "number" and design.heat >= 0, "heat: at least 0")
-    need(type(design.mass) == "number" and design.mass > 0, "mass: above 0")
-    need(type(design.volume) == "number" and design.volume > 0, "volume: above 0")
+    need(isAbove0(design.mass), "mass: above 0")
+    need(isAbove0(design.volume), "volume: above 0")
+    need(design.priceFactor == nil or isAbove0(design.priceFactor), "priceFactor: above 0, or none")
     need(isList(design.traits), "traits: a list of names")
     if isList(design.traits) then
         for _, trait in ipairs(design.traits) do need(isText(trait), "traits: a list of names") end

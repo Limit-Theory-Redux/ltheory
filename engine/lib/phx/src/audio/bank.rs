@@ -128,7 +128,7 @@ pub(crate) fn set_device(there: bool) {
 }
 
 /// Whether somebody may listen to this run.
-fn heard() -> bool {
+pub(crate) fn heard() -> bool {
     DEVICE.load(Ordering::Relaxed)
         && ["LTHEORY_MUTE", "LTHEORY_BACKGROUND"]
             .iter()

@@ -18,6 +18,8 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
 - A hauler saved before haulers had a shield gets one, full; one that lost its shield doesn't get it back.
 - A save from before ships' modules were saved has them with their default loadouts, and the mining laser
   they had.
+- A module costs what it did, also when its design has another price now. In a save from before designs had price
+  factors, the game's own have those of the starting ones, and a new one costs what its type and size do.
 - A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
   next ones are built with the new designs.
 - A later build with other numbers in a starting design: the ships of an older save have them too, and fly like
@@ -39,6 +41,7 @@ local Economy = require("Modules.Economy.Components")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local Fitting = require("Modules.Fitting")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
 local HullClasses = require("Shared.Economy.HullClasses")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
@@ -541,6 +544,35 @@ function FittingSaveTest:keepsOlderLoadouts()
     self:check(pods == hold, "the game's next freighter has the pods of now (%g of %g)", pods, hold)
 end
 
+---What modules cost, in a save of now and in one from before designs had price factors (`older`).
+function FittingSaveTest:keepsPrices()
+    begin()
+    local corvette, full = make("Corvette"), ShipPrices.partPrice("shield-generator", "m")
+    local built, shieldSlot = ShipPrices.modulePrice(moduleIn(corvette, "shield")), slotOf(corvette, "shield")
+    self:check(built < full, "a corvette's light shield costs less than a full one (%d of %d)", built, full)
+    local dearer = DeepClone(designOf("shield-m-light"))
+    dearer.revision, dearer.priceFactor = 2, 1
+    self:check(Fitting.ModuleDesigns.put(dearer) == nil, "a game changes a design and its price")
+    addDesign("shield-m", "test-shield", { maxShield = 4321 })
+    self:save("prices")
+    for _, older in ipairs({ false, true }) do
+        local ctx = self:load("prices", function(sections)
+            for _, design in ipairs(older and sections[DESIGNS_SECTION].data.designs or {}) do
+                design.priceFactor = nil
+            end
+            if older then savedModule(sections, shieldSlot).own.priceFactor = nil end
+        end)
+        local light = designOf("shield-m-light")
+        self:check(#ctx:reportLines() == 0, "nothing to report (%s)", table.concat(ctx:reportLines(), "; "))
+        self:check(ShipPrices.modulePrice(moduleIn(ships.Corvette, "shield")) == built,
+            "the shield costs what it did (%d)", ShipPrices.modulePrice(moduleIn(ships.Corvette, "shield")))
+        self:check(light.revision == 2 and ShipPrices.modulePrice(light) == (older and built or full),
+            "and a new one %d", ShipPrices.modulePrice(light))
+        self:check(ShipPrices.modulePrice(designOf("test-shield")) == full,
+            "the game's own design costs what its type and size do")
+    end
+end
+
 function FittingSaveTest:keepsGamesApart()
     begin()
     local built = stateOf(make("Frigate"))
@@ -638,6 +670,7 @@ function FittingSaveTest:onInit()
     self:shieldsWorkingShips()
     self:loadsOlderSaves()
     self:keepsOlderLoadouts()
+    self:keepsPrices()
     self:keepsGamesApart()
     self:followsDesigns()
     self:followsTheBuild()

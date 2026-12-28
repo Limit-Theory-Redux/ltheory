@@ -6,6 +6,7 @@
    - [LuaJIT FFI](../engine/lib/luajit-ffi-gen/README.md)
    - [Engine Workers](../engine/lib/phx/src/engine/task_queue/README.md)
    - [Navigation crate and Lua kernel tests](../engine/lib/nav/README.md)
+   - [Battle music](../engine/lib/battle-music/README.md)
    - [Physics](engine/physics.md)
    - [Navigation maths](engine/nav.md)
 1. [Scripting](script/README.md)

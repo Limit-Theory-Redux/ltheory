@@ -79,6 +79,12 @@ FlightProfile {
     approachGapRadii = SOLO_APPROACH_GAP_RADII,
 }
 
+-- A heavier ship's strafing and vertical thrust, as a share of its forward thrust, relative to the Solo's share.
+local HEAVIER_SLIDE = 0.6
+-- The same for the classes that fly on the plain thrusters of their size: as many newtons as the Solo's, because a
+-- larger set of thrusters pushes no less than a smaller one.
+local PLAIN_SLIDE = 2 / 3
+
 ---What sets a heavier ship's profile apart from the Solo's.
 ---@class HeavierProfile
 ---@field mass number kg
@@ -97,6 +103,8 @@ FlightProfile {
 ---turn rate, as the Solo's
 ---@field buildS number Seconds a turn or a roll takes to build up (`turnBuildS`)
 ---@field easeS number Seconds it takes to ease out: a turn runs on for about half of that at its rate
+---@field slide number|nil How much of its forward thrust it strafes, climbs and sinks with, relative to the Solo's
+---share (`HEAVIER_SLIDE` by default)
 
 ---A profile in the Solo's mould: the torque scaled with the mass, and the thrust that holds the top speed
 ---against the drag of its response time.
@@ -107,6 +115,7 @@ local function heavier(id, name, args)
     local linearDrag = 1 / args.responseS
     local thrust = forwardThrust(args.mass, linearDrag, args.maxSpeed)
     local torque = SOLO_TORQUE * args.mass / SOLO_MASS * args.turn
+    local slide = args.slide or HEAVIER_SLIDE
     FlightProfile {
         id            = id,
         name          = name,
@@ -114,8 +123,8 @@ local function heavier(id, name, args)
         linearDrag    = linearDrag,
         angularDrag   = SOLO_ANGULAR_DRAG,
         thrustForward = thrust,
-        thrustRight   = thrust * SOLO_RIGHT_RATIO * 0.6,
-        thrustUp      = thrust * SOLO_UP_RATIO * 0.6,
+        thrustRight   = thrust * SOLO_RIGHT_RATIO * slide,
+        thrustUp      = thrust * SOLO_UP_RATIO * slide,
         torquePitch   = torque,
         torqueYaw     = torque,
         torqueRoll    = torque * SOLO_ROLL_RATIO,
@@ -135,11 +144,11 @@ end
 -- Haulers and miners: heavy, slower, sluggish to turn and to slide.
 heavier(Enums.FlightProfile.Freighter, "Freighter",
     { mass = 20000, maxSpeed = 150, driveSpeed = 220, responseS = 2, turn = 0.7, pilotTurnRate = 26, pilotRollRate = 42,
-        doubleS = 1.5, buildS = 1.5, easeS = 1.2 })
+        doubleS = 1.5, buildS = 1.5, easeS = 1.2, slide = PLAIN_SLIDE })
 -- Frigates: heavier still, slower, turning ponderously.
 heavier(Enums.FlightProfile.Warship, "Warship",
     { mass = 50000, maxSpeed = 120, driveSpeed = 205, responseS = 4, turn = 0.5, pilotTurnRate = 15, pilotRollRate = 24,
-        doubleS = 2, buildS = 2.4, easeS = 2 })
+        doubleS = 2, buildS = 2.4, easeS = 2, slide = PLAIN_SLIDE })
 -- Capital ships: half a frigate's top speed, the slowest to get there and to turn. A hull up to two
 -- kilometres long needs the strong torque.
 heavier(Enums.FlightProfile.Capital, "Capital",
@@ -153,7 +162,7 @@ heavier(Enums.FlightProfile.Drone, "Drone",
 -- with the same free travel drive.
 heavier(Enums.FlightProfile.Bulk, "Bulk",
     { mass = 200000, maxSpeed = 60, driveSpeed = 120, responseS = 8, turn = 5, pilotTurnRate = 6, pilotRollRate = 10,
-        doubleS = 3, buildS = 4, easeS = 3.2 })
+        doubleS = 3, buildS = 4, easeS = 3.2, slide = PLAIN_SLIDE })
 -- A dreadnought, four kilometres long: the heaviest and the slowest, most of a minute to turn a quarter round. (Its
 -- torque has all of that length to move.)
 heavier(Enums.FlightProfile.Dreadnought, "Dreadnought",
