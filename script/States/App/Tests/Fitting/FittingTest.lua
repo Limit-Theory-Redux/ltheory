@@ -69,7 +69,7 @@ local LARGEST = { cloak = "m", ["mining-laser"] = "l" }
 local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true }
 -- The plain designs that give less than the plain one a size smaller, by id, and what they give less of. Each is a
 -- balance question of its own: take it out with the change that settles it.
-local SHORT = { ["thrusters-m"] = { strafe = true, lift = true }, ["computer-l"] = { scanTime = true } }
+local SHORT = { ["thrusters-m"] = { strafe = true, lift = true } }
 
 function FittingTest:check(ok, what)
     if ok then

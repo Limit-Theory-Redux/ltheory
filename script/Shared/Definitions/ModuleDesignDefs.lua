@@ -434,7 +434,7 @@ local ModuleDesigns = {
     { id = "computer-l", type = "computer", size = "l",
         maker = "Tamsin Optics", archetype = "Oracle computer", revision = 1.0, year = 144,
         health = 720, power = { idle = 6, full = 12 }, heat = 6, mass = 1280, volume = 6.4,
-        stats = { scanTime = 4, locks = 4, accuracy = 0.85 },
+        stats = { scanTime = 2.8, locks = 4, accuracy = 0.85 },
         traits = {} },
     { id = "computer-l-quick", type = "computer", size = "l",
         maker = "Orrin Dynamics", archetype = "Marshal computer", revision = 1.0, year = 140,
