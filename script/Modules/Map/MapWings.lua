@@ -20,6 +20,8 @@ local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 local DOUBLE_CLICK_SECONDS = 0.35
 -- How far the pointer moves with the button held before it drags (pixels at scale 1).
 local DRAG_MIN_PX = 6
+-- What a quick order is called at the cursor.
+local QUICK_NAMES = { attack = "ATTACK", guard = "GUARD", dock = "DOCK", follow = "FOLLOW", jump = "JUMP" }
 -- How far from the star ships can be sent to a point, in radii of the system as the map frames it.
 local MOVE_REACH = 2
 -- The most characters typed into the list's search.
@@ -312,6 +314,72 @@ return function(MapView)
             end
         end
         return items
+    end
+
+    ---What a right click on a thing of the map has the picked ships do, each what it can: attack a hostile ship or
+    ---station; guard any other station or a ship of the player's, or unarmed dock there or follow it; follow the
+    ---player's ship; jump at a gate. None for anything else, or where an attack would break a truce: there the menu
+    ---opens.
+    ---@param entry table|nil
+    ---@return { kind: string, target: Entity|integer, ships: Entity[] }[] orders
+    ---@return integer picked How many ships are picked
+    function MapView:quickOrders(entry)
+        local ships = entry and not entry.remembered and self:sendable(entry) or {}
+        local orders = {}
+        if #ships == 0 or not entry then return orders, 0 end
+        local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+        local left = ships
+        ---Gives the order to those of the ships still without one that can take it.
+        local function offer(kind, target)
+            local able, rest = {}, {}
+            for _, ship in ipairs(left) do
+                local list = AgentCommands:canTake(ship, kind, target) and rest or able
+                list[#list + 1] = ship
+            end
+            if #able > 0 then orders[#orders + 1] = { kind = kind, target = target, ships = able } end
+            left = rest
+        end
+        if entry.kind == "gate" then
+            if entry.gateToward then offer("jump", entry.gateToward) end
+        elseif entry.kind == "player" then
+            offer("follow", entry.entity)
+        elseif entry.kind == "ship" or entry.kind == "station" then
+            if entry.stance == "hostile" then
+                offer("attack", entry.entity)
+            elseif entry.kind == "station" then
+                offer("guard", entry.entity)
+                if entry.entity:get(require("Modules.Docking.Components").DockingPorts) then offer("dock", entry.entity) end
+            elseif entry.own then
+                offer("guard", entry.entity)
+                offer("follow", entry.entity)
+            end
+        end
+        return orders, #ships
+    end
+
+    ---Gives the picked ships what a right click on a thing has them do.
+    ---@param entry table|nil
+    ---@return boolean ordered
+    function MapView:orderShipsTo(entry)
+        local orders = self:quickOrders(entry)
+        for _, order in ipairs(orders) do PlayerFleet:command(order.ships, order.kind, order.target) end
+        if #orders > 0 then PlayerAssets:rebuild() end
+        return #orders > 0
+    end
+
+    ---What a right click on a thing does, for the cursor: "ATTACK: 3 OF 4 SHIPS"; nil when it opens the menu.
+    ---@param entry table|nil
+    ---@return string|nil
+    function MapView:quickText(entry)
+        local orders, picked = self:quickOrders(entry)
+        if #orders == 0 then return nil end
+        local parts = {}
+        for i, order in ipairs(orders) do
+            local n = #order.ships
+            parts[i] = string.format("%s: %s", QUICK_NAMES[order.kind],
+                #orders == 1 and n < picked and string.format("%d OF %d SHIPS", n, picked) or shipsText(n):upper())
+        end
+        return table.concat(parts, "    ")
     end
 
     ---The point of the active plane under the cursor that the picked ships can be sent to: none without picked

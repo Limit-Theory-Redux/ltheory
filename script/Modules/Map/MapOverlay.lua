@@ -357,7 +357,7 @@ function MapOverlay:draw(w, h)
             action = function() self.keysOpen = not self.keysOpen end }
         if not self.keysOpen then
             local hints = #PlayerFleet.selection.ids > 0
-                and "Right click sends them there    Hold right click for more    Shift+scroll height    Drag ships onto a wing or a target    Esc stops"
+                and "Right click gives the order    Hold right click for more    Shift+scroll height    Drag ships onto a wing or a target    Esc stops"
                 or "Click picks    Drag ships onto a wing or a target    Right click for more    Space next trouble    Esc stops"
             MapStyle.text(hints, 12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
             return
@@ -725,6 +725,14 @@ function MapOverlay:drawReticles()
         end
         if hx and view.hovered.entry and not view.menu and not view.drag then
             MapBattleWindow.compare(self, view.hovered.entry, hx, hy + hs)
+            -- What a right click on it has the picked ships do.
+            local text = view:quickText(view.hovered.entry)
+            if text then
+                local tw, th = widthOf(text, 10, F.Semibold) + 12 * k, 17 * k
+                local tx, ty = math.min(hx + 12 * k, cam.w - tw - 4 * k), math.max(hy - hs - th - 4 * k, 4 * k)
+                DrawEx.SimpleRect(tx, ty, tw, th, MapStyle.color(C.Void, 0.93))
+                MapStyle.text(text, 10, tx, ty, tw, th, C.UpInk, 1, F.Semibold, 0.5)
+            end
         end
     end
     local box = view.box

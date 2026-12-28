@@ -20,7 +20,7 @@ local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local DOUBLE_CLICK_SECONDS = 0.35
 -- A left drag over empty space longer than this (pixels at scale 1) is a box, not a click.
 local BOX_MIN_PX = 6
--- A right button held still for this long (seconds) opens the menu of a free spot, where a click sends the picked ships.
+-- A right button held still for this long (seconds) opens the menu where a click gives the picked ships an order.
 local HOLD_SECONDS = 0.35
 
 ---Installs the input methods on the map class (after its helpers are exported).
@@ -463,8 +463,8 @@ return function(MapView)
         else
             self.dragging = false
         end
-        -- A right click that does not turn the view opens the menu of what is under the cursor. Over a free spot it
-        -- sends the picked ships there, and held it opens the spot's menu.
+        -- A right click that does not turn the view opens the menu of what is under the cursor. With ships picked it
+        -- gives them the order for it (over a free spot: to go there), and held it opens the menu.
         if MapActions.Drag:isPressed() then self.rightClick = { x = px, y = py, moved = 0, seconds = 0 } end
         local rc = self.rightClick
         if rc then
@@ -472,13 +472,23 @@ return function(MapView)
             rc.moved = math.max(rc.moved, math.abs(px - rc.x) + math.abs(py - rc.y))
             if MapActions.Drag:isReleased() then
                 local button = command and self:overControls(px, py)
+                -- A body that fills the view is a free spot to send ships to, as it is for a box.
+                local on = self.hovered and self.hovered.entry
+                local isOrder = #self:quickOrders(on) > 0
+                local isFree = not self.hovered or self.hovered.surface and not isOrder
                 if rc.moved >= 5 * MapStyle.scale then
                     -- It turned the view.
                 elseif button and button.list then
                     self:openListMenu(button.row, px, py)
-                elseif not self.hovered and not button and rc.seconds < HOLD_SECONDS and self:moveSpot(px, py) then
+                elseif not button and rc.seconds < HOLD_SECONDS and (isOrder or isFree and self:moveSpot(px, py)) then
                     -- With a menu open it only closes that.
-                    if self.menu then self.menu = nil else self:moveShipsTo(px, py) end
+                    if self.menu then
+                        self.menu = nil
+                    elseif isOrder then
+                        self:orderShipsTo(on)
+                    else
+                        self:moveShipsTo(px, py)
+                    end
                 elseif self.hovered or button or not self:openSpotMenu(px, py) then
                     self:openMenu(self.hovered, px, py)
                 end
