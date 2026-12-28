@@ -6,8 +6,7 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - The first design of a type at a size is its plain one, which slots and ships as built get. From size m up there
   are two or more of each size there is, of different makers, and none beats another in every number. A cargo
   pod that holds more than another of its size weighs more.
-- A type's plain design gives at least as much as its plain one a size smaller, in every number, but for the few
-  known to fall short.
+- A type's plain design gives at least as much as its plain one a size smaller, in every number.
 - Every module type and weapon mount says what it does and what a ship can't do without it, for the
   Loadout screen's card.
 - Broken data is refused, each problem named.
@@ -67,9 +66,6 @@ local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 7 }
 local LARGEST = { cloak = "m", ["mining-laser"] = "l" }
 -- The numbers a module gives that are better lower.
 local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true }
--- The plain designs that give less than the plain one a size smaller, by id, and what they give less of. Each is a
--- balance question of its own: take it out with the change that settles it.
-local SHORT = { ["thrusters-m"] = { strafe = true, lift = true } }
 
 function FittingTest:check(ok, what)
     if ok then
@@ -218,11 +214,10 @@ function FittingTest:checkSteps(data, typeId)
     for _, size in ipairs(FittingData.SIZES) do
         local plain = designsOf(data, typeId, size)[1]
         if plain and smaller then
-            local gives, known = givenBy(plain), SHORT[plain.id] or {}
+            local gives = givenBy(plain)
             for name, least in pairs(givenBy(smaller)) do
-                self:check((gives[name] >= least) == not known[name], string.format("%s against %s: %s %g, %g, %s",
-                    plain.id, smaller.id, name, math.abs(gives[name]), math.abs(least),
-                    known[name] and "no longer short of it" or "short of it"))
+                self:check(gives[name] >= least, string.format("%s gives no less than %s: %s %g against %g", plain.id,
+                    smaller.id, name, math.abs(gives[name]), math.abs(least)))
             end
         end
         smaller = plain or smaller

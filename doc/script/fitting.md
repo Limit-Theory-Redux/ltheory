@@ -77,7 +77,6 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
   cargo pod's room, a heat sink's heat, a relay's range.
 - It never shrinks: the plain design of a size gives at least what the plain one a size smaller does, in every
   number. A slot takes a smaller module too, lighter and cheaper, so nobody would fit a larger one that gives less.
-  `Fitting/FittingTest` names what still falls short (`SHORT`).
 - A repair module of size `xl` mends about a tenth of a battleship's modules in a fight of four minutes, and all of
   them in about 40 minutes: a help between fights, not in one.
 
