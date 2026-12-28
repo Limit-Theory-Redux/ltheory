@@ -15,6 +15,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   class's profile again. With an engine or all of them out, an order gets the thrust it counts on, ahead and
   astern.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
+- A heat sink speeds up the recharge of the pool its ship's weapons draw on by its share, by its health, as soon as it
+  is fitted and until it is taken out; the pool holds as much. A broken capacitor regains nothing with one either.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
 - A mining laser the player found is a module like the others: one ship has it, broken or not, until it is
@@ -63,8 +65,8 @@ local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRigh
 local AS_BUILT = {
     Fighter = { 0, 0, 90, 50, 1, 6, 0 }, Bomber = { 500, 25, 24, 6, 1, 6, 0 },
     Corvette = { 1000, 40, 54, 26, 1.5, 6, 0 }, Frigate = { 3000, 75, 54, 26, 1.5, 3, 4 },
-    Destroyer = { 6500, 120, 99, 47.7, 4, 4, 0 }, Cruiser = { 10000, 180, 108, 52, 4, 4, 6 },
-    Battleship = { 15000, 250, 172, 83, 4, 4, 8 }, Dreadnought = { 37500, 600, 365, 176, 4, 4, 16 },
+    Destroyer = { 6500, 120, 99, 50.085, 4, 4, 0 }, Cruiser = { 10000, 180, 108, 54.6, 4, 4, 6 },
+    Battleship = { 15000, 250, 172, 87.15, 4, 4, 8 }, Dreadnought = { 37500, 600, 365, 193.6, 4, 4, 16 },
     Hauler = { 375, 15, 0, 0, 1, 6, 0 }, Miner = { 300, 12, 0, 0, 1, 6, 0 },
     MiningBarge = { 1600, 45, 0, 0, 4, 6, 0 }, Freighter = { 1900, 50, 0, 0, 1.5, 6, 0 },
     IndustryShip = { 3000, 65, 0, 0, 1.5, 6, 3 }, Tanker = { 3150, 65, 0, 0, 1.5, 6, 0 },
@@ -263,6 +265,37 @@ function StatFoldTest:checkDamage(style)
     destroy(ship)
 end
 
+---A heat sink in a frigate's free slot, and the pool its weapons would draw on.
+function StatFoldTest:checkHeatSink(style)
+    local ShipFit = Fitting.ShipFit
+    local ship = build("Frigate", style, "Frigate")
+    local slots = ship:get(Fitting.Components.Slots)
+    local pool = ship:add(Constructs.WeaponCapacitor({ banks = { { id = "pool" } } }))
+    local function rate() return pool:getBanks()[1].chargeRate end
+    ShipFit.refresh(ship)
+    local bare, _, size = rate(), pool:getPool()
+    local id
+    for _, slot in ipairs(slots:getSlots()) do id = slot.type == "free" and slot.id or id end
+    local sink = Fitting.ShipModule.create(Fitting.FittingData.get().designs["heatsink-m"])
+    local gain, cooling = sink.stats.rechargeGain, sink.stats.cooling
+    self:check(ShipFit.fit(ship, id, sink) and gain > 0 and near(rate(), bare * (1 + gain))
+        and slots:getStats().cooling == cooling, "a heat sink speeds the recharge up at once (%g, %g without)", rate(),
+        bare)
+    self:check(select(2, pool:getPool()) == size, "the pool holds as much")
+    ShipFit.setHealth(ship, id, sink.health.max / 2)
+    self:check(near(rate(), bare * (1 + gain / 2)) and near(slots:getStats().cooling, cooling / 2),
+        "at half its health by half as much (%g)", rate())
+    ShipFit.setHealth(ship, id, 0)
+    self:check(rate() == bare and slots:getStats().cooling == 0, "broken by nothing (%g)", rate())
+    ShipFit.setHealth(ship, id, sink.health.max)
+    local capacitorId, capacitor = moduleOf(ship, "capacitor")
+    ShipFit.setHealth(ship, capacitorId, 0)
+    self:check(rate() == 0, "a broken capacitor regains nothing with a sink either (%g)", rate())
+    ShipFit.setHealth(ship, capacitorId, capacitor.health.max)
+    self:check(ShipFit.unfit(ship, id) == sink and rate() == bare, "taken out, the recharge is as it was (%g)", rate())
+    destroy(ship)
+end
+
 function StatFoldTest:checkCargo(style)
     local class = classOf(ShipKinds.Hauler)
     local ship = build("Hauler", style, "Hauler")
@@ -406,6 +439,7 @@ function StatFoldTest:onInit()
         end
     end
     self:checkDamage(styled)
+    self:checkHeatSink(styled)
     self:checkCargo(styled)
     self:checkPods(styled)
     SaveGame.loadSchemas()

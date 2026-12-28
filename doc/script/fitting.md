@@ -74,7 +74,9 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
   modules have to stay well under its mass ([Mass](#mass)).
 - What a module gives grows less than its mass does, so a large ship pays for its size: shields and armor x2.5
   from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A plain amount grows with the mass: a
-  cargo pod's room, a heat sink's heat, a relay's range.
+  cargo pod's room, a relay's range.
+- A heat sink's cooling grows as heat does, so on every size of hull the sink of that size carries off about half of
+  what the ship gives off flying flat out. What it adds to the recharge is a share, a few hundredths more a size.
 - A repair module of size `xl` mends about a tenth of a battleship's modules in a fight of four minutes, and all of
   them in about 40 minutes: a help between fights, not in one.
 
@@ -206,6 +208,7 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | maneuvering thrusters | reverse, sideways and vertical thrust; pitch, yaw and roll | their one slot |
 | shield generators | the shield and its recharge | sum |
 | capacitors | the one pool that the ship's weapons and its [boost](power.md#boost) draw on, and its recharge | sum |
+| heat sinks | [cooling](power.md#heat-sinks), off the heat the modules give off, and a faster recharge of that pool | sum; the recharge as a share of the capacitors' |
 | cargo pods | room in the hold, on top of the hull's own | sum |
 | sensor arrays | the sensor's dials | the most sensitive |
 | computers | the time to scan a contact | the fastest |
@@ -213,7 +216,7 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | mining lasers | how many fire, and the model | count, the first one's model |
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor, comms, cloak, repair and heat sink) change nothing yet. The reactor feeds them all
+(armor, comms, cloak and repair) change nothing yet. The reactor feeds them all
 ([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
@@ -359,8 +362,8 @@ is its own, so a load barely changes how long a trip takes.
   from `m` up, the designs of two games one after the other, the rules, the loadouts, and the slots and
   modules of every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
-  the big ones make up their holds at every size they are built at, and what damage, a module taken out,
-  cargo and a found mining laser do to a ship.
+  the big ones make up their holds at every size they are built at, and what damage, a module taken out, a heat
+  sink, cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
   modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
 - `Fitting/ModuleSpectraTest` checks what modules give off, and that they are numbered
