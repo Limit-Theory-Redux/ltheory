@@ -8,7 +8,6 @@ debug=false
 bundle=false
 licenses=false
 universal=false
-dxc=false
 
 while test $# -gt 0; do
   case "$1" in
@@ -20,7 +19,6 @@ while test $# -gt 0; do
       echo "    --run-tests     run tests"
       echo "    --debug         build and run tests in debug mode"
       echo "    --licenses      write the licenses of the libraries in the binaries to bin (needs Python 3)"
-      echo "    --dxc           download Microsoft's shader compiler for DX12 to bin (only has an effect on Windows)"
       echo "    --bundle        assemble an app bundle (only has an effect on macOS)"
       exit 0
       ;;
@@ -34,10 +32,6 @@ while test $# -gt 0; do
       ;;
     --licenses)
       licenses=true
-      shift
-      ;;
-    --dxc)
-      dxc=true
       shift
       ;;
     --bundle)
@@ -108,6 +102,10 @@ rm -rf bin && mkdir -p bin
 cp "${target_dir}/ltr${binsuffix}" "bin/ltr${binsuffix}"
 cp "${target_dir}/${libprefix}phx${libsuffix}" "bin/${libprefix}phx${libsuffix}"
 
+if [[ "$libsuffix" == ".dll" ]]; then
+    add_dxc bin
+fi
+
 if [[ "$OSTYPE" == "darwin"* ]]; then
     echo "Stripping binary..."
     strip -u -r "bin/ltr"
@@ -115,10 +113,6 @@ fi
 
 if [[ $licenses == true ]]; then
     write_third_party_licenses "bin/THIRD_PARTY_LICENSES.txt"
-fi
-
-if [[ $dxc == true && "$libsuffix" == ".dll" ]]; then
-    add_dxc bin
 fi
 
 if [[ $bundle == true ]]; then

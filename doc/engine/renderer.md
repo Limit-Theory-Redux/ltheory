@@ -470,8 +470,8 @@ Windows runs on Vulkan where the driver offers it, else on DX12. For DX12, wgpu 
 compiler of Microsoft's compiles at every start (the pipeline cache on disk is Vulkan's only):
 
 - **DXC**, the current one, is what the game needs. wgpu loads `dxcompiler.dll` from the folder of `ltr.exe`.
-  `./build.sh --dxc` puts Microsoft's release of it in `bin`, as CI and releases do (`add_dxc` in `utils.sh` has the
-  version). To run from `target`, copy it to `ltr.exe` there.
+  `./build.sh` puts Microsoft's release of it in `bin` (`add_dxc` in `utils.sh` has the version). To run from `target`
+  on DX12, copy it to `ltr.exe` there.
 - **FXC**, the old one that comes with Windows, is wgpu's fallback. It rejects some of the game's shaders and takes
   minutes over the planets' ones.
 
