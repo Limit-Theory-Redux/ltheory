@@ -12,6 +12,8 @@ drawing.
 - Nothing changes, no credits move and a reason is told when the module is of another kind or too big for the
   slot, the slot has one already, the player can't pay, the station can't, the ship is docked elsewhere or
   not at all, isn't the player's, is mining, or carries more than its hold would take.
+- A battleship takes modules of size XL: each moves the number of the ship it is for and weighs what it says,
+  one of a type that does nothing yet only weighs, and the most demanding of them ask for its large reactor.
 - What a change would come to is worked out first without touching the ship, and is what it comes to.
 - The player's other ships docked there are refitted too, asleep or awake.
 - The warning beside Undock comes when the reactor or the last engine that works goes out of the ship flown, with
@@ -36,6 +38,7 @@ local SaveArchetypes = require("Core.Save.SaveArchetypes")
 local CoreComponents = require("Modules.Core.Components")
 local Constructs = require("Modules.Constructs.Components")
 local Docking = require("Modules.Docking.Components")
+local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -65,6 +68,20 @@ local ShipFit = Fitting.ShipFit
 local SEED, HOLD, CREDITS, FUNDS = 5791, 100, 50000, 200000
 local FOUND = { model = "found:test", name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
     archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14, rechargeS = 5 }
+
+-- What a battleship's owner can pick in place of what it is built with: the slot's type, the design, the number
+-- of the ship it is for (`numbersOf`) and which way that goes; no number for a type that does nothing yet.
+local BIG = {
+    { "engine", "engine-xl-sprint", "boost", 1 }, { "maneuvering", "thrusters-xl-turn", "turning", 1 },
+    { "shield", "shield-xl", "shield", 1 }, { "shield", "shield-xl-quick", "regen", 1 },
+    { "capacitor", "capacitor-xl", "charge", 1 }, { "capacitor", "capacitor-xl-quick", "recharge", 1 },
+    { "sensor", "sensor-xl", "sensitivity", 1 }, { "sensor", "sensor-xl-keen", "sensitivity", 1 },
+    { "computer", "computer-xl", "scanTime", -1 }, { "computer", "computer-xl-quick", "scanTime", -1 },
+    { "cargo", "cargo-xl-light", "hold", 1 }, { "cargo", "cargo-xl", "hold", 1 },
+    { "dronebay", "dronebay-xl", "drones", 1 }, { "dronebay", "dronebay-xl-quick", "rebuildS", -1 },
+    { "free", "mining-m", "ore", 1 }, { "free", "mining-l", "ore", 1 },
+    { "armor", "armor-xl" }, { "repair", "repair-xl" }, { "heatsink", "heatsink-xl" }, { "comms", "comms-xl" },
+}
 
 -- The running game's test ships, by kind.
 local ships = {}
@@ -121,6 +138,22 @@ local function stateOf(ship)
         defense:getCurrentShield(), defense:getMaxShield(), inventory:getCapacity(),
         laser and laser:getCount() .. " " .. laser:getModel() or "none", flight.maxSpeed, flight.pilotTurnRate,
         flight.mass, table.concat(modules, ", "))
+end
+
+---The numbers of an armed ship its modules move.
+---@param ship Entity
+---@return table<string, number>
+local function numbersOf(ship)
+    local flight, defense = Constructs.FlightProfile.ProfileOf(ship), ship:get(Constructs.Defense)
+    local stats, dials = slotsOf(ship):getStats(), ShipFit.sensorDials(ship)
+    local bay, laser = ship:get(Drones.DroneBay), ship:get(Economy.MiningLaser)
+    return {
+        mass = flight.mass, boost = flight.boostGain, turning = flight.torqueYaw, speed = flight.maxSpeed,
+        shield = defense:getMaxShield(), regen = defense:getShieldRegen(),
+        charge = stats.charge, recharge = stats.recharge, sensitivity = dials.sensitivity, scanTime = dials.scanTime,
+        hold = ship:get(Economy.Inventory):getCapacity(), drones = bay.capacity, rebuildS = bay.rebuildS,
+        ore = laser and laser:getRate() * laser:getCount() or 0,
+    }
 end
 
 ---Puts the ship in a port of the station, as `DockingSystem` leaves it there.
@@ -328,6 +361,36 @@ function RefitTest:checkTrial()
             and s.power.full == tried.power.full, "as the screen reads it (%g kg, %g)", tried.mass, s.mass)
         before = stateOf(ship)
     end
+end
+
+---The largest modules, on a battleship.
+function RefitTest:checkBigShip()
+    local ship = self:beginWorld("Battleship")
+    for _, owner in ipairs({ PlayerManager:getPlayer(), self.station }) do
+        AccountManager:accountOf(owner):setAccountBalance(1e7)
+    end
+    for _, change in ipairs(BIG) do
+        local slotType, designId, number, way = change[1], change[2], change[3], change[4]
+        local id, design = slotOf(ship, slotType), designOf(designId)
+        local old, was = slotsOf(ship):getModule(id), numbersOf(ship)
+        local ok, why = self:refit(ship, id, designId)
+        local now = numbersOf(ship)
+        self:check(ok, "a battleship is refitted with %s (%s)", designId, tostring(why))
+        self:check(math.abs(now.mass - was.mass - design.mass + (old and old.mass or 0)) < 1e-6 * now.mass,
+            "%s weighs %g kg: %g, then %g", designId, design.mass, was.mass, now.mass)
+        if number then
+            self:check((now[number] - was[number]) * way > 0, "%s moves its %s from %g to %g", designId, number,
+                was[number], now[number])
+        else
+            now.mass = was.mass
+            self:check(DeepEquals(now, was), "%s changes nothing but its mass yet", designId)
+        end
+    end
+    local power = PlayerShipInfo:summary(ship).power
+    self:check(power.full <= power.output, "its reactor feeds them all (%g of %g MW)", power.full, power.output)
+    self:check(self:refit(ship, slotOf(ship, "reactor"), "reactor-xl-light"), "a lighter reactor goes in")
+    power = PlayerShipInfo:summary(ship).power
+    self:check(power.full > power.output, "which doesn't (%g of %g MW)", power.full, power.output)
 end
 
 ---Another ship of the player's, with its captain, docked at the station too.
@@ -607,8 +670,8 @@ function RefitTest:onInit()
     self.passed, self.failed = 0, 0
     SaveGame.loadSchemas()
     for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkRefusals", "checkTrial",
-        "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick", "checkDrag", "checkSave",
-        "checkFoundSave", "checkFoundWear" }) do
+        "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick", "checkDrag",
+        "checkSave", "checkFoundSave", "checkFoundWear" }) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end
     end

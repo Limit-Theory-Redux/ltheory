@@ -305,9 +305,11 @@ little. It tells by brightness alone, so it reads without telling colours apart.
 | the finds, and with a full hold the station that pays the most for the ore | marks in the view (`MiningRenderSystem`) |
 
 **Lasers** (`Config.game.mining.lasers`): the player's ship starts with the Mk I; the Mk II and Mk III reach
-further, take more ore a second and hold a longer burn. Docked, they are modules like any other
-([Refitting](#refitting)). A ship built without a mining laser is lent a Mk I when the player flies it; one whose
-laser was sold has none (`ShipFit.minesFromSlots`).
+further, take more ore a second and hold a longer burn. Larger ships have room for larger ones: the Quarry (`m`)
+and the Strip (`l`) take the most ore, from close by and in short burns; the Lance (`m`) and the Harpoon (`l`) take
+less, from afar and in long ones. Docked, they are modules like any other ([Refitting](#refitting)). A ship built
+without a mining laser is lent a Mk I when the player flies it; one whose laser was sold has none
+(`ShipFit.minesFromSlots`).
 
 **Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
 (`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: any station

@@ -96,7 +96,8 @@ deterministic identity in `ProceduralCatalog`.
   visual) does grow with a capital gun (`GunSize.shot`). Missiles don't. Hits shrink likewise, to half
   at the least, on a hull and on a shield (`GunSize.hit`), and are larger the more damage they do. As a rule what
   shows of a shot is no wider than its gun's ring. A muzzle flash is as large as its turret. A mining laser
-  counts as a gun of a twentieth of its ship's radius (`GunSize.emitterOf`), and is wider the stronger its model.
+  counts as a gun of a twentieth of its ship's radius (`GunSize.emitterOf`), and is wider the stronger its model,
+  up to about the Mk III.
 - **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
   (metal boiled off in a jet), kinetic (a flash and molten drops), shield (thin plasma;
