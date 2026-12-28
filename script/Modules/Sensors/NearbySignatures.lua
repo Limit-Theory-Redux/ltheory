@@ -76,7 +76,7 @@ end
 ---@param record { entity: Entity, kind: string }
 ---@param isStation boolean
 ---@return SensorSignatureArgs
-local function argsOf(record, isStation)
+function NearbySignatures.argsOf(record, isStation)
     local name, fitted = record.entity:get(NameComponent), HullSignatures.of(record.entity)
     if isStation then
         return { kind = "station", label = "Station", name = name and name:getName(), fitted = fitted }
@@ -87,10 +87,11 @@ local function argsOf(record, isStation)
 end
 
 ---Brings what a signature says of its entity up to date.
+---@param signature SensorSignatureComponent
 ---@param entity Entity
 ---@param playerShip Entity
-local function refresh(entity, playerShip)
-    local object = entity:get(SensorComponents.SensorSignature):getObject()
+function NearbySignatures.refresh(signature, entity, playerShip)
+    local object = signature:getObject()
     object.standing = STANDING[PlayerStance.of(entity, playerShip)]
     local defense = entity:get(ConstructComponents.Defense)
     local maxShield = defense and defense:getMaxShield() or 0
@@ -111,10 +112,12 @@ function NearbySignatures:update(playerShip, dt)
     local function sign(records, max, isStation)
         for _, record in ipairs(self:nearest(records, from, max)) do
             local entity = record.entity
-            if not entity:get(SensorComponents.SensorSignature) then
-                entity:add(SensorComponents.SensorSignature(argsOf(record, isStation)))
+            local signature = entity:get(SensorComponents.SensorSignature)
+            if not signature then
+                signature = SensorComponents.SensorSignature(NearbySignatures.argsOf(record, isStation))
+                entity:add(signature)
             end
-            refresh(entity, playerShip)
+            NearbySignatures.refresh(signature, entity, playerShip)
             signed[entity.id] = entity
         end
     end

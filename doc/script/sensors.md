@@ -265,6 +265,26 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
 Pulses and focusing the radar are the Sensor Testbed's; normal play has one
 sensor key, the scan's.
 
+### What your other ships hear
+
+The player's own ships tell them what they hear (`FleetContacts`), while each of the two reaches the other by radio
+([comms relays](fitting.md#what-a-comms-relay-reaches)). Without relays that is 10 km.
+
+- Each linked ship listens with its own sensor, by its own modules, to the nearest 24 ships and 8 stations round
+  it. The ships take turns, each once every 2 seconds. A docked one doesn't listen, and one lent to the player
+  shares nothing with them.
+- What it makes out joins the player's sensor picture where their own sensor doesn't hear it, or knows less of it
+  (`SensorPicture.addShared`). It has the tier the other ship has it at (`SensorContact.shared`), and radio waves on
+  both sides of its icon or blob: on the radar, in the view, at the screen's edge, and in the
+  [close look](map.md#the-close-look) of the map. The map shows ships from farther away than any relay reaches, so
+  no ship is on it for being shared.
+- It isn't the player's own reading: their scan can't read it, and as a target it shows as no contact in the
+  target panel.
+- It goes 5 seconds after the last ship that heard it stopped hearing it, and within a second once the ships are
+  out of each other's reach.
+- A ship far from the player's has nothing with a signature round it, so `FleetContacts` keeps signatures of its
+  own for what the ships listen to. No other sensor hears those.
+
 ### Scanning ships and wrecks
 
 Hold Z (`ShipActions.ScanView`) with a ship targeted or a wreck selected, or
@@ -444,6 +464,7 @@ How a contact looks:
 |---|---|
 | Icon: what it is | a ship or wreck its hull's size icon (below); the rest the game map icons (`res/tex2d/map-icon`): a station, an asteroid, a planet, a star |
 | Colour: whose side | yellow while it's only heard (L1: unknown, possibly a threat); from L2 on, when it's classed, its standing: green owned, cyan friendly, grey neutral and wrecks, red hostile |
+| Radio waves on both sides: who hears it | [another ship of yours](#what-your-other-ships-hear), and not your own sensor, or not as well |
 
 White is yours: your scan and pulse, the ring round your target on the radar,
 the arrow toward it, your heat once you run hot. The HUD itself is blue. On the radar,
@@ -550,7 +571,8 @@ with the game's HUD while the scenario runs.
 - `SensorPicture.lua`: what a sensor shows, ready to draw: every object with
   its bearing, height and distance in the ship's frame and what the sensor
   remembers of it (lost ones where they were last seen), the target and its
-  scan, and how far the ship and its pulse are heard.
+  scan, how far the ship and its pulse are heard, and what the player's other
+  ships hear (`addShared`).
 - `Components/SensorSignatureComponent.lua`: on anything that can be sensed:
   kind, size (the entity's bounding radius unless given), its fitted signature,
   its spectrum or the power draw its stand-in goes by, activity, standing (the
@@ -566,6 +588,7 @@ with the game's HUD while the scenario runs.
   out.
 - `NearbySignatures.lua`: the signatures of the ships and stations near the
   player's ship in a normal game.
+- `FleetContacts.lua`: what the player's other ships hear, and which of them are linked with the player's.
 - `SensorSignatures.lua`: the signature table by kind, and `sign`, which gives
   every entity of a kind the table lists its signature.
 - `Systems/SensorSystem.lua`: runs in the game (see [In the game](#in-the-game)).
@@ -681,6 +704,13 @@ draw, and that only the nearest have a signature:
 
 ```sh
 cargo run -p ltr -- SensorNearbyTest
+```
+
+`Fitting/CommsRelayTest` checks, in a game, that what only another ship of the player's hears shows on their HUD
+while the two reach each other, that it goes when they don't, and that the player's scan can't read it:
+
+```sh
+cargo run -p ltr -- Fitting/CommsRelayTest
 ```
 
 `SensorBodiesTest` checks, in a game, that every star, planet, moon and belt rock near the ship has a

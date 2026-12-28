@@ -2,6 +2,7 @@ local Registry            = require("Core.ECS.Registry")
 local NavComponents       = require("Modules.Navigation.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local BodySignatures      = require("Modules.Sensors.BodySignatures")
+local FleetContacts       = require("Modules.Sensors.FleetContacts")
 local HullGlow            = require("Modules.Sensors.HullGlow")
 local HullSignatures      = require("Modules.Sensors.HullSignatures")
 local SensorComponents    = require("Modules.Sensors.Components")
@@ -23,7 +24,8 @@ local clearTable          = require("table.clear")
 --- the scenario picks its targets (`Scenario.picksSensorTarget`), and
 --- whatever the signature table lists gets its signature (SensorSignatures:
 --- the game's table, or the scenario's). With the game's table, so do the
---- ships and stations near the player's ship (NearbySignatures).
+--- ships and stations near the player's ship (NearbySignatures), and the
+--- player's fleet listens too (FleetContacts).
 ---
 --- Each update, for each sensor: places every signature relative to the
 --- sensor's entity (in real metres) and keeps where its contacts were last
@@ -70,6 +72,7 @@ function SensorSystem:enable(game)
     self.game = game
     self.signatures = game.scenario and game.scenario.signatures or SensorSignatures.game
     NearbySignatures:clear()
+    FleetContacts:clear()
     if not subscribed then
         subscribed = true
         EventBus:subscribe(Event.PostSim, self, self.onPostSim)
@@ -115,6 +118,18 @@ function SensorSystem:onPostSim(e)
     end
     self:update(e:deltaTime())
     SubscriberProfile:mark("sensors", t)
+    if self.signatures == SensorSignatures.game and ship and ship:isValid() then
+        t = Engine:getTime()
+        FleetContacts:update(ship, e:deltaTime())
+        SubscriberProfile:mark("fleet contacts", t)
+    end
+end
+
+--- Every signature and where it is (game units), as of the last update: the
+--- system's own list.
+---@return { entity: Entity, signature: SensorSignatureComponent, pos: Position }[]
+function SensorSystem:getPlaced()
+    return self.placed or {}
 end
 
 --- The position of an entity: its rigid body's, its transform's, or a wreck's.

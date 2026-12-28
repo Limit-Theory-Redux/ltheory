@@ -98,7 +98,8 @@ local ModuleTypes = {
     },
     ["comms-relay"] = {
         name = "Comms relay",
-        about = "Carries the ship's radio. Patrols of its side come to its aid from as far as it reaches.",
+        about = "Carries the ship's radio. Patrols of its side come to its aid from as far as it reaches, and your "
+            .. "ships share what they hear with each other while both ends reach.",
         without = "the ship has only its hull's transmitter, which reaches 10 km.",
         stats = {
             range = { kind = "number", about = "How far it reaches, m" },

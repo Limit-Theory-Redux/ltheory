@@ -5,10 +5,12 @@ local CoreComponents = require("Modules.Core.Components")
 local Registry = require("Core.ECS.Registry")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local MapStyle = require("Modules.Map.MapStyle")
+local HudFeeds = require("Modules.UI.HudFeeds")
 
 -- What the close look of the tactical camera (`MapClose`) draws on the screen: over each ship in view a bar for its
 -- shield, one for its hull under it, and its wing's number beside them, corners round the ships picked, red diamonds
--- on hostile ships still too small to see, and the distances of the rings. Only the ships `MapView:closeMarks` found
+-- on hostile ships still too small to see, radio waves on both sides of a ship that only another ship of the player's
+-- tells of (as on the HUD), and the distances of the rings. Only the ships `MapView:closeMarks` found
 -- in view are looked at.
 
 local MapCloseMarks = {}
@@ -18,6 +20,8 @@ local C, F = MapStyle.Color, MapStyle.Font
 local SEEN_FROM, SEEN = 7, 14
 -- How small the marks over a ship get in a crowd at least.
 local LEAST = 0.45
+-- Half the angle a radio wave spans, and the strokes of half a one.
+local WAVE, WAVE_STEPS = math.rad(38), 3
 
 ---Corners round a square of half size `r`.
 local function corners(x, y, r, ink, width)
@@ -39,6 +43,29 @@ local function diamond(x, y, r, ink, width)
     DrawEx.SimpleLine(x + r, y, x, y + r, ink, width)
     DrawEx.SimpleLine(x, y + r, x - r, y, ink, width)
     DrawEx.SimpleLine(x - r, y, x, y - r, ink, width)
+end
+
+---Radio waves on both sides of a place, `r` out.
+local function waves(x, y, r, ink, width)
+    for side = -1, 1, 2 do
+        local px, py
+        for i = -WAVE_STEPS, WAVE_STEPS do
+            local a = i / WAVE_STEPS * WAVE
+            local qx, qy = x + side * r * math.cos(a), y + r * math.sin(a)
+            if px then DrawEx.SimpleLine(px, py, qx, qy, ink, width) end
+            px, py = qx, qy
+        end
+    end
+end
+
+---The things in the player's sensor picture that another ship of theirs tells of, by their entity's id.
+---@return table<integer, boolean>
+local function sharedNow()
+    local shared, picture = {}, HudFeeds.sensor
+    for _, c in ipairs(picture and picture.objects or {}) do
+        if c.shared then shared[c.object.entity.id] = true end
+    end
+    return shared
 end
 
 ---The share of a ship's hull that is left, or nil for one without.
@@ -65,6 +92,24 @@ local function bar(x, y, w, h, share, color, alpha)
     DrawEx.SimpleRect(x, y, w * share, h, MapStyle.color(color, alpha))
 end
 
+---The shapes round a ship at x, y, `px` large on the screen: what tells it apart from the others.
+---@param shared table<integer, boolean> as `sharedNow` gives it
+---@return number r how far out the marks round it are
+local function signs(e, x, y, px, tight, shared, color)
+    local a, k = e.closeFade, MapStyle.scale
+    local r = math.max(px, 9 * k * tight)
+    if e.side == "hostile" then
+        local far = a * (1 - Math.Clamp((px - SEEN_FROM) / (SEEN - SEEN_FROM), 0, 1))
+        if far > 0.01 then diamond(x, y, 7 * k * tight, MapStyle.color(color, far), 1.6) end
+    end
+    if e.own then
+        if PlayerFleet:isPicked(e.entity) then corners(x, y, r + 5 * k, MapStyle.color(color, a), 1.6) end
+    elseif shared[e.entity.id] then
+        waves(x, y, r + 4 * k, MapStyle.color(color, a), 1.6)
+    end
+    return r
+end
+
 ---Draws the look's marks on the screen.
 ---@param view MapView
 function MapCloseMarks.draw(view)
@@ -72,19 +117,14 @@ function MapCloseMarks.draw(view)
     if view:closeAlpha() <= 0.01 then return end
     local cam, k = view.camera, MapStyle.scale
     -- Many ships in view: what stands over the small ones is smaller.
-    local tight = math.max(LEAST, shown.crowd or 1)
+    local tight, shared = math.max(LEAST, shown.crowd or 1), sharedNow()
     for i = 1, shown.shipCount do
         local e = shown.ships[i]
         local x, y, depth = cam:project(e.mx or 0, e.my or 0, e.mz or 0)
         if e.mx and x and e.kind ~= "station" then
             local a, color = e.closeFade, view.SIDES[e.side]
             local px = cam:pixels(e.radius * view.sysScale, depth)
-            if e.side == "hostile" then
-                local far = a * (1 - Math.Clamp((px - SEEN_FROM) / (SEEN - SEEN_FROM), 0, 1))
-                if far > 0.01 then diamond(x, y, 7 * k * tight, MapStyle.color(color, far), 1.6) end
-            end
-            local r = math.max(px, 9 * k * tight)
-            if e.own and PlayerFleet:isPicked(e.entity) then corners(x, y, r + 5 * k, MapStyle.color(color, a), 1.6) end
+            local r = signs(e, x, y, px, tight, shared, color)
             -- The bars: those of every ship of the player and against them, others' once they are hit.
             local hull, shield = hullOf(e.entity), shieldOf(e.entity)
             local top = y - r - (4 + 8 * tight) * k

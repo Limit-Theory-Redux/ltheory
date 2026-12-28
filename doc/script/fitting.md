@@ -263,13 +263,16 @@ takes no modules.
 ### What a comms relay reaches
 
 Every hull has a transmitter that reaches 10 km (`BareHullDefs.comms`). A comms relay reaches farther, by its
-`range` and its health, while it runs; the farthest one counts. `CommsReach.of(ship)` says how far, in metres.
+`range` and its health, while it runs; the farthest one counts. `CommsReach.of(ship)` says how far, in metres, and
+two things go by it:
 
-An unarmed ship under fire calls the patrols of its faction within its own reach ([factions](factions.md)). Only the
-caller's reach counts: a patrol hears farther than it speaks.
+- **Help.** An unarmed ship under fire calls the patrols of its faction within its own reach
+  ([factions](factions.md)). Only the caller's reach counts: a patrol hears farther than it speaks.
+- **Shared contacts.** The player's own ships tell them what they hear while each reaches the other, so the
+  weaker of the two radios counts (`CommsReach.between`; [Sensors](sensors.md#what-your-other-ships-hear)).
 
-A relay works at full power for as long as it is in use (`CommsReach.use`), and idles else. So a ship that calls is
-heard by it ([Power](power.md)).
+A relay works at full power for as long as it is in use for either (`CommsReach.use`), and idles else. So a ship
+that calls or shares is heard by it ([Power](power.md)).
 
 Haulers and miners are built with the small relay, in their free slot. Measured over a few hours of the default
 game's trade, 6% of the freighters under way, 4% of the haulers and 3% of the miners have a free patrol of their
@@ -388,6 +391,8 @@ is its own, so a load barely changes how long a trip takes.
   wears and by how much, what half a module and a broken one still give, that a mended drone bay builds its lost
   drones again, that a crew patches modules to 80% and a dock makes them whole, and that the wear goes through a
   convoy's jump, to a wreck and through a save.
+- `Fitting/CommsRelayTest` checks who comes when a ship with a working, a broken or no relay calls for help, and
+  when the player sees what another ship of theirs hears.
 - `Fitting/RefitTest` checks refitting a docked ship from the station's store, a battleship with the largest
   modules among them.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a

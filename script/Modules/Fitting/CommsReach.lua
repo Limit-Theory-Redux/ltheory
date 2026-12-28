@@ -1,6 +1,6 @@
 ---How far a ship reaches by radio: as far as its best comms relay that runs and isn't broken, by its health, and
 ---never less than the transmitter every hull has (`BareHullDefs`). A call for help carries as far as the caller
----reaches (`SelfDefenceSystem`).
+---reaches (`SelfDefenceSystem`); two ships share what they hear while each reaches the other (`FleetContacts`).
 ---Design: doc/script/fitting.md
 
 local BareHull = require("Shared.Definitions.BareHullDefs")

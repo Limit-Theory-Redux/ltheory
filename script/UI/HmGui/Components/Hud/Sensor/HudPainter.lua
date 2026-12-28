@@ -17,6 +17,7 @@ local hullIcon, iconName = Style.hullIcon, Style.iconName
 local ICON_FILL, GLOW_FILL, FONT, FONT_MIN = Style.ICON_FILL, Style.GLOW_FILL, Style.FONT, Style.FONT_MIN
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
 local NO_OUTLINE = Color(0, 0, 0, 0)
+local WAVE = 38 -- half the angle a radio wave spans, degrees
 local SHAPE_GAIN = 1.6 -- how much brighter than its colour HmGui's circle and triangle shaders draw a shape
 -- Where a hull size icon's diamonds sit (`HullIconDefs`), and the least gap between them in window pixels,
 -- so small icons don't blur into one
@@ -133,6 +134,13 @@ function HudPainter.new()
         Gui:setPosition(X(x) - r * s, Y(y) - r * s)
         Gui:setStrokeLook(lookNames[look or "line"])
         if dash then Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s) end
+    end
+
+    --- Radio waves on both sides of x, y, `r` out: the mark of a contact that another ship of the
+    --- player's tells of.
+    local function waves(c, alpha, x, y, r)
+        arc(c, alpha, 1.5, x, y, r, 90 - WAVE, 2 * WAVE)
+        arc(c, alpha, 1.5, x, y, r, 270 - WAVE, 2 * WAVE)
     end
 
     local fonts = {} -- by size in window pixels
@@ -315,7 +323,7 @@ function HudPainter.new()
         anchor = function(x, y) ax, ay = x, y end,
         X = X, Y = Y,
         line = line, polyline = polyline, triangle = triangle, rect = rect, round = round, blob = blob,
-        arc = arc, text = text, textWidth = textWidth, shape = shape, mapIcon = mapIcon, icon = icon,
+        arc = arc, waves = waves, text = text, textWidth = textWidth, shape = shape, mapIcon = mapIcon, icon = icon,
         hull = hull, contactIcon = contactIcon,
     }
 end

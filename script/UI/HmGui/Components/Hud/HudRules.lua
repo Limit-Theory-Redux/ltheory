@@ -26,6 +26,7 @@
 
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
+local SensorPicture = require("Modules.Sensors.SensorPicture")
 
 local HudRules = {}
 
@@ -65,9 +66,9 @@ HudRules.VARS = {
     { path = "target.distance", type = "num", unit = "m", group = "Sensor",
         text = "Distance to the target (no value without one)." },
     { path = "contacts.heard", type = "num", unit = "", group = "Sensor",
-        text = "How many contacts your sensor hears (not stars, planets and rocks)." },
+        text = "How many contacts your sensor and your other ships hear (not stars, planets and rocks)." },
     { path = "contacts.hostile", type = "num", unit = "", group = "Sensor",
-        text = "Contacts your sensor hears that are classed as hostile." },
+        text = "Those of them that are classed as hostile." },
     { path = "contacts.nearest_hostile", type = "num", unit = "m", group = "Sensor",
         text = "Distance to the nearest of those (no value without one)." },
     { path = "scanning", type = "bool", group = "Sensor", text = "Your sensor is scanning its target." },
@@ -736,16 +737,16 @@ local function targetValues(v, sensor)
     v["target.distance"] = c and c.distance or nil
 end
 
---- The contacts the sensor hears (natural bodies don't count), the hostile
---- ones among them and the nearest of those; whether it scans, and how far
---- others hear your ship.
+--- The contacts the sensor hears, or another ship of the player's (natural
+--- bodies don't count), the hostile ones among them and the nearest of those;
+--- whether it scans, and how far others hear your ship.
 local function contactValues(v, sensor)
     local heard, hostile, nearest = 0, 0, nil
     for _, contact in ipairs(sensor and sensor.objects or NO_CONDITIONS) do
         local natural = SensorKinds[contact.object.kind].natural
-        if not natural and not contact.ghost and contact.reading.tier >= 1 then
+        if not natural and not contact.ghost and SensorPicture.tierNow(contact) >= 1 then
             heard = heard + 1
-            if contact.known >= 2 and contact.object.standing == "hostile" then
+            if math.max(contact.known, contact.shared or 0) >= 2 and contact.object.standing == "hostile" then
                 hostile = hostile + 1
                 nearest = math.min(nearest or math.huge, contact.distance)
             end

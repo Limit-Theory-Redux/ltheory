@@ -5,6 +5,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
+local SensorPicture = require("Modules.Sensors.SensorPicture")
 
 -- Design: doc/script/hud-profile.md ("Places in view")
 
@@ -75,7 +76,7 @@ local function sensedIn(picture)
     local target = picture and picture.target and picture.target.contact.object
     for _, c in ipairs(picture and picture.objects or {}) do
         local o = c.object
-        if o.entity and (o == target or (c.reading.tier >= 1 and not SensorKinds[o.kind].natural)) then
+        if o.entity and (o == target or (SensorPicture.tierNow(c) >= 1 and not SensorKinds[o.kind].natural)) then
             sensed[o.entity.id] = true
         end
     end

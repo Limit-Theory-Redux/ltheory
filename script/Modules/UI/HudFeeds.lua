@@ -66,6 +66,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorKinds         = require("Modules.Sensors.SensorKinds")
+local FleetContacts       = require("Modules.Sensors.FleetContacts")
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 local FlightPointer       = require("Modules.Player.Managers.FlightPointer")
@@ -534,7 +535,7 @@ end
 -- Notes what is new of a contact: heard, or known better. Of a natural body
 -- neither is news.
 local function noteContact(self, c)
-    local o, tier, known = c.object, c.reading.tier, c.known
+    local o, tier, known = c.object, SensorPicture.tierNow(c), math.max(c.known, c.shared or 0)
     if not SensorKinds[o.kind].natural then
         if tier >= 1 and (heardAt[o] or 0) == 0 then happened(self, "contact") end
         if known >= 2 and known > (knownAt[o] or 0) then happened(self, "tier") end
@@ -703,7 +704,8 @@ end
 -- The contacts of the sensor feed's picture, written into again by the next.
 local keptContacts = {}
 
---- Refreshes the sensor feed from the ship's sensor and notes its events: nil
+--- Refreshes the sensor feed from the ship's sensor and what the player's other
+--- ships tell of (`FleetContacts`), and notes its events: nil
 --- without a sensor, or without a rigid body to point it. `update` calls it
 --- after the other feeds.
 ---@param ship Entity|nil
@@ -716,6 +718,7 @@ function HudFeeds:updateSensor(ship)
         return
     end
     self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp(), keptContacts)
+    SensorPicture.addShared(self.sensor, FleetContacts:heardFrom(body:getRigidBody():getPos()), keptContacts)
     if self.sensor.target then
         self:briefTarget(self.sensor.target, ship)
         self:readTarget(self.sensor.target)
