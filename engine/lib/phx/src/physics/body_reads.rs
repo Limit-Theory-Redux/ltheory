@@ -55,7 +55,7 @@ unsafe fn each<T>(
 /// The positions of `count` bodies, three numbers each.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
-pub extern "C" fn Bodies_ReadPositions(
+pub unsafe extern "C" fn Bodies_ReadPositions(
     bodies: *const *const RigidBody,
     count: u32,
     out: *mut [f64; 3],
@@ -72,7 +72,7 @@ pub extern "C" fn Bodies_ReadPositions(
 /// Position, velocity and radius of `count` bodies.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
-pub extern "C" fn Bodies_ReadMotions(
+pub unsafe extern "C" fn Bodies_ReadMotions(
     bodies: *const *const RigidBody,
     count: u32,
     out: *mut BodyMotion,
@@ -95,6 +95,7 @@ mod tests {
     use super::*;
     use crate::math::{Position, Vec3};
 
+    #[allow(unsafe_code)]
     #[test]
     fn many_bodies_read_as_one_by_one() {
         let mut bodies: Vec<_> = (0..9)
@@ -120,8 +121,11 @@ mod tests {
         listed[4] = std::ptr::null();
         let count = listed.len();
         let (mut at, mut motions) = (vec![[7.0; 3]; count], vec![BodyMotion::default(); count]);
-        Bodies_ReadPositions(listed.as_ptr(), count as u32, at.as_mut_ptr());
-        Bodies_ReadMotions(listed.as_ptr(), count as u32, motions.as_mut_ptr());
+        // SAFETY: the arrays hold `count` entries each, and the bodies outlive the calls.
+        unsafe {
+            Bodies_ReadPositions(listed.as_ptr(), count as u32, at.as_mut_ptr());
+            Bodies_ReadMotions(listed.as_ptr(), count as u32, motions.as_mut_ptr());
+        }
         for (i, body) in bodies.iter().enumerate() {
             if i == 4 {
                 assert_eq!((at[i], motions[i]), ([7.0; 3], BodyMotion::default()));
@@ -133,6 +137,7 @@ mod tests {
             assert_eq!(motions[i].velocity, [v.x, v.y, v.z]);
             assert_eq!(motions[i].radius, body.get_bounding_radius());
         }
-        Bodies_ReadPositions(std::ptr::null(), 0, std::ptr::null_mut());
+        // SAFETY: nothing is read of an empty list.
+        unsafe { Bodies_ReadPositions(std::ptr::null(), 0, std::ptr::null_mut()) };
     }
 }
