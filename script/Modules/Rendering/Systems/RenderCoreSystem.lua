@@ -2233,7 +2233,9 @@ function RenderCoreSystem:fogDetailTargets()
         march = Tex2D.Create(mw, mh, TexFormat.RGBA16F),
         dist = Tex2D.Create(mw, mh, TexFormat.R32F),
         strike = Tex2D.Create(mw, mh, TexFormat.RGBA16F),
-        history = { Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F) } }
+        history = { Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F) },
+        -- The depth each texel of them is for
+        depths = { Tex2D.Create(w, h, TexFormat.R32F), Tex2D.Create(w, h, TexFormat.R32F) }, resolveDescs = {} }
     self.fogDetailTex = t
     return t
 end
@@ -2295,13 +2297,22 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
 
     -- 2. Blended with the frame before
     local cur, prev = targets.frame % 2 + 1, (targets.frame + 1) % 2 + 1
-    pass = Renderer:beginPass(self:colorPassDesc('Fog.detailResolve', targets.history[cur], 0, false))
+    desc = targets.resolveDescs[cur]
+    if not desc then
+        desc = RenderPassDesc.Create('Fog.detailResolve')
+        desc:color(0, targets.history[cur]:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
+        desc:color(1, targets.depths[cur]:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
+        targets.resolveDescs[cur] = desc
+    end
+    pass = Renderer:beginPass(desc)
     shader = Cache.Shader('fullscreen_ray', 'light/fog_detail_resolve')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
         current:mipView(0), Samplers.LinearClamp,               -- texCurrent
         targets.dist:mipView(0), Samplers.LinearClamp,          -- texDist
-        targets.history[prev]:mipView(0), Samplers.LinearClamp) -- texHistory
+        targets.history[prev]:mipView(0), Samplers.LinearClamp, -- texHistory
+        depth, Samplers.LinearClamp,                            -- texDepth
+        targets.depths[prev]:mipView(0), Samplers.LinearClamp)  -- texHistoryDepth
     p = allocParams(pass, shader, 'fog_detail_resolve')
     local packed = self.fogHistoryPacked
     local keep = 0
