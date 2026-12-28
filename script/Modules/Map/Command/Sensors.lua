@@ -59,6 +59,7 @@ return MapMode {
         return p ~= nil and KEYS[p.tier] == key
     end,
     zones = function(view, add)
+        CommandMarks.ringHostiles(view, add)
         for _, e in ipairs(picture(view).sensors) do
             local r = CommandMarks.sensorRanges(e)
             local function ring(metres, alpha, dash, width, key)

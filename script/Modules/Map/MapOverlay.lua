@@ -636,7 +636,8 @@ function MapOverlay:drawBodyLabels(alpha)
                     end
                 end
                 if placed then
-                    local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color) or (rank <= 2 and C.Ink or C.Ink2)
+                    local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color)
+                        or (view.modeSet == "command" and e.stance == "hostile" and C.DownInk) or (rank <= 2 and C.Ink or C.Ink2)
                     self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
                     self.labelList[#self.labelList].textW = lw
                 end

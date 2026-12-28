@@ -431,7 +431,6 @@ function MapView:scanBodies()
     if self.away then return self:scanRemembered() end
     local entries, orbits = {}, {}
     local stars, planets = 0, 0
-    local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
     local historyColor, historyId = self:historyFactionColors()
     local layers = self.layers
     local ownIds = PlayerAssets:ids()
@@ -594,7 +593,7 @@ function MapView:scanBodies()
         local key = faction and faction.id or "none"
         local banner = banners[key]
         if banner then return banner end
-        banner = { stance = PlayerStance.between(playerFaction, faction) }
+        banner = { stance = self.playerShip and PlayerStance.ofFaction(faction, self.playerShip) or PlayerStance.between(nil, faction) }
         banners[key] = banner
         local fc = faction and faction:get(Factions.Faction)
         if fc then
