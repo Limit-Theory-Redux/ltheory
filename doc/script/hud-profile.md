@@ -155,43 +155,44 @@ what is marked and named.
 
 ## Settings > HUD
 
-Under the preset and the popup time, the tab has three pages: Modes and
-elements (below), Switching, for the [rules](hud-rules.md), and Elements, for
-every element the HUD can draw and the mods' switches (see
-[HUD mods](hud-mods.md)).
+The tab is rows like the other [settings](menus.md): the picked row's help at
+the right, the page's buttons in its foot. Over everything stand the preset, the
+popup time and the page switch: Modes and elements (below), Switching, for the
+[rules](hud-rules.md), and Elements, for every element the HUD can draw and the
+mods' switches (see [HUD mods](hud-mods.md)). The rows under them scroll.
 
-- **The preset:** the tab picks it, kept in user.ini as `GameState.ui.hudPreset`.
+- **The preset:** picked from its list alone, so an arrow key can't drop the
+  HUD's changes; picking the one in use again starts over from it. Kept in
+  user.ini as `GameState.ui.hudPreset`. A HUD with changes says so on the row.
 - **The popup time:** how long a popup stays after its news
   (`GameState.ui.hudPopupTime`, 5 s by default).
-- **The modes:** a dropdown (`MenuWidgets/ModeDropdown.lua`) with each mode's
-  icon and name, "IN USE" for the mode the HUD is in, and in its list a ring
-  for each mode: solid blue on the quick switcher, dashed grey off it. Picking
-  a mode shows it in the table below ("IN COMBAT"). Beside it:
-  - **Edit** opens the mode's dialog (`Views/MainMenu/HudModeDialog.lua`): its
-    name, its icon, whether it's on the quick switcher, and Delete (dimmed,
-    with why, when the mode can't be deleted).
-  - **+ New mode** opens the same dialog for a new mode, which also picks what
-    it starts from: a copy of a mode (the one picked, at first), Nothing shown
-    or Everything shown. Create shows the new mode in the table. The button is
-    dimmed at 16 modes.
-  - **On the quick switcher** puts the picked mode on the wheel or takes it
-    off; dimmed while the wheel holds 8 others.
+- **The mode:** each mode with its icon and name, "IN USE" for the one the HUD
+  is in, and in the list a ring for each: solid on the quick switcher, dashed
+  off it. Picking a mode shows it in the element rows below ("IN COMBAT").
+  Under it:
+  - **Edit this mode** opens the mode's dialog
+    (`Views/MainMenu/HudModeDialog.lua`): its name, its icon, whether it's on
+    the quick switcher, and Delete (dimmed, with why, when the mode can't be
+    deleted).
+  - **Add a mode** opens the same dialog for a new mode, which also picks what
+    it starts from: a copy of a mode (the one shown, at first), Nothing shown
+    or Everything shown. Create shows the new mode. Off at 16 modes.
+  - **On the quick switcher** puts the mode on the wheel or takes it off; off
+    while the wheel holds 8 others.
 
   A player's mode is a mode like the others: the rules' "Then show" and
   Otherwise list it, and on the switcher it joins the wheel.
-- **The elements:** a row for each, with its news and a switch for when it
-  shows in the mode picked. A change marks the profile changed ("Limited, with
-  your changes").
-- **Edit HUD** (bottom right) opens the [HUD layout editor](hud-layout-editor.md)
-  on the mode picked: where its elements sit on the screen and how big they
-  draw, mods' elements added and their options. Its changes are kept like the
-  table's.
-- **Import and Export** share modes, with their layouts and rules, as a file or
-  as text; see [Sharing the HUD](hud-share.md). An import is kept like the
-  table's changes.
-- **Back and Reset:** Back's undo puts the profile back as it was when the tab
-  opened. Reset goes back to Limited and the default popup time, and drops the
-  changes.
+- **The elements:** a row for each, with its news and when it shows in the mode:
+  Always, Popup or Hidden. A change marks the profile changed.
+- **Edit HUD** (in the foot) opens the [HUD layout editor](hud-layout-editor.md)
+  on the mode shown: where its elements sit on the screen and how big they draw,
+  mods' elements added and their options. Its changes are kept like the rows'.
+- **Import and Export** (in the foot) share modes, with their layouts and rules,
+  as a file or as text; see [Sharing the HUD](hud-share.md). An import is kept
+  like the rows' changes.
+- **Back, Save and Reset:** as on the other settings tabs. Back's undo puts the
+  profile back as it was when Settings opened or Save was last pressed. Reset
+  HUD goes back to Limited and the default popup time, and drops the changes.
 
 The game's own HUD hosts the flight elements and the sensor's. The sensor's
 show while the player's ship has a sensor (see [Sensors](sensors.md)).

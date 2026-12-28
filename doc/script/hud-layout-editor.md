@@ -1,10 +1,10 @@
 # HUD layout editor
 
 Settings > HUD > **Edit HUD** opens the HUD layout editor on the mode picked in
-the mode dropdown. It sets where the mode's [elements](hud-elements.md) sit on
+the tab's Mode row. It sets where the mode's [elements](hud-elements.md) sit on
 the screen, how big they draw and how they are turned, adds mods' elements to
 it and sets their options. Its changes go into the
-[HUD profile](hud-profile.md) like the elements table's: Settings' Back offers
+[HUD profile](hud-profile.md) like the element rows': Settings' Back offers
 to undo them, and leaving Settings or Save writes `hud.toml`.
 
 ## Using it
