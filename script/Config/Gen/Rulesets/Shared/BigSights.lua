@@ -46,7 +46,7 @@ return {
             regolith = { type = Rule.Range, min = 0.15, max = 0.3 },
         },
         quantity = { type = Rule.Count, min = 6000, max = 12000 },
-        driveOffKm = { type = Rule.Fixed, value = 60 },
+        driveOffKm = { type = Rule.Fixed, value = 25 },
         dust = { type = Rule.Range, min = 0.15, max = 0.19 },
         ion = { type = Rule.Range, min = 0.5, max = 0.7 },
         coma = { type = Rule.Range, min = 1.0, max = 1.25 },

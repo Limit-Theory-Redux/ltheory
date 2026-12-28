@@ -58,7 +58,7 @@ A system the player left keeps it on the map as they last saw it.
 
 ## Flying there
 
-Travel drives stop 60 km from the core and don't charge there, as in a dense field ([dense places](dense-places.md));
+Travel drives stop 25 km from the core and don't charge there, as in a dense field ([dense places](dense-places.md));
 `SightComponent:getDriveOff` gives `GravityWellSystem` the place. It holds for every ship.
 
 ## Saves
