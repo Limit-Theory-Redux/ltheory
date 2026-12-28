@@ -948,38 +948,48 @@ impl WgpuCommandExecutor {
     }
 
     /// The pipeline for `key`, built on first use, or taken from its warming (`warm_variant`): when
-    /// that has not finished yet, the frame waits only for what is left of it.
+    /// that has not finished yet, the frame waits only for what is left of it. `None` when it could
+    /// not be made; that is kept as well, so it is tried and logged once until its shader is reloaded.
     fn variant(&mut self, key: &VariantKey) -> Option<wgpu::RenderPipeline> {
-        if let Some(p) = self.variants.get(key) {
-            return Some(p.clone());
+        if let Some(made) = self.variants.get(key) {
+            return made.clone();
         }
         let started = Instant::now();
         self.frame_counters.pipelines_made += 1;
-        if let Some(slot) = self.pending_variants.remove(key) {
-            let pipeline = slot.take(&self.device);
-            self.frame_counters.pipeline_us += started.elapsed().as_micros() as u64;
-            self.variants.insert(key.clone(), pipeline.clone());
-            self.pipeline_made();
-            return Some(pipeline);
-        }
-        let desc = self.pipeline_descs.get(&key.pipeline)?.clone();
-        let pipeline = self.prepare_variant(key, &desc)?.create(&self.device);
+        let warmed = self.pending_variants.remove(key);
+        let in_frame = warmed.is_none();
+        let pipeline = match warmed {
+            Some(slot) => slot.take(&self.device),
+            None => {
+                let desc = self.pipeline_descs.get(&key.pipeline)?.clone();
+                self.prepare_variant(key, &desc)?.create(&self.device)
+            }
+        };
         self.frame_counters.pipeline_us += started.elapsed().as_micros() as u64;
-        // Made in the frame that draws with it: what warming it ahead (`warm_variant`) saves.
+        self.variants.insert(key.clone(), pipeline.clone());
+        if pipeline.is_some() {
+            if in_frame {
+                self.made_in_frame(key, started.elapsed());
+            }
+            self.pipeline_made();
+        }
+        pipeline
+    }
+
+    /// Notes a pipeline made in the frame that draws with it: what warming it ahead (`warm_variant`) saves.
+    fn made_in_frame(&self, key: &VariantKey, took: Duration) {
+        let shader = self.pipeline_descs.get(&key.pipeline).map(|d| d.shader);
         debug!(
             "wgpu: pipeline {:?} of '{}' made in the frame in {:.1} ms",
             key.pipeline,
-            self.shader_name(desc.shader),
-            started.elapsed().as_secs_f64() * 1000.0
+            shader.map_or("?", |shader| self.shader_name(shader)),
+            took.as_secs_f64() * 1000.0
         );
         let targets = Targets {
             colors: key.colors,
             depth: key.depth,
         };
         warm::made_late(key.pipeline, targets.encode());
-        self.variants.insert(key.clone(), pipeline.clone());
-        self.pipeline_made();
-        Some(pipeline)
     }
 
     /// What the shader is called, for the log.

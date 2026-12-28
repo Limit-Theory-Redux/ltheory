@@ -1,6 +1,7 @@
 //! What a pipeline is made of, and making it. `prepare_variant` gathers it on the render thread; the
 //! `VariantBuild` it gives makes the pipeline there or on a warming thread (`warm`).
 
+use super::super::bind::resolved_now;
 use super::*;
 
 impl WgpuCommandExecutor {
@@ -197,6 +198,8 @@ impl WgpuCommandExecutor {
             wgpu::PolygonMode::Fill
         };
         Some(VariantBuild {
+            label: format!("phx-pipeline: {}", shader.name),
+            fatal_errors: self.fatal_errors,
             cache: self.pipeline_cache.clone(),
             layout: shader.pipeline_layout.clone(),
             vs: shader.vs.clone(),
@@ -227,6 +230,10 @@ struct Vb {
 
 /// Everything a pipeline is made of, owned (`prepare_variant`): it can be made on any thread.
 pub(in super::super) struct VariantBuild {
+    /// Names the shader, for the log.
+    label: String,
+    /// `LTHEORY_WGPU_FATAL`: a pipeline that cannot be made panics.
+    fatal_errors: bool,
     /// The driver's cache of compiled pipelines, when it keeps one (`SetPipelineCacheDir`).
     cache: Option<wgpu::PipelineCache>,
     layout: wgpu::PipelineLayout,
@@ -239,8 +246,10 @@ pub(in super::super) struct VariantBuild {
 }
 
 impl VariantBuild {
-    /// Makes the pipeline: compiles its shaders for the device (on Metal, the slow part).
-    pub(in super::super) fn create(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+    /// Makes the pipeline: compiles its shaders for the device (on Metal and DX12, the slow part).
+    /// `None` if that fails, which is logged. A frame must not draw with a pipeline that failed: wgpu
+    /// then rejects everything the frame submits with it.
+    pub(in super::super) fn create(&self, device: &wgpu::Device) -> Option<wgpu::RenderPipeline> {
         let layouts: Vec<Option<wgpu::VertexBufferLayout>> = self
             .buffers
             .iter()
@@ -252,8 +261,11 @@ impl VariantBuild {
                 })
             })
             .collect();
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("phx-pipeline"),
+        // A shader the device's compiler rejects is an internal error to wgpu, not a validation error.
+        let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(&self.label),
             layout: Some(&self.layout),
             vertex: wgpu::VertexState {
                 module: &self.vs,
@@ -272,6 +284,67 @@ impl VariantBuild {
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: self.cache.as_ref(),
-        })
+        });
+        let error = resolved_now(validation.pop());
+        let error = error.or(resolved_now(internal.pop()));
+        let Some(error) = error else {
+            return Some(pipeline);
+        };
+        if self.fatal_errors {
+            panic!("wgpu error (LTHEORY_WGPU_FATAL): {}: {error}", self.label);
+        }
+        error!(
+            "wgpu: {} could not be made, its draws are skipped: {error}",
+            self.label
+        );
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pipeline wgpu rejects (a color format for its depth) is `None`, made in the frame or warmed,
+    /// and is not tried again.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_rejected_pipeline_is_left_out_and_tried_once() {
+        let Some(mut ex) = super::super::super::tests::headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        ex.fatal_errors = false;
+        let (shader, pipeline) = (ResourceId(1), PipelineId(1));
+        let vs = "#version 330\nvoid main() { gl_Position = vec4(0.0); }";
+        let fs = "#version 330\nout vec4 color;\nvoid main() { color = vec4(1.0); }";
+        super::super::super::tests::create_shader(&mut ex, shader.0, vs, fs);
+        let mut desc = PipelineDesc::new(shader);
+        desc.vertex = VertexLayout::Fullscreen;
+        ex.execute(RenderCommand::CreatePipeline {
+            id: pipeline,
+            desc: Box::new(desc.clone()),
+        });
+        let mut colors = [None; MAX_COLOR_ATTACHMENTS];
+        colors[0] = Some(wgpu::TextureFormat::Rgba8Unorm);
+        let mut key = VariantKey {
+            pipeline,
+            shader_generation: ex.generation_of(shader),
+            colors,
+            depth: None,
+            flavor: Flavor::Fullscreen,
+        };
+        assert!(ex.variant(&key).is_some(), "without a depth it is made");
+
+        key.depth = Some(wgpu::TextureFormat::Rgba8Unorm);
+        let made = ex.frame_counters.pipelines_made;
+        assert!(ex.variant(&key).is_none());
+        assert!(ex.variant(&key).is_none());
+        assert_eq!(ex.frame_counters.pipelines_made, made + 1, "tried once");
+
+        ex.variants.clear();
+        let build = ex.prepare_variant(&key, &desc).expect("prepared");
+        let slot = warm::WarmPool::new(&ex.device).queue(build);
+        assert!(slot.take(&ex.device).is_none(), "warmed");
     }
 }
