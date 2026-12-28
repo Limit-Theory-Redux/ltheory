@@ -73,7 +73,7 @@ return function(MapView)
     end
 
     ---Picks a row as a click does: a ship to take orders (with `add`, beside those picked), a wing with all its
-    ---ships, or whatever else it stands for.
+    ---ships, or whatever else it stands for. One already picked is taken out by `add`.
     ---@param row OutlinerRow
     ---@param add boolean|nil
     function MapView:pickRow(row, add)
@@ -82,6 +82,7 @@ return function(MapView)
                 local ships = PlayerFleet:selected()
                 for _, ship in ipairs(row.ships) do ships[#ships + 1] = ship end
                 PlayerFleet:select(ships)
+                self.listPicked = nil
                 if row.ships[1] then self:selectEntity(row.ships[1], true) end
                 return
             end
@@ -94,14 +95,64 @@ return function(MapView)
             self:setPick(row)
         elseif row.kind == "ship" then
             self.listPicked = nil
-            if add then PlayerFleet:togglePicked(row.entity) else PlayerFleet:select({ row.entity }) end
-            selectOnMap(self, row.entity)
+            local at = row.entity
+            if not add then
+                PlayerFleet:select({ at })
+            elseif not PlayerFleet:togglePicked(at) then
+                -- Taken out: the card is about one that is still picked.
+                local left = PlayerFleet:selected()
+                at = left[#left]
+            end
+            if at then selectOnMap(self, at) else self:select(nil) end
         elseif row.entity then
             selectOnMap(self, row.entity)
         elseif row.kind == "project" or row.kind == "mission" or row.kind == "far" then
             self.selected = nil
             self:setPick(row)
         end
+    end
+
+    ---Picks every ship from the row clicked last to this one, as the list has them now, with those that were picked
+    ---when that row was clicked. With ships picked elsewhere since (the map, a group key) it goes from the last of them.
+    ---@param row OutlinerRow
+    function MapView:pickRange(row)
+        local from = self.rangeFrom
+        if not from or from.selection ~= PlayerFleet.selection then
+            local picked = PlayerFleet:selected()
+            from = { key = #picked > 0 and CommandList.assetKey(picked[#picked]) or nil, ships = picked }
+        end
+        local rows = MapOutliner.model(self.overlay).rows
+        local first, last = nil, nil
+        for i, other in ipairs(rows) do
+            if other.key == from.key then first = i end
+            if other.key == row.key then last = i end
+        end
+        if not (first and last) then
+            self:pickRow(row, true)
+            return self:startRange(row)
+        end
+        local ships = {}
+        for _, ship in ipairs(from.ships) do ships[#ships + 1] = ship end
+        for i = math.min(first, last), math.max(first, last) do
+            local other = rows[i]
+            for _, ship in ipairs(other.kind == "wing" and other.ships or other.kind == "ship" and { other.entity } or {}) do
+                ships[#ships + 1] = ship
+            end
+        end
+        if #ships == 0 then return self:pickRow(row) end
+        PlayerFleet:select(ships)
+        local at = row.kind == "wing" and row.ships[1] or row.entity
+        if at then selectOnMap(self, at) end
+        self.listPicked = nil
+        -- The next one starts at the same row.
+        self.rangeFrom = { key = from.key, ships = from.ships, selection = PlayerFleet.selection }
+    end
+
+    ---Has the next range (`pickRange`) begin at a row.
+    ---@param row OutlinerRow
+    function MapView:startRange(row)
+        local ships = (row.kind == "ship" or row.kind == "wing") and PlayerFleet:selected() or {}
+        self.rangeFrom = { key = row.key, ships = ships, selection = PlayerFleet.selection }
     end
 
     ---Flies the view to what a row stands for.
@@ -115,15 +166,21 @@ return function(MapView)
         if row.kind == "wing" then self:setPick(row) end
     end
 
-    ---A click on a row.
+    ---A click on a row: with Ctrl it is picked beside the others or taken out, with Shift all from the last one to it.
     ---@param row OutlinerRow
-    ---@param add boolean Whether Shift or Ctrl was held
-    function MapView:clickRow(row, add)
+    ---@param add boolean Whether Ctrl was held
+    ---@param range boolean Whether Shift was held
+    function MapView:clickRow(row, add, range)
         if row.kind == "group" then return CommandList:toggleFold(row.key) end
         if self.typing then self:endTyping() end
         if self.adding and row.kind == "ship" then return self:addToWing({ row.entity }) end
+        if range then
+            self.lastRow = nil
+            return self:pickRange(row)
+        end
         local again = not add and self.lastRow == row.key and self.time - (self.lastRowAt or -1) < DOUBLE_CLICK_SECONDS
         self:pickRow(row, add)
+        self:startRange(row)
         if again then self:flyToRow(row) end
         self.lastRow, self.lastRowAt = row.key, self.time
     end
@@ -542,14 +599,15 @@ return function(MapView)
 
     ---Holds the mouse button down on a row.
     ---@param row OutlinerRow
-    ---@param add boolean Whether Shift or Ctrl is held
-    function MapView:pressRow(row, add, x, y)
+    ---@param add boolean Whether Ctrl is held
+    ---@param range boolean Whether Shift is held
+    function MapView:pressRow(row, add, range, x, y)
         local ships, name, wing = row.ships, row.name, row.wing
         if row.kind == "ship" and PlayerFleet:isPicked(row.entity) then
             ships = PlayerFleet:selected()
             if #ships > 1 then name = shipsText(#ships) end
         end
-        self:pressOn(x, y, ships, name, wing, function() self:clickRow(row, add) end)
+        self:pressOn(x, y, ships, name, wing, function() self:clickRow(row, add, range) end)
     end
 
     ---Follows a button held down on a ship or a wing: the drag begins, moves on, or drops.
