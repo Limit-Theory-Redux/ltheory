@@ -405,16 +405,17 @@ end
 -- Each direct order: what its slot on the order wheel says, what the lead ship answers when it is
 -- taken, and what the HUD's group strip says the ships are doing (`%s`: the target's name).
 local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", assault = "Assault", guard = "Guard",
-    dock = "Dock", jump = "Jump", resume = "Resume" }
+    dock = "Dock", jump = "Jump", resume = "Resume", move = "Move" }
 local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", assault = "assaulting %s",
     guard = "guarding %s",
-    dock = "docking at %s", jump = "jumping to %s", resume = "back to standing orders" }
+    dock = "docking at %s", jump = "jumping to %s", resume = "back to standing orders", move = "on the way" }
 local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", assault = "assaulting %s",
     guard = "guarding %s",
-    dock = "docking at %s", jump = "jumping to %s" }
+    dock = "docking at %s", jump = "jumping to %s", move = "moving" }
 -- What each direct order is on the screens, once a ship takes it.
 local ORDER_MOMENTS = { follow = "orderGo", hold = "orderStop", attack = "orderAttack", assault = "orderAttack",
-    guard = "orderGuard", dock = "orderGo", jump = "orderGo", resume = "orderGo" }
+    guard = "orderGuard", dock = "orderGo", jump = "orderGo", resume = "orderGo",
+    move = "orderGo" }
 -- The order wheel's slots, clockwise from the top.
 PlayerFleet.WHEEL = { "attack", "guard", "dock", "resume", "hold", "follow" }
 -- How long the latest acknowledgement stays news (HUD feeds' seconds).
@@ -463,20 +464,21 @@ end
 ---Gives the player's ships a direct order (`AgentCommands`): "follow" the player's ship, "hold" where
 ---they are, "attack" a target (the player's, by default) until it dies, "assault" one and what defends it,
 ---"guard" a ship or station,
----"dock" at a station, or "resume" their standing orders. Each ordered ship ends its job first; a
+---"dock" at a station, "move" to a point and hold there (`FleetOrders.spots`: each ship its own spot round it),
+---or "resume" their standing orders. Each ordered ship ends its job first; a
 ---contract job is given up, and the player is told. A ship that can't take the order (an unarmed
 ---one told to attack or guard) is skipped and says why. Ships not the player's are skipped. An attack on
 ---a realm the player holds a pass of ends the pass, when a ship takes the order (`passNote`).
 ---@param ships Entity[]
----@param kind string "follow", "hold", "attack", "assault", "guard", "dock", "jump" or "resume"
----@param target Entity|nil What the order is about (`targetFor` when nil)
+---@param kind string "follow", "hold", "move", "attack", "assault", "guard", "dock", "jump" or "resume"
+---@param target Entity|Position|nil What the order is about (`targetFor` when nil); the point to "move" to
 ---@param label string|nil What the ships are called in the acknowledgement ("Group 2"), if anything
 ---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[],
 ---ack: string }
 function PlayerFleet:command(ships, kind, target, label)
     local FleetOrders = require("Modules.Economy.Managers.FleetOrders")
     local player = PlayerManager:getPlayer()
-    if not COMMAND_NAMES[kind] or not player then return { ordered = {}, gaveUp = {}, cant = {} } end
+    if not COMMAND_NAMES[kind] or not player or kind == "move" and not target then return { ordered = {}, gaveUp = {}, cant = {} } end
     target = target or self:targetFor(kind)
     local own = {}
     for _, ship in ipairs(ships) do
@@ -499,7 +501,13 @@ function PlayerFleet:command(ships, kind, target, label)
             note = nil
         end
     end
-    local result = FleetOrders.give(player, own, kind, target, kind == "assault" and PlayerFleet.WING_SIZE or nil)
+    local result
+    if kind == "move" then
+        ---@cast target Position
+        result = FleetOrders.give(player, own, "hold", nil, nil, nil, FleetOrders.spots(own, target))
+    else
+        result = FleetOrders.give(player, own, kind, target, kind == "assault" and PlayerFleet.WING_SIZE or nil)
+    end
     result.ack = self:acknowledge(kind, target, result, label, note)
     if result.ack then ScreenEvents:report(#result.ordered > 0 and ORDER_MOMENTS[kind] or "deny") end
     -- What these ships fly now is the player's doing: no line when the strip sees it next.
@@ -515,6 +523,15 @@ end
 function PlayerFleet:commandOf(ship)
     local agent = self:commands(ship) and agentOf(ship)
     return agent and agent.command or nil
+end
+
+---The point a ship of the player's was sent to and still flies to; nil once it is there.
+---@param ship Entity
+---@return Position|nil
+function PlayerFleet:headingFor(ship)
+    local agent = self:commands(ship) and agentOf(ship)
+    if not agent or agent.command ~= "hold" then return nil end
+    return require("Modules.Economy.Managers.AgentCommands"):headingFor(ship, agent)
 end
 
 ---What a ship's direct order is about: the ship or station it follows, attacks, guards or docks at; or nil.
@@ -634,7 +651,7 @@ function PlayerFleet:doing(ship)
     if not agent or not agent.command then return nil end
     local target = agent.commandSystem or (agent.commandTargetId and Registry:alive(agent.commandTargetId))
     if agent.command == "dock" and agent.activity and agent.activity:find("^docked at") then return agent.activity end
-    return phrase(DOING, agent.command, target)
+    return phrase(DOING, self:headingFor(ship) and "move" or agent.command, target)
 end
 
 ---The HUD's group strip (the `fleet` feed): each group with ships, how many, and what they do (one

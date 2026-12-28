@@ -64,7 +64,7 @@ local function slotsOf(ships)
         -- What they all fly now, if it is one order.
         local now
         for i, ship in ipairs(ships) do
-            local own = PlayerFleet:commandOf(ship) or "resume"
+            local own = PlayerFleet:headingFor(ship) and "move" or PlayerFleet:commandOf(ship) or "resume"
             if i == 1 then now = own elseif now ~= own then now = nil end
         end
         slots.now = now ~= "resume" and now or nil
