@@ -24,12 +24,12 @@ local C, F = MapStyle.Color, MapStyle.Font
 local Look = MapStyle.Button
 local Icon = require("UI.HmGui.Views.Gameplay.Docked.Style").Icon
 
--- Design pixels: the window at most, the picture's height, the left part's share, a card, a line, and the space between
--- things.
+-- Design pixels: the window, which keeps its size whatever is on the table, the picture's height, the left part's
+-- share, a card, a line, and the space between things.
 local WIDE, HIGH = 1500, 880
 local HEAD, SHARE, CARD, LINE, SPACE, PAD = 176, 0.62, 52, 26, 8, 28
--- The window is this high at least; it grows with what is on the table. A fade's steps are this many pixels wide.
-local LOW, FADE = 660, 2
+-- A fade's steps are this many pixels wide.
+local FADE = 2
 -- Frames an answer is kept for while nothing here changes it.
 local KEEP = 60
 -- What credits and goods are given in, one click after another.
@@ -518,8 +518,7 @@ end
 function TalkScreen.draw(overlay, model, page, x, y, w, h)
     local k = MapStyle.scale
     local r = read(model)
-    local ww = math.floor(math.min(w, WIDE * k))
-    local wh = math.floor(math.min(h, HIGH * k, math.max(LOW * k, talk.high or 0)))
+    local ww, wh = math.floor(math.min(w, WIDE * k)), math.floor(math.min(h, HIGH * k))
     x, y, w, h = math.floor(x + (w - ww) * 0.5), math.floor(y + (h - wh) * 0.5), ww, wh
     drawHead(overlay, model, page, r, x, y, w)
     local top = y + HEAD * k
@@ -533,9 +532,8 @@ function TalkScreen.draw(overlay, model, page, x, y, w, h)
     if r.offer then ly = drawOffer(overlay, model, r, lx, ly, lw) end
     if #r.has > 0 then ly = drawHas(overlay, model, r, lx, ly, lw) end
     ly = drawDeal(overlay, r, lx, ly, lw)
-    ly = drawAnswer(overlay, r, lx, ly, lw)
-    local ry = drawWhy(overlay, r, rx, top + 14 * k, x + w - pad - rx)
-    talk.high = math.max(ly, ry) - y + 74 * k
+    drawAnswer(overlay, r, lx, ly, lw)
+    drawWhy(overlay, r, rx, top + 14 * k, x + w - pad - rx)
     -- What to do with it.
     local by, bh = y + h - 54 * k, 36 * k
     ScreenKit.button(overlay, lx, by, 110 * k, bh, "BACK", Look.Plain, TalkScreen.close, 13)
