@@ -75,6 +75,9 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
 - What a module gives grows less than its mass does, so a large ship pays for its size: shields and armor x2.5
   from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A plain amount grows with the mass: a
   cargo pod's room, a heat sink's heat, a relay's range.
+- It never shrinks: the plain design of a size gives at least what the plain one a size smaller does, in every
+  number. A slot takes a smaller module too, lighter and cheaper, so nobody would fit a larger one that gives less.
+  `Fitting/FittingTest` names the few that still fall short (`SHORT`).
 - A repair module of size `xl` mends about a tenth of a battleship's modules in a fight of four minutes, and all of
   them in about 40 minutes: a help between fights, not in one.
 
@@ -356,8 +359,9 @@ is its own, so a load barely changes how long a trip takes.
   sells the modules to refit that ship, or another of the player's docked at the same station
   ([Refitting](player.md#refitting)).
 - `Fitting/FittingTest` checks the data and its texts, broken data, that every type has its sizes and a choice
-  from `m` up, the designs of two games one after the other, the rules, the loadouts, and the slots and
-  modules of every style's ship kinds, a drone, a station and a legacy hull.
+  from `m` up, that a larger plain design gives no less than a smaller one, the designs of two games one after
+  the other, the rules, the loadouts, and the slots and modules of every style's ship kinds, a drone, a station
+  and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
   the big ones make up their holds at every size they are built at, and what damage, a module taken out,
   cargo and a found mining laser do to a ship.

@@ -214,7 +214,7 @@ function ArmamentRecipes.Fighter(seed, config)
         } or nil,
         defaultWeapon = entry,
         requireLoadoutForAllMounts = false,
-        capacitors = pool(90, 50),
+        capacitors = pool(32, 18),
     }
 end
 

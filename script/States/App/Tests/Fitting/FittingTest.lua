@@ -6,6 +6,8 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - The first design of a type at a size is its plain one, which slots and ships as built get. From size m up there
   are two or more of each size there is, of different makers, and none beats another in every number. A cargo
   pod that holds more than another of its size weighs more.
+- A type's plain design gives at least as much as its plain one a size smaller, in every number, but for the few
+  known to fall short.
 - Every module type and weapon mount says what it does and what a ship can't do without it, for the
   Loadout screen's card.
 - Broken data is refused, each problem named.
@@ -63,9 +65,11 @@ local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 7 }
 -- The largest size of a module type without an XL one: no cloak hides a hull of 1 km, and four lasers of size l
 -- are plenty for an industry ship.
 local LARGEST = { cloak = "m", ["mining-laser"] = "l" }
--- The numbers of a module that are better lower, besides what it draws, gives off and weighs.
-local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true,
-    price = true }
+-- The numbers a module gives that are better lower.
+local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true }
+-- The plain designs that give less than the plain one a size smaller, by id, and what they give less of. Each is a
+-- balance question of its own: take it out with the change that settles it.
+local SHORT = { ["thrusters-m"] = { strafe = true, lift = true }, ["computer-l"] = { scanTime = true } }
 
 function FittingTest:check(ok, what)
     if ok then
@@ -117,16 +121,32 @@ function FittingTest:checkData(data)
         "a module's condition follows its health")
 end
 
----A design's numbers, each turned so that more is better; a mining laser's are its model's.
+---The mining laser that a design is, or nil.
+---@param design ModuleDesign
+---@return LaserDesign|nil
+local function laserOf(design)
+    return design.type == "mining-laser" and LaserDesigns.get(design.stats.model) or nil
+end
+
+---The numbers a design gives its ship, each turned so that more is better; a mining laser's are its model's.
+---@param design ModuleDesign
+---@return table<string, number>
+local function givenBy(design)
+    local given = {}
+    for name, value in pairs(laserOf(design) or design.stats) do
+        if type(value) == "number" and name ~= "price" then given[name] = LOWER[name] and -value or value end
+    end
+    return given
+end
+
+---All of a design's numbers, turned the same way: what it gives, and what it costs a ship to have it.
 ---@param design ModuleDesign
 ---@return table<string, number>
 local function figuresOf(design)
-    local figures = { health = design.health, idle = -design.power.idle, full = -design.power.full,
-        heat = -design.heat, mass = -design.mass, volume = -design.volume }
-    local laser = design.type == "mining-laser" and LaserDesigns.get(design.stats.model)
-    for name, value in pairs(laser or design.stats) do
-        if type(value) == "number" then figures[name] = LOWER[name] and -value or value end
-    end
+    local figures, laser = givenBy(design), laserOf(design)
+    figures.health, figures.idle, figures.full = design.health, -design.power.idle, -design.power.full
+    figures.heat, figures.mass, figures.volume = -design.heat, -design.mass, -design.volume
+    figures.price = laser and -laser.price
     return figures
 end
 
@@ -187,6 +207,26 @@ function FittingTest:checkChoice(data, typeId, size)
         string.format("%s: a choice, of more than one maker: %d of %d", name, #designs, makers))
     local beaten = beatenOf(designs)
     self:check(#beaten == 0, name .. ": each is better at something: " .. table.concat(beaten, ", "))
+end
+
+---Of a type's plain designs, each gives at least as much as the one a size smaller. A slot takes a smaller module
+---as well, which is lighter and cheaper, so nobody would fit a larger one that gives less.
+---@param data FittingTables
+---@param typeId string
+function FittingTest:checkSteps(data, typeId)
+    local smaller = nil
+    for _, size in ipairs(FittingData.SIZES) do
+        local plain = designsOf(data, typeId, size)[1]
+        if plain and smaller then
+            local gives, known = givenBy(plain), SHORT[plain.id] or {}
+            for name, least in pairs(givenBy(smaller)) do
+                self:check((gives[name] >= least) == not known[name], string.format("%s against %s: %s %g, %g, %s",
+                    plain.id, smaller.id, name, math.abs(gives[name]), math.abs(least),
+                    known[name] and "no longer short of it" or "short of it"))
+            end
+        end
+        smaller = plain or smaller
+    end
 end
 
 ---Of two cargo pods of a size, which cost the same, the one that holds more weighs more.
@@ -532,6 +572,7 @@ function FittingTest:onInit()
     self:checkData(data)
     for _, typeId in ipairs(data.typeOrder) do
         for _, size in ipairs(FittingData.SIZES) do self:checkChoice(data, typeId, size) end
+        self:checkSteps(data, typeId)
     end
     for _, size in ipairs(FittingData.SIZES) do self:checkPods(data, size) end
     self:checkTexts()

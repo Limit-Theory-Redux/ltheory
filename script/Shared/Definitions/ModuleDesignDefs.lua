@@ -323,7 +323,7 @@ local ModuleDesigns = {
     { id = "capacitor-sm", type = "capacitor", size = "sm",
         maker = "Orrin Dynamics", archetype = "Cell capacitor", revision = 1.0, year = 140,
         health = 100, power = { idle = 0.2, full = 3 }, heat = 2, mass = 300, volume = 1.5,
-        stats = { capacity = 90, recharge = 50 },
+        stats = { capacity = 32, recharge = 18 },
         traits = {} },
     { id = "capacitor-sm-light", type = "capacitor", size = "sm",
         maker = "Orrin Dynamics", archetype = "Light cell capacitor", revision = 1.0, year = 140,
