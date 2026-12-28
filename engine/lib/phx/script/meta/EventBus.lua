@@ -36,6 +36,8 @@ function EventBus:startEventIteration() end
 
 -- Iterates over events of the frame.
 -- Returns `None`/`nil` when there are no more events.
+-- The event is the bus's own and holds until the next call: scripts must not keep it. An object per event would
+-- need a finalizer each, and LuaJIT's table of those stops the frame for tens of milliseconds when it grows.
 ---@return EventData?
 function EventBus:nextEvent() end
 
