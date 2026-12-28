@@ -224,6 +224,20 @@ float casterShadow(vec3 p) {
   return 1.0;
 }
 
+// The share of a froxel the star reaches past them: looked at in four places apart across it and along its slice.
+// A rock smaller than the froxel shades its share of it; at one place it would shade all of it, a dark dot.
+float casterShare(vec3 V, float t0, float t1, float offset, float footprint) {
+  if (shadowInfo.x <= 0.0) return 1.0;
+  vec3 side = normalize(cross(V, abs(V.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 up = cross(side, V);
+  float sum = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 across = (vec2(float(i & 1), float(i >> 1)) - 0.5) * footprint;
+    sum += casterShadow(V * mix(t0, t1, (float((i * 3) & 3) + offset) * 0.25) + side * across.x + up * across.y);
+  }
+  return 0.25 * sum;
+}
+
 // --- The dust of the rings -----------------------------------------------------------------
 // How dense the fields' dust is at p, 0..1 (the densest field's): laid out like
 // their rocks (AsteroidBeltRenderer.generateBeltAsteroids), a triangle across the band's
@@ -321,7 +335,7 @@ void main() {
 
   // The star's light here
   float vis = bodyShadow(p);
-  float cast = casterShadow(p);
+  float cast = casterShare(V, t0, t1, offset, footprint);
   vis *= cast;
 
   // The haze's forms no finer than the slice is deep: finer ones would come out as grain
