@@ -686,8 +686,15 @@ function MapView:scanBodies()
     self.sysScale = self.sysRadius / reach
     local counts = {}
     for _, e in ipairs(entries) do counts[e.kind] = (counts[e.kind] or 0) + 1 end
-    Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
-        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
+    -- (Once a second: said only when it is another than the last.)
+    local found = string.format(
+        "%d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
+        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach,
+        self.sysRadius)
+    if found ~= self.lastFound then
+        self.lastFound = found
+        Log.Debug("MapView: %s", found)
+    end
     self.entries, self.orbits = entries, orbits
     -- Counts the scans: what is made from the entries (the system's legend) is made again.
     self.scanStamp = (self.scanStamp or 0) + 1

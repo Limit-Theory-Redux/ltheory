@@ -167,6 +167,13 @@ function Cache.ShaderNames(shader)
     return shaderNames[tonumber(shader:resourceId())]
 end
 
+--- `Cache.ShaderNames` by the shader's resource id.
+---@param resource integer
+---@return string[]|nil
+function Cache.ShaderNamesOf(resource)
+    return shaderNames[resource]
+end
+
 --- Look up an already-cached shader by its canonical `vs:fs` key.
 --- Used by ShaderHotReload to reload the exact Shader object in place.
 function Cache.GetShader(key)

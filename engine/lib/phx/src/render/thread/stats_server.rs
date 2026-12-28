@@ -60,6 +60,12 @@ fn render_stats_to_json(r: &RenderStats) -> String {
          \x20 \"texture_binds_skipped_cumulative\": {},\n\
          \x20 \"recv_wait_us\": {},\n\
          \x20 \"recv_wait_count\": {},\n\
+         \x20 \"gpu_wait_us\": {},\n\
+         \x20 \"submits\": {},\n\
+         \x20 \"submit_us\": {},\n\
+         \x20 \"upload_us\": {},\n\
+         \x20 \"pipelines_made\": {},\n\
+         \x20 \"pipeline_us\": {},\n\
          \x20 \"shader_bind_commands\": {},\n\
          \x20 \"shader_redundant_binds\": {},\n\
          \x20 \"shader_distinct_programs\": {},\n\
@@ -91,6 +97,12 @@ fn render_stats_to_json(r: &RenderStats) -> String {
         r.texture_binds_skipped_cumulative,
         r.recv_wait_us,
         r.recv_wait_count,
+        r.gpu_wait_us,
+        r.submits,
+        r.submit_us,
+        r.upload_us,
+        r.pipelines_made,
+        r.pipeline_us,
         r.shader_bind_commands,
         r.shader_redundant_binds,
         r.shader_distinct_programs,

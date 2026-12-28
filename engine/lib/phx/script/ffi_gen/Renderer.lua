@@ -25,6 +25,11 @@ function Loader.defineType()
             uint64          Renderer_StatsFrameTimeUs       (Renderer*);
             uint64          Renderer_StatsRecvWaitUs        (Renderer*);
             uint64          Renderer_StatsPresentWaitUs     (Renderer*);
+            uint64          Renderer_StatsGpuWaitUs         (Renderer*);
+            uint64          Renderer_StatsSubmits           (Renderer*);
+            uint64          Renderer_StatsSubmitUs          (Renderer*);
+            uint64          Renderer_StatsUploadUs          (Renderer*);
+            uint64          Renderer_StatsPipelineUs        (Renderer*);
             uint64          Renderer_StatsFrameCount        (Renderer*);
             uint64          Renderer_StatsCommands          (Renderer*);
             uint64          Renderer_StatsMainWaitUs        (Renderer const*);
@@ -66,6 +71,8 @@ function Loader.defineType()
             void            Renderer_SetSpaceHaze           (Renderer*, float strength);
             void            Renderer_SetSkyBrightness       (Renderer*, float brightness);
             void            Renderer_SetPipelineCacheDir    (Renderer*, cstr dir);
+            cstr            Renderer_TakeLatePipeline       (Renderer*);
+            void            Renderer_WarmPipelineFor        (Renderer*, uint32 pipeline, cstr targets, bool meshes);
             void            Renderer_SetStarLight           (Renderer*, Vec3f const* color);
             void            Renderer_SetShaderTime          (Renderer*, float seconds);
             void            Renderer_SetEnvironment         (Renderer*, TexCube const* envMap, TexCube const* irMap);
@@ -92,6 +99,11 @@ function Loader.defineType()
                 statsFrameTimeUs       = libphx.Renderer_StatsFrameTimeUs,
                 statsRecvWaitUs        = libphx.Renderer_StatsRecvWaitUs,
                 statsPresentWaitUs     = libphx.Renderer_StatsPresentWaitUs,
+                statsGpuWaitUs         = libphx.Renderer_StatsGpuWaitUs,
+                statsSubmits           = libphx.Renderer_StatsSubmits,
+                statsSubmitUs          = libphx.Renderer_StatsSubmitUs,
+                statsUploadUs          = libphx.Renderer_StatsUploadUs,
+                statsPipelineUs        = libphx.Renderer_StatsPipelineUs,
                 statsFrameCount        = libphx.Renderer_StatsFrameCount,
                 statsCommands          = libphx.Renderer_StatsCommands,
                 statsMainWaitUs        = libphx.Renderer_StatsMainWaitUs,
@@ -145,6 +157,8 @@ function Loader.defineType()
                 setSpaceHaze           = libphx.Renderer_SetSpaceHaze,
                 setSkyBrightness       = libphx.Renderer_SetSkyBrightness,
                 setPipelineCacheDir    = libphx.Renderer_SetPipelineCacheDir,
+                takeLatePipeline       = libphx.Renderer_TakeLatePipeline,
+                warmPipelineFor        = libphx.Renderer_WarmPipelineFor,
                 setStarLight           = libphx.Renderer_SetStarLight,
                 setShaderTime          = libphx.Renderer_SetShaderTime,
                 setEnvironment         = libphx.Renderer_SetEnvironment,

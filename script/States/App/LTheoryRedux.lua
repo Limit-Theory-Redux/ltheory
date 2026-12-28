@@ -1486,6 +1486,9 @@ function LimitTheoryRedux:maxFps()
     if not menu then return 0 end
     -- A held button drags something (a slider, the map): it keeps up with the cursor at the screen's rate.
     if Input:mouse():isDown(MouseControl.Left) then return HELD_FPS end
+    -- Over the living scene (a wing led from close by) the map is play, not a menu.
+    local map = self.mapMode == 2 and not GameState.paused and self.gameMap
+    if map and map:worldAlpha() > 0 then return HELD_FPS end
     return Config.render.general.menuFps
 end
 

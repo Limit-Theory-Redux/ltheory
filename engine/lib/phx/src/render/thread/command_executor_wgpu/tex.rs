@@ -319,6 +319,7 @@ impl WgpuCommandExecutor {
             return;
         }
         self.flush_for_write();
+        let started = Instant::now();
         // `write_texture` repacks rows itself: no 256-byte alignment needed.
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -343,6 +344,7 @@ impl WgpuCommandExecutor {
                 depth_or_array_layers: d,
             },
         );
+        self.frame_counters.upload_us += started.elapsed().as_micros() as u64;
     }
 
     /// `SetTexel1D/2DByResource`: one texel of level 0, as floats.
@@ -365,6 +367,7 @@ impl WgpuCommandExecutor {
             _ => Cow::Owned(texel),
         };
         self.flush_for_write();
+        let started = Instant::now();
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
@@ -388,6 +391,7 @@ impl WgpuCommandExecutor {
                 depth_or_array_layers: 1,
             },
         );
+        self.frame_counters.upload_us += started.elapsed().as_micros() as u64;
     }
 
     /// Replace the single-level texture `id` by one with a full mip chain (same

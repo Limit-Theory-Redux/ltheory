@@ -483,12 +483,13 @@ function Style.showRow(id, index)
 end
 
 ---Ends a list begun with `Style.beginList`. When not every row shows, a foot under it says which do,
----with buttons to page through them.
+---with buttons to page through them. A list one of its own rows reset (`Style.resetList`: what it does
+---closed the page) has none.
 ---@param id string
 function Style.endList(id)
     Gui:endContainer()
     local list = lists[id]
-    if list.room >= list.count then return end
+    if not list or list.room >= list.count then return end
     local last = math.min(list.count, list.scroll + list.room)
     Style.rule()
     Gui:beginHorizontalContainer()
