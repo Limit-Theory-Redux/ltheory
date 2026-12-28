@@ -8,15 +8,14 @@ Config.render.postFx = {
     -- (filter/bloomcomposite): `radius` the blur's taps at a quarter of the resolution; `spread` how much
     -- of the blur's colour spreads into dark parts; `haze` the geometric average with the blur where it
     -- is dark (a soft haze that keeps detail); `glow` the HDR glow round bright light (the blur by its
-    -- luminance^1.5, added over the three rounds), its hue pulled toward `glowTint` by its 4th value; none
-    -- but in the Limit Theory look (LookConfig).
+    -- luminance^1.5, added over the three rounds), its hue pulled toward `glowTint` by its 4th value.
     bloom = {
         enable   = true,
         radius   = 128,
-        spread   = 0.15,
+        spread   = 0.20,
         haze     = 0.10,
-        glow     = 0.0,
-        glowTint = { 0.1, 0.3, 1.0, 0.4 }
+        glow     = 0.4,
+        glowTint = { 0.1, 0.3, 1.0, 0.12 }
     },
     -- The streaks an anamorphic lens draws out of small, very bright lights (RenderCoreSystem:streak):
     -- `threshold` the exposed luminance one starts at, `most` the most a pixel gives, `stretch` how far they
@@ -76,10 +75,10 @@ Config.render.postFx = {
         -- `points` at the screen's bottom-left, moving by `across` to the right edge, `up` to the top and
         -- `diagonal` times sqrt(u v). An identity curve is 0.25, 0.5, 0.75. Josh Parnell's points: blue
         -- shadows (lifted, more at the bottom), an S-curve on red, highlights warmer toward the top right.
-        -- `strength` blends it in (0 none, 1 his). Off but in the Limit Theory look (LookConfig).
+        -- `strength` blends it in (0 none, 1 his): a hint of it here, more in the Limit Theory look (LookConfig).
         splitTone = {
-            enable   = false,
-            strength = 1.0,
+            enable   = true,
+            strength = 0.35,
             points   = { { 0.25, 0.20, 0.35 }, { 0.40, 0.50, 0.50 }, { 0.80, 0.80, 0.80 } },
             across   = { { 0.00, 0.10, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 } },
             up       = { { 0.00, 0.00, -0.15 }, { 0.00, -0.20, 0.00 }, { 0.20, 0.00, 0.00 } },
@@ -129,10 +128,10 @@ Config.render.postFx = {
         centreWeight   = 2.0,   -- a cell's extra weight at the middle of the view over one at its edge
         evMin          = -4.5,  -- the darkest exposure (a star's disc filling the view)
         evMax          = 5.0,   -- the brightest (a night side up close: dark, but there)
-        spaceEvMax     = 1.0,   -- the brightest in space: a dark rock up close is brightened this much and no more,
-                                -- so space looks alike near it and far from it..
-        groundLo       = 0.2,   -- ..up to a planet's disc of this radius in view (heights of the view), going to evMax
-        groundHi       = 0.6,   -- at this one: it fills the view
+        spaceEvMax     = 0.75,  -- the brightest in space: a dark rock up close is brightened this much and no more,
+                                -- so space looks alike near it and far from it, and stays black..
+        groundLo       = 0.5,   -- ..up to a planet's disc of this radius in view (heights of the view), going to evMax
+        groundHi       = 1.0,   -- at this one: it fills the view
         tauBright      = 0.6,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
         tauDark        = 4.0,   -- ..and to a darker one: the eye is slower to adapt to the dark
         -- The night look (the Purkinje shift): the rods' grey, tinted blue, over the dim parts of the scene
@@ -163,10 +162,10 @@ Config.render.postFx = {
         preExposure = 1.2,
         temperature = -0.05,
         tint        = 0.0,
-        saturation  = 0.82,
-        contrast    = 1.0,
+        saturation  = 1.0,
+        contrast    = 1.05, -- space is black between the clouds
         brightness  = 0.005,
-        vibrance    = 0.125,
+        vibrance    = 0.2,
         lift        = { 0.0, 0.0, 0.01 },
         gamma       = { 1.0, 1.0, 1.0 },
         gain        = { 1.0, 1.0, 1.0 }
@@ -175,8 +174,8 @@ Config.render.postFx = {
     -- vignette pass after it (the original game's: a bright light near a corner still shows through)
     vignette = {
         enable      = true,
-        strength    = 0.35,
-        hardness    = 17.0,
+        strength    = 0.3,
+        hardness    = 7.0,
         beforeCurve = false
     },
     fxaa = {
@@ -195,6 +194,7 @@ Config.render.postFx = {
     -- `enable` is the player's Film Grain setting (Settings > Graphics), which no look sets: off, no look has grain.
     film = {
         enable = true,
-        grain  = 0.0
+        grain  = 0.0,
+        grainSize = 1.0 -- pixels: as fine as the screen
     }
 }

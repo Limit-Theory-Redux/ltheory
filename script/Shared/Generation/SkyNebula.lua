@@ -168,7 +168,7 @@ function SkyNebula.Create(shape, res, strength, sun)
     local level = (USUAL_LIGHT / math.max(meanLight(small), 1e-6)) ^ LEVELLING
     small:free()
     shape.brightness = shape.strength * strength * Math.Clamp(level, DARKEST, BRIGHTEST)
-    p.skyBack.w, p.skyFloor = shape.brightness, shape.floor * strength
+    p.skyBack.w, p.skyFloor = shape.brightness, shape.floor * strength * Config.gen.skyFloor
     if sun then set(p.skySun, sun.x, sun.y, sun.z, 1) end
 
     p.onlyThrough = 1

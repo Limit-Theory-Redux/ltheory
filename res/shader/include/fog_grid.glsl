@@ -21,7 +21,7 @@
 const int fogGridSlices = 64;
 const int fogGridTilesX = 8;
 const int fogGridTilesY = 8;     // fogGridSlices / fogGridTilesX
-const float fogGridNear = 16.0;  // world units: slices start about this thick (ships are a hundredth of a unit)
+const float fogGridNear = 4.0;   // world units: the first slice is a sixth of this thick (ships are a hundredth of a unit)
 const float fogGridFar = 2.0e5;  // world units: where the last slice ends (the local clouds' reach)
 
 // The slice coordinate (0..fogGridSlices) of a distance from the eye.

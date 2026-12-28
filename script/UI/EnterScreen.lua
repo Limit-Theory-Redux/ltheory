@@ -3,6 +3,7 @@ local MapStyle = require("Modules.Map.MapStyle")
 local LocalHistory = require("Shared.History.LocalHistory")
 local HistoryTimelapse = require("UI.HistoryTimelapse")
 local PromptLine = require("UI.PromptLine")
+local Shade = require("UI.Shade")
 local ease = require("Modules.Cameras.Managers.CinematicShot").ease
 
 local C, F = MapStyle.Color, MapStyle.Font
@@ -33,12 +34,13 @@ local OUT, IN, SMOOTH_FRAME, DARK_FRAMES, DARK_MOST = 0.8, 1.4, 0.05, 4, 1.5
 
 -- The story's column in design pixels: its left edge and width, the lines' sizes and heights.
 local LEFT, WIDTH, INDENT = 96, 640, 60
-local SHADE_STRIPS, SHADE_TO, SHADE_DARK = 48, 0.6, 0.94
+local SHADE_TO, SHADE_DARK = 0.6, 0.94
 local ROW_GAP = 26
 -- The galaxy darkens under the prompt too, from here down, as a share of the window's height.
 local FOOT_FROM, FOOT_DARK = 0.68, 0.85
 
 local shade = Color(0, 0, 0, 1)
+local sideShade, footShade ---@type Tex2D|nil, Tex2D|nil
 
 ---The screen New Game ends on (doc/script/history.md): the view moves in on the start system and the
 ---systems in reach of it stay lit; beside them, line by line, what the history left there (`LocalHistory`),
@@ -287,17 +289,12 @@ end
 function EnterScreen:drawStory(w, h, label, fraction)
     self:layout(w, h)
     -- The story's side of the galaxy darkened, so it reads.
-    local strip = w * SHADE_TO / SHADE_STRIPS
-    for i = 0, SHADE_STRIPS - 1 do
-        shade.a = SHADE_DARK * self.moved * (1 - ease((i + 0.5) / SHADE_STRIPS))
-        DrawEx.SimpleRect(floor(i * strip), 0, floor((i + 1) * strip) - floor(i * strip), h, shade)
-    end
-    strip = h * (1 - FOOT_FROM) / SHADE_STRIPS
-    for i = 0, SHADE_STRIPS - 1 do
-        shade.a = FOOT_DARK * self.moved * ease((i + 0.5) / SHADE_STRIPS * 1.4)
-        local top = floor(h * FOOT_FROM + i * strip)
-        DrawEx.SimpleRect(0, top, w, floor(h * FOOT_FROM + (i + 1) * strip) - top, shade)
-    end
+    sideShade = sideShade or Shade.make(function(t) return 1 - ease(t) end)
+    footShade = footShade or Shade.make(function(t) return ease(t * 1.4) end, true)
+    shade.a = SHADE_DARK * self.moved
+    Shade.draw(sideShade, 0, 0, w * SHADE_TO, h, shade)
+    shade.a = FOOT_DARK * self.moved
+    Shade.draw(footShade, 0, h * FOOT_FROM, w, h * (1 - FOOT_FROM), shade)
     local named = { [self.system] = true }
     for _, line in ipairs(self.lines) do
         local since = self.age - line.at

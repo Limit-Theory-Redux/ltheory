@@ -690,6 +690,43 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach, ringsOnly)
     return fields
 end
 
+---@class AsteroidGravelDust
+---@field x number @field y number @field z number the field's middle, relative to the point
+---@field radius number how far out its dust reaches
+---@field height number how far up and down
+---@field seed number
+---@field share number how thick it is, 0..1
+---@field dist number
+
+-- A dense field of this many rocks and more has all its dust.
+local FULL_DUST_ROCKS = 3000
+
+--- The dust of the dense fields of rocks (`DenseFieldLayout`) near a point, nearest first, at most `maxCount`: the
+--- space fog draws it (light/fog_fill's `gravelDust`).
+---@param pos Position
+---@param maxCount integer
+---@param reach number world units from a field's edge
+---@return AsteroidGravelDust[]
+function AsteroidFieldSystem:gravelDust(pos, maxCount, reach)
+    local list = {}
+    for entity, field in Registry:view(CelestialComponents.DenseField) do
+        local spec = field:getSpec()
+        local ox, oy, oz = AsteroidFieldSystem.originOf(entity)
+        local x, y, z = ox - pos.x, oy - pos.y, oz - pos.z
+        local radius = ScaleConfig:toGameUnits(spec.radiusM, "starSystem")
+        local dist = math.sqrt(x * x + y * y + z * z) - radius
+        -- As thick as its rocks are many: a handful round a station raise none
+        local share = math.min(1, spec.count / FULL_DUST_ROCKS)
+        if dist < reach and share > 0.1 then
+            list[#list + 1] = { x = x, y = y, z = z, radius = 1.25 * radius, seed = spec.seed % 97, dist = dist,
+                share = share, height = 1.6 * ScaleConfig:toGameUnits(spec.thickM, "starSystem") }
+        end
+    end
+    table.sort(list, function(a, b) return a.dist < b.dist end)
+    for i = #list, maxCount + 1, -1 do list[i] = nil end
+    return list
+end
+
 ---@class AsteroidDustBand
 ---@field x number @field y number @field z number the field's origin, relative to the point
 ---@field nx number @field ny number @field nz number its plane's normal

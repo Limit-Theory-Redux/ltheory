@@ -382,9 +382,14 @@ SettingsRows.graphics = {
     pictured(slider("render", "spaceHaze", "Space haze", { 0, 2, 0.05 },
         "How thick the haze between you and distant things is: how far planets, stations and ships sink into the "
             .. "nebula's colour. In the picture: the far ship.")),
+    slider("render", "hazeGlow", "Light in the haze", { 0, 2, 0.05 },
+        "How brightly explosions, fires and engines light up the haze around them. 0% turns it off."),
     pictured(slider("render", "nebulaBrightness", "Nebula brightness", { 0.2, 2, 0.05 },
         "How bright the nebulae far behind a star system are, and the light they cast on everything. Changes at "
             .. "once; the stars keep their brightness. The picture's sky is one system's: the colour differs.")),
+    slider("render", "nebulaContrast", "Nebula contrast", { 0, 2, 0.05 },
+        "How far apart the bright gas and the dark lanes of the sky are: higher is blacker between the clouds, 0% an "
+            .. "even veil of light."),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "

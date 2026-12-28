@@ -120,7 +120,7 @@ float strikeLight(int k, vec3 V, float t0, float t1, float pixel) {
     float d = stormSoft(k, u, across).x;
     if (d <= 1e-4) continue;
     d *= stormFine(k, u, across);
-    light += through(t - t0) * d * flash * stormThroughHaze(t) * dt;
+    light += through(t - t0) * d * flash * spaceHazeThrough(t) * dt;
   }
   return light / unit;
 }
@@ -144,7 +144,7 @@ void main() {
   readDepth(k, V, t0);
 
   // What stands in front of the storm hides it
-  float hazeT = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
+  float hazeT = spaceHazeThrough(t0);
   float front = clamp(fogAt(uv, t0).a / hazeT, 0.0, 1.0);
   float pixel = 2.0 / (grid.x * mProj[1][1]);
   outColor = vec4(strikeTint.rgb * (strikeLight(k, V, t0, t1, pixel) * front), 1.0);

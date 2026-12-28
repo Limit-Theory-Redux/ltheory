@@ -283,6 +283,8 @@ local function fill(block, wormhole, quality)
     wormhole:look(look)
     free[0], free[1], free[2], free[3] = depthOf(wormhole), look.calm, look.fray, look.pale
     free[4] = wormhole.nature and 1 or 0
+    -- How the star lights the sky seen through it (include/space_fog spaceSkyLit)
+    free[8], free[9], free[10], free[11], free[12], free[13], free[14], free[15] = RenderCoreSystem:skyLook()
     user[0], user[1], user[2], user[3] = shape.x, shape.y, shape.z, wormhole:radius()
     user[4], user[5], user[6], user[7] = frame.f.x, frame.f.y, frame.f.z, wormhole.time % 1000
     user[8], user[9], user[10], user[11] = frame.r.x, frame.r.y, frame.r.z, wormhole.seed
@@ -301,8 +303,8 @@ local target, gasBlock, openingBlock
 ---@param wormhole OwnWormhole
 local function drawOver(wormhole)
     local core, quality = RenderCoreSystem, RenderCoreSystem:travelVolumeQuality()
-    local noise, detail, sky = core:fogNoise(), core.litDetail, core.litSky
-    if not noise or not detail or not sky then return end
+    local noise, detail = core:fogNoise(), core.litDetail
+    if not noise or not detail then return end
     local w = math.max(1, math.ceil(core.ssResX / quality.resolution))
     local h = math.max(1, math.ceil(core.ssResY / quality.resolution))
     if not target or target.w ~= w or target.h ~= h then
@@ -330,7 +332,6 @@ local function drawOver(wormhole)
         scene:mipView(0), Samplers.LinearClamp,      -- texScene
         target.tex:mipView(0), Samplers.LinearClamp, -- texGas
         detail:mipView(0), Samplers.LinearClamp,     -- texDetail
-        sky:mipView(0), Samplers.LinearClamp,        -- texSky
         noise:view(), Samplers.LinearMipRepeat)      -- fogNoise
     openingBlock = openingBlock or shader:blockType("DrawBlock")
     fill(pass:alloc(openingBlock), wormhole, quality)

@@ -49,8 +49,8 @@ void main() {
   // Softer where it is squeezed.
   float squeeze = clamp(kEinstein * kEinstein / max(r * r, 0.02), 0.0, 24.0);
   vec3 sky = skyBrightness * linear(textureLod(envMap, d, skyLod(0.5 + log2(1.0 + squeeze))).rgb);
-  // Under the haze that lies over the backdrop everywhere.
-  sky = mix(sky, spaceBackdropHaze(d), spaceSkyHaze);
+  // Behind the haze that lies before the backdrop everywhere.
+  sky = mix(sky, spaceVeil(d, skyBrightness), spaceFogMax);
 
   // The mist: slow billows that hardly move, denser toward the middle, where nothing is seen through it.
   at /= max(width, 1e-3);

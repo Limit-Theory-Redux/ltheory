@@ -114,7 +114,8 @@ void main() {
   }
 
   vec3 c = vec3(0.0);
-  float edge = 1.0 - smoothstep(0.55, 0.95, d / halo);
+  // It thins to nothing over the whole shell: a fade near the shell's end would show as a circle.
+  float edge = sq(clamp((0.97 * halo - d) / (0.97 * halo - 1.0), 0.0, 1.0));
 
   if (activity > 0.0 && envelope < 0.5) {
     float m = abs(f.y);
