@@ -132,10 +132,10 @@ local function render(_, blendMode)
     plumeList:reset()
     flareList:reset()
     -- A ship asleep (`DormantShipSystem`) has no flight controls and shows none.
-    local count, ships, datas, inputs = Registry:listOf(Constructs.ShipData, Constructs.ControlInput)
+    local count, ships, shipData, inputs = Registry:listOf(Constructs.ShipData, Constructs.ControlInput)
     for i = 1, count do
         local ship = ships[i]
-        local meta = datas[i]:getGenerationMetadata()
+        local meta = shipData[i]:getGenerationMetadata()
         local exhausts = meta and meta.exhausts
         local rbc = exhausts and #exhausts > 0 and not ship:get(Salvage.Burnt) and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
