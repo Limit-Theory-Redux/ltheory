@@ -26,6 +26,8 @@ Up to three in a system: nearly every system a realm holds has one, a wild one l
 - The first lies 1,000 to 3,000 km from the station most ships pass (the first by the innermost planet that
   has one), further out from the planet than the station. The mine is in its middle, by that planet, with its
   ore field round it. A lane 1.5 km wide leads from the mine toward the station, free of rocks.
+  Missions mark that field at the ore rock nearest the mine (`OreField.mark`): from the mine itself a pulse
+  reaches none.
 - The others lie by a planet, with neither station nor ore.
 - Each keeps 300 km and more off planets, moons and stations; one that finds no room is left out, and the mine
   then stands where it was planned.

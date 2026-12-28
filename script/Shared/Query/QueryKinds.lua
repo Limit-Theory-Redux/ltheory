@@ -403,7 +403,8 @@ QueryKinds.register("field", {
         return spec and { index = index, spec = spec } or nil
     end,
     props = {
-        position = { type = "position", get = function(f) local c = f.spec.centre return Position(c[1], c[2], c[3]) end },
+        -- Where its ore is.
+        position = { type = "position", get = function(f) return M("Shared.Helpers.OreField").mark(f.spec) end },
         -- As the player knows it: the name it has (`NamedPlaces`) once surveyed.
         name = { type = "string", get = function(f)
             local known = QueryKinds.knownLevel("field", f) >= M("Shared.Definitions.DiscoveryDefs").Level.Surveyed

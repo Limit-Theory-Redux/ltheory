@@ -105,6 +105,30 @@ function OreField.layOut(rng, spec)
     return placed
 end
 
+-- Where a field with a free middle is marked, relative to it, by its spec: the rocks are laid out once.
+---@type table<table, { x: number, y: number, z: number }>
+local marks = setmetatable({}, { __mode = "k" })
+
+---Where to fly to for a field's ore: its middle, or, where the middle is kept free (a mine stands there, and
+---its rocks may be further off than a pulse carries), the rock nearest it.
+---@param spec table One of `SpawnerSystem.fields`
+---@return Position
+function OreField.mark(spec)
+    local c = spec.centre
+    if not spec.keepOut then return Position(c[1], c[2], c[3]) end
+    local at = marks[spec]
+    if not at then
+        local least = math.huge
+        at = { x = 0, y = 0, z = 0 }
+        for _, p in ipairs(OreField.layOut(RNG.Create(spec.seed), spec)) do
+            local d = p.x * p.x + p.y * p.y + p.z * p.z
+            if d < least then at, least = p, d end
+        end
+        marks[spec] = at
+    end
+    return Position(c[1] + at.x, c[2] + at.y, c[3] + at.z)
+end
+
 ---The rocks of a field (`layOut`), with their bodies in `world`.
 ---@param world Physics
 ---@param rng RNG
