@@ -119,7 +119,8 @@ float gasAlong(vec3 V, vec3 C, float L, float scene) {
   float threads = (0.15 + 2.2 * pow2(smoothstep(0.3, 0.85, 0.6 * rays + 0.4 * hair))) * knots;
   // Looking along them they run into one another
   float d = exp(-h * h) * mix(0.35, threads, smoothstep(0.06, 0.45, den));
-  return met * fromAfar(1.5 * t / L) * d * exp(-sl * 1.5) / (0.12 + pow(sl, 0.5)) * smoothstep(0.0, 0.004, sl) / sqrt(max(den, 0.25));
+  float along = exp(-sl * 1.5) / (0.12 + pow(sl, 0.5)) * smoothstep(0.0, 0.004, sl);
+  return met * fromAfar(1.5 * t / L) * d * along / sqrt(max(den, 0.25));
 }
 
 void main() {

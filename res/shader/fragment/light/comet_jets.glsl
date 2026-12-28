@@ -53,7 +53,10 @@ void main() {
 
   vec3 light = ubo_starLight.xyz * kDust * (0.35 + 0.65 * phase(-dot(V, a), 0.32)), sum = vec3(0.0);
   float T = 1.0;
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  // Four pixels of a square start their steps a quarter apart: the upsampling weighs the four alike wherever it
+  // looks, so together they are as good as four times the steps, with no pattern left.
+  ivec2 cell = ivec2(gl_FragCoord.xy) & 1;
+  float jitter = 0.125 + 0.25 * float((cell.x ^ cell.y) + 2 * cell.y);
   float share = 6.5 / most;
   for (int i = 0; i < 260; i++) {
     if (float(i) >= most || t >= end || T < 0.02) break;
@@ -78,23 +81,25 @@ void main() {
       for (int k = 0; k < kJets; k++) {
         jets += exp(-max(1.0 - dot(from, ways[k]), 0.0) * looks[k].x) * looks[k].y;
       }
-      // In strands of every width, the fine ones clearest by the core, with puffs going out along them
-      // (bent by the broad ones, or the noise's own lattice shows in them).
-      vec3 bent = dir + 0.05 * (textureLod(fogNoise, dir * 0.7 + 0.004 * r - seed, 0.0).rab - 0.5);
-      bent = vec3(0.80 * bent.x + 0.60 * bent.y, 0.48 * bent.y - 0.36 * bent.x + 0.80 * bent.z,
-                  0.48 * bent.x - 0.64 * bent.y + 0.60 * bent.z);
-      float strands = 0.44 * n1(bent * 1.6 + seed) + 0.38 * n1(bent * 3.7 + seed) + 0.18 * n1(bent * 6.1 - seed);
-      float puffs = 0.35 + 1.3 * smoothstep(0.3, 0.72, n1(vec3(0.09 * r) + dir * 1.3 - seed));
-      float fans = (2.1 * jets * mix(0.25, 1.0, day) + 0.07 * day) * puffs
-                 * (0.05 + 2.6 * pow2(smoothstep(0.33, 0.70, strands)));
-      ext += drawUser[2].w * fans / (r * r + 0.3 * r + 0.2) * smoothstep(0.15, 0.5, r) * smoothstep(60.0, 35.0, r);
+      float fans = 2.1 * jets * mix(0.25, 1.0, day) + 0.07 * day;
+      fans *= drawUser[2].w / (r * r + 0.3 * r + 0.2) * smoothstep(0.15, 0.5, r) * smoothstep(60.0, 35.0, r);
+      // Where nothing would show there is no noise to read
+      if (fans * r > 2e-4) {
+        // In strands of every width, with puffs going out along them. Turned, or the noise's own lattice lines up
+        // with the way to the star.
+        vec3 lie = vec3(0.80 * dir.x + 0.60 * dir.y, 0.48 * dir.y - 0.36 * dir.x + 0.80 * dir.z,
+                        0.48 * dir.x - 0.64 * dir.y + 0.60 * dir.z);
+        float strands = 0.44 * n1(lie * 1.6 + seed) + 0.38 * n1(lie * 3.7 + seed) + 0.18 * n1(lie * 6.1 - seed);
+        float puffs = 0.35 + 1.3 * smoothstep(0.3, 0.72, n1(vec3(0.09 * r) + dir * 1.3 - seed));
+        ext += fans * puffs * (0.05 + 2.6 * pow2(smoothstep(0.33, 0.70, strands)));
+      }
     }
-    if (drawUser[3].x > 0.0) {
+    float body = exp(-pow2(across / (6.0 + 0.10 * max(along, 0.0)))) * smoothstep(-6.0, 6.0, along);
+    if (drawUser[3].x * body > 0.02) {
       vec3 g = vec3(along * 0.0022, dot(q, u) * 0.045, dot(q, v) * 0.045);
       g.yz += 0.10 * (textureLod(fogNoise, vec3(g.x * 0.5, g.yz * 0.133) + seed, 0.0).ra - 0.5);
       float d = 0.55 * n1(g + seed) + 0.30 * n1(g * vec3(2.3, 4.1, 4.1) - seed) + 0.15 * n1(g * vec3(9.0, 23.0, 23.0));
       d = pow2(smoothstep(0.40, 0.80, d));
-      float body = exp(-pow2(across / (6.0 + 0.10 * max(along, 0.0)))) * smoothstep(-6.0, 6.0, along);
       ext += 0.02 * drawUser[3].x * d * body * smoothstep(1.0, 0.7, r / drawUser[1].w);
     }
     if (ext > 0.0) {

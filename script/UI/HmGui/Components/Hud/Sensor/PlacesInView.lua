@@ -1,5 +1,5 @@
 -- In the view: the places of the star system the player knows, however far (the `places` feed): stars, planets,
--- moons, stations and gates, each with its map icon where it is on the screen, a star with a ring round it. What the
+-- moons, stations, gates and a big sight, each with its map icon where it is on the screen, a star with a ring round it. What the
 -- sensor marks itself is left to its marks while they show. The nearest few have their name in faint words, and a
 -- place near the middle of the view, where the pilot looks, its name and distance in clear ones. While the cursor is
 -- free, all that shows is clear: it is there to be pointed at.
@@ -18,6 +18,7 @@ local KINDS = {
     planet = { icon = "planet-rocky", size = 16, order = 2 },
     station = { icon = "station", size = 15, order = 3 },
     gate = { icon = "warp-gate", size = 16, order = 3 },
+    sight = { icon = "asteroid", size = 16, order = 3 },
     moon = { icon = "planet-rocky", size = 10, order = 4 },
 }
 -- A place's icon fades out as the place itself grows on the screen between these radii, its words between `fade`

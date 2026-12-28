@@ -309,7 +309,7 @@ A system the player has been to opens on the map as they last saw it (`MapRememb
 it, press F on it, or close in on it with the wheel. It takes the place of the player's own system
 (`MapView.away`), and the title says how long ago it was last seen.
 
-- **Shown**: the star, planets and moons with their orbits, belts, gates, and the stations, ore fields,
+- **Shown**: the star, planets and moons with their orbits, belts, gates, and the stations, big sight, ore fields,
   located signals and wrecks the player knew. The bodies are where they are now: a system the player
   is not in does not run. The rest may have changed since, so it is dimmed.
 - **Not shown**: ships, what a station trades, what a field's rocks still hold, colonies, traffic, the

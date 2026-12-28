@@ -90,8 +90,10 @@ local function planComet(seed, star, orbits)
         comet = {
             away = { away.x, away.y, away.z }, side = { side.x, side.y, side.z },
             length = math.max(least[1] * AU, math.min(least[2] * AU, draw("tailShare") * out)),
-            shape = draw("shape"), surface = RuleEvaluator.evaluateAll(stream(seed, 4), rules.surface, "sights.comet.surface"),
-            quantity = draw("quantity"), dust = draw("dust"), ion = draw("ion"), coma = draw("coma"), jets = draw("jets"),
+            shape = draw("shape"),
+            surface = RuleEvaluator.evaluateAll(stream(seed, 4), rules.surface, "sights.comet.surface"),
+            quantity = draw("quantity"),
+            dust = draw("dust"), ion = draw("ion"), coma = draw("coma"), jets = draw("jets"),
         },
     }
 end

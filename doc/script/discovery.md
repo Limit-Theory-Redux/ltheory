@@ -60,7 +60,7 @@ discovery feels; a body's ranges also grow with its size against the system's me
 
 - **Passive.** Each thing within its kind's `passive` range of the player's ship is Detected, with a
   search area that shrinks the nearer it is (`fuzzAt`); within `locate` it is Located. The star is
-  Located from anywhere in its system.
+  Located from anywhere in its system, and a [big sight](big-sights.md) Detected from anywhere in it.
 - **System scan (H).** Charges for `Scan.chargeS`, then pulses: every thing within `Scan.radius`
   reach is Detected (Located when very near), the star always Located, and the system's things are
   counted by kind. Then it cools down. Reports `SystemScanned`.

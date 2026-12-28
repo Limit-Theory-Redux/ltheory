@@ -13,7 +13,7 @@ local CometRenderer = {}
 -- How far the jets are marched (core radii), from how near they show and from how near in full.
 local REACH, JETS_FROM, JETS_FULL = 90, 1500, 300
 -- The most steps of a ray through them, for each the travel drive's gas takes at the same quality.
-local STEPS = 8
+local STEPS = 5
 -- The coma: how far out it is thick, as a share of the distance the eye is at, in core radii at least and in tail
 -- lengths at most; and how strong it is close by, where the eye is in it, over from how far.
 local COMA_SEEN, COMA_LEAST, COMA_MOST = 0.04, 8, 0.026
