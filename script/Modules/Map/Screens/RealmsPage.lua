@@ -3,6 +3,7 @@ local MapData = require("Modules.Map.MapData")
 local MapScroll = require("Modules.Map.MapScroll")
 local MapStyle = require("Modules.Map.MapStyle")
 local NewsPicture = require("Modules.Map.Screens.News.NewsPicture")
+local SeatPicture = require("Modules.Diplomacy.Managers.SeatPicture")
 local ScreenKit = require("Modules.Map.Screens.ScreenKit")
 local RealmFacts = require("Shared.Diplomacy.RealmFacts")
 local Standing = require("Shared.Diplomacy.Standing")
@@ -26,6 +27,8 @@ local Icon = require("UI.HmGui.Views.Gameplay.Docked.Style").Icon
 -- The list's share of the width, and the design pixels between the two panels.
 local SHARE, BETWEEN = 0.425, 18
 local CHIPS, LINE, PICTURE = 46, 62, 230
+-- The dark band over the picture's lower part that the realm's name is on.
+local BAND = 74
 -- An emblem's size in the list and at the head of a realm's page, in design pixels.
 local MARK, HEAD = 44, 62
 
@@ -185,7 +188,7 @@ RealmsPage.chip = chip
 
 ---Gets the page ready for this frame; returns where the map stays bright.
 ---@param overlay MapOverlay
----@return number x, number y, number w, number h
+---@return number|nil x, number|nil y, number|nil w, number|nil h
 function RealmsPage.window(overlay, x, y, w, h)
     local history = live()
     local model = history.system and history:model()
@@ -194,9 +197,16 @@ function RealmsPage.window(overlay, x, y, w, h)
     local left, right = split(w)
     local rx, ph = x + left + (w - left - right), math.floor(PICTURE * MapStyle.scale)
     local page = state.page
-    if page and talkScreen().realm() == page.id then return talkScreen().window(overlay, page, x, y, w) end
+    -- A talk's window has the whole map dimmed behind it.
+    if page and talkScreen().realm() == page.id then return nil end
     local seat = page and page.seat or history.system
-    NewsPicture.aim(overlay.view, { system = seat, name = "", color = C.Cyan }, rx, y, right, ph)
+    NewsPicture.aim(overlay.view, { system = seat, name = "", color = C.Cyan }, rx, y, right,
+        ph - BAND * MapStyle.scale)
+    if page then
+        -- Theirs in the player's system, when their leader lives there.
+        local here = seat == history.system and history.liveOf[page.id]
+        SeatPicture.prepare(model, page.id, page.seat, here and here.stations or nil)
+    end
     return rx, y, right, ph
 end
 
@@ -277,7 +287,7 @@ local function drawPage(overlay, page, x, y, w, h)
         local reason = page.reasons[i]
         local color = reason.good and C.UpInk or C.DownInk
         local text = MapStyle.fit(reason.text, F.Regular, 13, cw - 24 * k)
-        MapStyle.text(reason.good and "+" or "−", 15, lx + 2 * k, ly, 16 * k, rh, color, 1, F.Semibold)
+        ScreenKit.sign(lx + 2 * k, ly, rh, reason.good, color)
         MapStyle.text(text, 13, lx + 24 * k, ly, cw - 24 * k, rh, C.Ink, 1, F.Regular)
         ly = ly + rh
     end
@@ -379,9 +389,9 @@ function RealmsPage.draw(overlay, x, y, w, h)
     DrawEx.SimpleBorder(1, rx, y, right, h, MapStyle.color(C.Line))
     if page.seat then
         NewsPicture.draw(overlay.view, { system = page.seat, name = page.seatName or "", color = C.Cyan }, rx, y, right,
-            ph - 74 * k)
+            ph - BAND * k)
     end
-    DrawEx.SimpleRect(rx, y + ph - 74 * k, right, 74 * k, MapStyle.color(C.Void, 0.72))
+    DrawEx.SimpleRect(rx, y + ph - BAND * k, right, BAND * k, MapStyle.color(C.Void, 0.72))
     DrawEx.SimpleRect(rx + 24 * k, y + ph - 62 * k, 5 * k, 50 * k, colorOf(page.id))
     emblem(overlay, page.id, rx + 38 * k, y + ph - 68 * k, HEAD * k)
     local nx = rx + (50 + HEAD) * k
