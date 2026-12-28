@@ -356,8 +356,10 @@ function MapOverlay:draw(w, h)
         self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = by, w = bw, h = bh,
             action = function() self.keysOpen = not self.keysOpen end }
         if not self.keysOpen then
-            MapStyle.text("Click picks    Drag ships onto a wing or a target    Right click for more    Space next trouble    Esc stops",
-                12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
+            local hints = #PlayerFleet.selection.ids > 0
+                and "Right click sends them there    Hold right click for more    Shift+scroll height    Drag ships onto a wing or a target    Esc stops"
+                or "Click picks    Drag ships onto a wing or a target    Right click for more    Space next trouble    Esc stops"
+            MapStyle.text(hints, 12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
             return
         end
     end
@@ -698,11 +700,16 @@ function MapOverlay:drawReticles()
                 local x, y, s = at({ entry = e })
                 if x then
                     DrawEx.Ring(x, y, s + 2 * k, MapStyle.color(C.UpInk, 0.9 * far), false)
-                    -- Under a direct order about something: a line there.
-                    local target = PlayerFleet:orderTarget(e.entity)
+                    -- Under a direct order about something, or on its way to a point: a line there.
+                    local place = PlayerFleet:headingFor(e.entity)
+                    local target = not place and PlayerFleet:orderTarget(e.entity)
                     local entry = target and view:entryOf(target)
                     local tx, ty
                     if entry then tx, ty = at({ entry = entry }) end
+                    if place then
+                        tx, ty = cam:project(view:toMap(place))
+                        if tx then DrawEx.Ring(tx, ty, 4 * k, MapStyle.color(C.UpInk, 0.7 * far), false) end
+                    end
                     if tx then DrawEx.SimpleLine(x, y, tx, ty, MapStyle.color(C.UpInk, 0.45 * far), 1) end
                 end
             end
@@ -1308,8 +1315,10 @@ end
 function MapOverlay:drawPlane(onControl)
     local view = self.view
     if not view:planeShown() then return end
-    -- The close look's rings show the plane while it goes along with the lead ship.
-    if view.planeRides and view:closeAlpha() > 0.5 then return end
+    -- The close look's rings show the plane while it goes along with the lead ship: then only the point shows that the
+    -- picked ships can be sent to.
+    local rides = view.planeRides and view:closeAlpha() > 0.5
+    if rides and #PlayerFleet.selection.ids == 0 then return end
     local k, cam = MapStyle.scale, view.camera
     local accent = GameMenu.accent()
     -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
@@ -1327,7 +1336,7 @@ function MapOverlay:drawPlane(onControl)
     cell = (cell / p < 2.5 and 2 or cell / p < 5 and 5 or 10) * p
     local gx, gz = math.floor(x / cell + 0.5) * cell, math.floor(z / cell + 0.5) * cell
     local n = 4
-    for i = -n, n do
+    for i = rides and 1 or -n, rides and 0 or n do
         local fade = 1 - math.abs(i) / (n + 1)
         local col = MapStyle.color(accent, 0.6 * fade)
         local ax, ay = cam:project(gx + i * cell, py, gz - n * cell)
@@ -1350,6 +1359,12 @@ function MapOverlay:drawPlane(onControl)
     if hx then
         DrawEx.SimpleRect(hx - 3 * k, hy - 3 * k, 6 * k, 6 * k, MapStyle.color(accent, 0.9))
         MapStyle.text(view:planeText(), 10, hx + 10 * k, hy - 18 * k, 160 * k, 16 * k, accent, 0.9, F.Number)
+        -- What a right click there does.
+        local at, ships = view:moveSpot(mp.x, mp.y)
+        if at then
+            MapStyle.text(#ships == 1 and "MOVE 1 SHIP" or string.format("MOVE %d SHIPS", #ships), 10, hx + 10 * k,
+                hy + 2 * k, 160 * k, 16 * k, C.UpInk, 0.9, F.Semibold)
+        end
     end
 end
 

@@ -20,6 +20,8 @@ local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 local DOUBLE_CLICK_SECONDS = 0.35
 -- How far the pointer moves with the button held before it drags (pixels at scale 1).
 local DRAG_MIN_PX = 6
+-- How far from the star ships can be sent to a point, in radii of the system as the map frames it.
+local MOVE_REACH = 2
 -- The most characters typed into the list's search.
 local FIND_LENGTH = 24
 
@@ -310,6 +312,46 @@ return function(MapView)
             end
         end
         return items
+    end
+
+    ---The point of the active plane under the cursor that the picked ships can be sent to: none without picked
+    ---ships, outside the player's system, or far past its edge.
+    ---@param x number
+    ---@param y number
+    ---@return Position|nil at, Entity[] ships
+    function MapView:moveSpot(x, y)
+        if self.away or not self:planeShown() then return nil, {} end
+        local ships = PlayerFleet:selected()
+        if #ships == 0 then return nil, ships end
+        local mx, _, mz, at = self:cursorOnPlane(x, y)
+        if not mx then return nil, ships end
+        local cx, _, cz = self:systemCenter()
+        local reach = MOVE_REACH * (self.sysRadius or 1)
+        if (mx - cx) ^ 2 + (mz - cz) ^ 2 > reach * reach then return nil, ships end
+        return at, ships
+    end
+
+    ---Sends the picked ships to the point of the active plane under the cursor, to hold there.
+    ---@param x number
+    ---@param y number
+    ---@return boolean ordered
+    function MapView:moveShipsTo(x, y)
+        local at, ships = self:moveSpot(x, y)
+        if not at or #PlayerFleet:command(ships, "move", at).ordered == 0 then return false end
+        PlayerAssets:rebuild()
+        return true
+    end
+
+    ---The menu row that sends the picked ships to a point; nil when none is picked.
+    ---@param at Position
+    ---@return { [1]: string, [2]: fun() }|nil
+    function MapView:moveRow(at)
+        local ships = PlayerFleet:selected()
+        if #ships == 0 then return nil end
+        return { string.format("Move here (%s)", shipsText(#ships)), function()
+            PlayerFleet:command(ships, "move", at)
+            PlayerAssets:rebuild()
+        end }
     end
 
     ---The picked ships a menu on `entry` can send to it: none when it is one of them.
