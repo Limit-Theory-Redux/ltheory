@@ -21,7 +21,7 @@ end
 ---@param profile FlightProfile
 ---@return number Force in gameunits
 function FlightProfileHelper.steeredThrust(profile)
-    return math.min(profile.thrustForward, profile.thrustReverse)
+    return (math.min(profile.thrustForward, profile.thrustReverse))
 end
 
 ---The travel drive's multiplier in open space, of the ship's top speed: the drive's cap of the profile's

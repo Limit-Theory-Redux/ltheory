@@ -138,6 +138,15 @@ a level. The levels are data, in `StandingDefs`:
   - The player's own contracts, and their faction's, ask for no standing.
   - The planner's snapshot marks such offers `Barred` (hauls, patrols, sweeps), as it marks stations
     `Refuses`, so the player's fleet doesn't plan them either.
+- **Warships** (`ShipTrust`, the levels in `StandingDefs.shipLevel`): a realm sells them to those it trusts.
+  - The player needs Neutral standing for a bomber or a corvette, Friendly for a frigate or a destroyer, and
+    Allied for a cruiser or a battleship. Any other ship asks for none.
+  - A shipyard sells for its own realm. In a system without one, where ships come from afar, the realm that
+    holds the system decides. Unclaimed space and the player's own shipyards ask for nothing.
+  - The Shipyard screen shows a ship the realm doesn't sell yet with the standing it takes, and a Build ship
+    or Fleet task for one can't start. Ships owned stay, and so does an order that has begun, when the
+    standing falls.
+  - Any other owner buys no warship from an enemy of its faction.
 - **Standing rises with paid work.** Every contract or bounty paid to the player
   (`ProjectManager:pay`, `payContract`) raises it by `gainStep` per `gainPer` credits, at most `gainMax`
   per payment, and the realm's liege by half as much. A whole contract finished (a bounty, a patrol, a

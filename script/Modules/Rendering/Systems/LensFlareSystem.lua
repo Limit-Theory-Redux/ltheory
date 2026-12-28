@@ -61,7 +61,7 @@ function LensFlareSystem.covered(a, b, t)
     local alpha = math.acos(Math.Clamp((t2 + a2 - b2) / (2 * t * a), -1, 1))
     local beta = math.acos(Math.Clamp((t2 + b2 - a2) / (2 * t * b), -1, 1))
     local kite = math.sqrt(math.max(0, (-t + a + b) * (t + a - b) * (t - a + b) * (t + a + b)))
-    return Math.Clamp((a2 * alpha + b2 * beta - 0.5 * kite) / (math.pi * a2), 0, 1)
+    return (Math.Clamp((a2 * alpha + b2 * beta - 0.5 * kite) / (math.pi * a2), 0, 1))
 end
 
 -- A light smaller than this (radians) is taken as this large for its cover: the flare fades over the

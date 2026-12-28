@@ -55,14 +55,27 @@ ProjectMethods.orderWaitS = 300
 ---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
 ---of one, `count(ownerId, role)` the owner's ships of the role (without its home fleet's),
 ---`order(project, data)` buys one out of the project's escrow and spawns it, returning true when it did,
----`ready(role)` whether the hulls one takes are on hand, `parts(role)` a shipyard and the parts
----`{ item, count }` those hulls take there.
+---`ready(role, ownerId)` whether the hulls one takes are on hand at a shipyard that sells to the owner,
+---`parts(role, ownerId)` such a shipyard and the parts `{ item, count }` those hulls take there.
 ---@type table|nil
 local shipyard = nil
 
 ---@param hook table { estimate, count, order }
 function ProjectMethods.setShipyard(hook)
     shipyard = hook
+end
+
+---The budget a Build ship order opens with: `budget` as far as its owner can spend it on a ship (the
+---shipyard's `spendable`), so the order leaves the owner what its working ships need. Nil when the owner has
+---nothing but that left: no order is opened until it has more.
+---@param ownerId integer
+---@param budget number
+---@return number|nil
+function ProjectMethods.shipBudget(ownerId, budget)
+    if not (shipyard and shipyard.spendable) then return budget end
+    local money, kept = shipyard.spendable(ownerId)
+    if money <= 0 and kept > 0 then return nil end
+    return math.min(budget, money)
 end
 
 ---What a ship of a kind (or a light one) costs now, a shipyard's hull or the spawner's price, or nil with nobody
@@ -281,7 +294,7 @@ local Methods = {
                 data.note = "ship built"
                 ProjectManager:finish(project, "done")
             elseif MarketplaceSystem:now() - data.orderSince > ProjectMethods.orderWaitS and shipyard.parts
-                and shipyard.parts(data.target.role) ~= nil then
+                and shipyard.parts(data.target.role, data.ownerId) ~= nil then
                 -- No hull to be had soon: its parts are supplied instead.
                 ProjectMethods.giveUpMethod(data)
             else
@@ -294,10 +307,10 @@ local Methods = {
     -- end (their escrow back) and the hull is bought.
     SupplyParts = {
         usable = function(data)
-            return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts(data.target.role) ~= nil
+            return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts(data.target.role, data.ownerId) ~= nil
         end,
         start = function(project, data)
-            local yard, parts = shipyard.parts(data.target.role)
+            local yard, parts = shipyard.parts(data.target.role, data.ownerId)
             local inventory = yard:get(Economy.Inventory)
             for _, part in ipairs(parts) do
                 local have = inventory and InventoryManager:count(inventory, part.item) or 0
@@ -309,7 +322,7 @@ local Methods = {
             data.note = string.format("supplying %d parts to %s", #parts, tostring(yard))
         end,
         step = function(project, data)
-            if not shipyard.ready(data.target.role) then return end
+            if not shipyard.ready(data.target.role, data.ownerId) then return end
             for _, childId in ipairs(data.children) do
                 local child = Registry:alive(childId)
                 local childData = child and child:get(ProjectComponent)
@@ -339,8 +352,13 @@ local Methods = {
             local now = MarketplaceSystem:now()
             if have + building < t.count and building == 0 and now >= (data.nextOrderAt or 0) then
                 data.nextOrderAt = now + ProjectMethods.orderEveryS
+                local budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(t.role) * 1.1))
+                if not budget then
+                    data.note = data.note .. ", waiting for credits"
+                    return
+                end
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
-                    fundFromOwner = true, budget = math.ceil(shipyard.estimate(t.role) * 1.1),
+                    fundFromOwner = true, budget = budget,
                     target = { role = t.role }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,
@@ -375,8 +393,13 @@ local Methods = {
             local now = MarketplaceSystem:now()
             if short and building == 0 and now >= (data.nextOrderAt or 0) then
                 data.nextOrderAt = now + ProjectMethods.orderEveryS
+                local budget = ProjectMethods.shipBudget(data.ownerId, math.ceil(shipyard.estimate(short) * 1.1))
+                if not budget then
+                    data.note = data.note .. ", waiting for credits"
+                    return
+                end
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
-                    fundFromOwner = true, budget = math.ceil(shipyard.estimate(short) * 1.1),
+                    fundFromOwner = true, budget = budget,
                     target = { role = short }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,
@@ -669,17 +692,19 @@ function ProjectMethods.register(name, method)
     Methods[name] = method
 end
 
----The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it.
+---The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it. The
+---player's own is 0.5 whoever they are: what they are careful with is theirs to say.
 ---@param ownerId integer
 ---@return number
 function ProjectMethods.cautionOf(ownerId)
     local People = require("Modules.People.Components")
     local owner = Registry:alive(ownerId)
-    local person = owner and owner:get(People.Person)
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    local person = owner and owner ~= player and owner:get(People.Person)
     if not person and owner then
         local ownership = owner:get(Economy.Ownership)
         local holder = ownership and Registry:alive(ownership:getOwner())
-        person = holder and holder:get(People.Person)
+        person = holder and holder ~= player and holder:get(People.Person)
     end
     return person and person:getTrait("caution") or 0.5
 end

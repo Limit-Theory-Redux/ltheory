@@ -16,6 +16,8 @@ local NavOrderComponent = Subclass("NavOrderComponent", Component, function(self
     self._shipId = shipId
     self._kind = kind
     self._priority = priority
+    ---@type OrderHead|nil
+    self.record = nil -- the order system's own: the order's components, looked up once
 end)
 
 ---@return EntityId

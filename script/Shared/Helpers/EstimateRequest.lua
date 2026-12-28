@@ -33,7 +33,7 @@ end
 local function sceneOf(snapshot)
     local bodies, centres = {}, {}
     for i = 1, snapshot.count do
-        local at = snapshot.frames[i].rb:getPos()
+        local at = snapshot.rigidBodies[i]:getPos()
         centres[i] = at
         local row, base = {}, (i - 1) * SystemPlanner.BODY_STRIDE + 1
         row[EstBody.X + 1], row[EstBody.Y + 1], row[EstBody.Z + 1] = at.x, at.y, at.z

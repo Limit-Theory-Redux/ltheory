@@ -13,7 +13,7 @@ local NamedPlaces = {}
 local function fields() return require("Modules.Spawning.Systems.SpawnerSystem").fields or {} end
 
 ---The ore field nearest to a signal of those no legend named yet, or nil.
----@param signal SignalComponent
+---@param signal SignalComponent|{ x: number, y: number, z: number }
 ---@return table|nil spec
 local function nearestUnnamed(signal)
     local best, nearest
@@ -27,16 +27,22 @@ local function nearestUnnamed(signal)
     return best
 end
 
----Names the live system's ore fields: each battle remembered here, in the order of the legends, gives its
----admiral's name to the nearest field without one.
+---Names the live system's ore fields: each battle remembered here and each honour of the player's, in the order
+---of the legends, gives its name to the nearest field without one.
 ---@param model CivModel
 ---@param placed Entity[] The system's signals
-function NamedPlaces.nameFields(model, placed)
+---@param here integer|nil The history's system
+function NamedPlaces.nameFields(model, placed, here)
     local signals = {}
     for _, entity in ipairs(placed) do
         local signal = entity:get(Discovery.Signal)
         local legend = signal.legend and model.legends[signal.legend]
         if legend and legend.kind == Legends.Kind.Battle then signals[#signals + 1] = signal end
+    end
+    for _, legend in ipairs(here and Legends.at(model, here) or {}) do
+        if legend.kind == Legends.Kind.Honour and legend.notable and legend.at then
+            signals[#signals + 1] = { legend = legend.id, x = legend.at[1], y = legend.at[2], z = legend.at[3] }
+        end
     end
     table.sort(signals, function(a, b) return a.legend < b.legend end)
     for _, signal in ipairs(signals) do

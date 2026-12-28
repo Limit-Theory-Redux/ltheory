@@ -8,7 +8,7 @@ local Projects = require("Modules.Projects.Components")
 
 local projectData = SaveTypes.plainWith(
     { "station", "store", "ward", "entity", "wreck", "ownerId", "parentId", "wardId", "stationId",
-        "projectId", "attacker", "savedBy", "takenBy" },
+        "projectId", "attacker", "savedBy", "takenBy", "person", "mission" },
     { "item", "itemId" })
 
 SaveSchema.component(Projects.Project, {

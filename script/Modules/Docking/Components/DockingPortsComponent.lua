@@ -13,6 +13,7 @@ local Component = require("Core.ECS.Component")
 ---@field exitRadii ApproachOffset|nil A path port's exit: where a launch leaves its line, past the
 ---holding level
 ---@field maxShipRadiusM number|nil The largest ship (its radius, metres) the port takes; any when nil
+---@field outer boolean|nil It lies outside the cave of a station built into a rock
 ---@field clamp table|nil A path port's clamp: its moving part (`StationPartComponent`) and the angle it
 ---stands open at
 ---@field guideIndex integer|nil Into the traffic's guide lights: the first along its path (a cave's)

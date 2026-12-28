@@ -6,6 +6,7 @@
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local FleetsLook = require("UI.HmGui.Views.Gameplay.Docked.FleetsLook")
+local RepairButton = require("UI.HmGui.Views.Gameplay.Docked.RepairButton")
 local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -89,8 +90,8 @@ local function head(ctx, row)
     Style.rule(C.Line)
 end
 
----What it is doing, Resume while it is on a direct order, and Fly this ship while it is docked where
----the player is.
+---What it is doing, Resume while it is on a direct order, its repair while it is docked and damaged, and Fly
+---this ship while it is docked where the player is.
 ---@param ctx DockedContext
 ---@param row PlayerFleetRow
 ---@param state FleetsState
@@ -119,6 +120,7 @@ local function now(ctx, row, state, width)
         PlayerFleet:command({ row.ship }, "resume")
     end
     Gui:endContainer()
+    if RepairButton.has(row.ship) then RepairButton.draw(ctx, row.ship, width - 2 * PAD, 30, 11) end
     if not PlayerShipSwap:blocker(row.ship)
         and Style.button("FLY THIS SHIP", width - 2 * PAD, 30, Style.Button.Selected, 11) then
         local left = PlayerManager:getShip()

@@ -18,6 +18,12 @@ LuaJIT compiles *traces*: the path one hot loop or function takes, including the
 recording a trace hits something it can't compile, the trace aborts. After enough aborts at one place LuaJIT
 **blacklists** that function. From then on every trace that calls the blacklisted function aborts too.
 
+An abort is also an exception: LuaJIT throws out of the recorder, the way `error` does. On Apple Silicon the system's
+unwinder takes hundreds of times longer for that than LuaJIT's own, so `.cargo/config.toml` builds LuaJIT there with
+`LUAJIT_UNWIND_INTERNAL`. Without it every abort, and every error a `pcall` catches, costs a noticeable part of a frame,
+charged to whatever happened to run. An existing target folder keeps its LuaJIT when the flag changes: run
+`cargo clean -p mlua-sys` (with `--release` for a release build) once.
+
 So a small helper that fails to compile can switch off the JIT for everything that calls it. The worst case found
 so far was the global `type` (`Core/LuaExtensions/TypeEx.lua`). It called `getmetatable` on every value, and
 LuaJIT can't compile `getmetatable` on cdata. Once `type` was blacklisted, every trace through `Registry`,
@@ -36,6 +42,10 @@ types.
   and component helpers in one trace reach it: "loop unroll limit reached". Write `return (f(x))`: with the
   parentheses it is an ordinary call, cut to one value. The generated bindings do so. It matters in helpers that
   everything calls, not everywhere.
+- **A small function that ends in a call to C** (`return math.min(a, b)`, `return Color(...)`, an engine method). When
+  its caller runs interpreted, LuaJIT starts a trace at the function itself, and the return from the C call is already
+  outside it: "leaving loop in root trace", each time, until the function is blacklisted. The parentheses solve this
+  too. A tail call to a Lua function is fine.
 - **A closure made per call** (`function ... end` inside a hot function, an inline `table.sort` comparator) is
   bytecode `FNEW`, which doesn't compile. Define the function once, at file level.
 - **A closure anywhere in a function**, when it uses the function's arguments or locals: every return after them is
@@ -45,7 +55,10 @@ types.
   `Registry:view` does.
 - **A table with keys below 1 beside its list** ("mixed sparse/dense table"). Use two tables.
 - **A loop that always breaks on its first pass** (`for _ in pairs(t) do found = true break end`) never compiles on
-  its own, so the caller's trace keeps aborting ("leaving loop in root trace"). Use `next(t) ~= nil`.
+  its own, so the caller's trace keeps aborting ("leaving loop in root trace"). Use `next(t) ~= nil`. The same goes for
+  a loop over a table that is mostly empty: ask `next` first.
+- **Nested loops of two or three rounds each** (the cells round a point) make a trace for each way through them. One
+  loop that counts all the cells makes far fewer.
 - **`debug.getinfo`, `ffi.string` and string building** don't compile or are slow. Keep them on rare branches
   (errors, logging).
 - **Varargs (`...`)** are partly unsupported (`VARG`). Give hot functions fixed parameters.
@@ -58,6 +71,22 @@ types.
 Aborts like "leaving loop in root trace", "inner loop in root trace" and "loop unroll limit reached" are normal
 in moderation. LuaJIT then starts its trace at the loop instead. They matter when they repeat at one function
 thousands of times.
+
+## Many bodies in one call
+
+A system that asks the same of every body it knows keeps a list of their components, made again only when
+`Registry:changesOf` says that one came or went, and reads the bodies together:
+
+```lua
+list:reserve(count)                      -- RigidBody.List(), kept by the system
+for i = 1, count do list.bodies[i - 1] = members[i].rigidBody:getRigidBody() end
+local motions = list:readMotions(count)  -- x, y, z, vx, vy, vz, radius; or readPositions for the places alone
+```
+
+Finding the components costs more than the calls it saves, so a list that is made each frame gains little. The
+list holds plain pointers: fill it right before each read, and never read it again later. `ContactIndex`,
+`GravityWellSystem` and `NavZoneSystem` read this way; `SceneList:addBodies` and `AimField.AimGuns` do the same for
+drawing and for guns.
 
 ## Finding what doesn't compile
 

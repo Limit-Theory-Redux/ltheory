@@ -101,11 +101,12 @@ function RaidSystem:escaped(raider)
     if raid then self:finish(raid, "escaped") end
 end
 
----A raider has taken cargo.
+---A raider has what it came for.
 ---@param raider Entity
-function RaidSystem:robbed(raider)
+---@param taken { cargo: { item: integer, count: integer }[]|nil, credits: number|nil }|nil What it took
+function RaidSystem:robbed(raider, taken)
     local raid = self.raids[raider.id]
-    if raid then self:finish(raid, "robbed") end
+    if raid then self:finish(raid, "robbed", nil, taken) end
 end
 
 ---@param victim Entity
@@ -118,14 +119,15 @@ end
 ---@param raid Raid
 ---@param outcome RaidOutcome
 ---@param by Entity|nil Who saved the ship
-function RaidSystem:finish(raid, outcome, by)
+---@param taken { cargo: { item: integer, count: integer }[]|nil, credits: number|nil }|nil
+function RaidSystem:finish(raid, outcome, by, taken)
     self.raids[raid.raider.id] = nil
     local victim = Registry:alive(raid.victim.id)
     if not victim then return end
     by = by and Registry:alive(by.id) or nil
     if by then self:thank(victim, by) end
     WorldEvents:report("RaidEnded", { ship = victim, raider = Registry:alive(raid.raider.id), outcome = outcome,
-        by = by })
+        by = by, cargo = taken and taken.cargo, credits = taken and taken.credits })
 end
 
 ---Someone saved a ship: its crew remembers it, and its realm thinks better of them: of the player
@@ -143,6 +145,7 @@ function RaidSystem:thank(victim, by)
         if own and theirs and own.id ~= theirs.id then FactionManager:adjust(own, theirs, StandingDefs.rescueGain) end
     end
     PeopleManager:experienceAll(victim, "Rescued", by.id)
+    WorldEvents:report("ShipSaved", { ship = victim, by = by })
 end
 
 ---Ends the raids whose raider or prey is gone, or whose prey got away.

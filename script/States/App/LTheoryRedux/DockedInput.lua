@@ -46,10 +46,11 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:updateDocking()
         if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
             PlayerSalvageSystem:cut(false)
+            PlayerCalls:letGo()
             return
         end
         PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
-        if ShipActions.Answer:isPressed() and not PlayerDockingSystem.waitingAt and PlayerCalls:press() then return end
+        if not PlayerDockingSystem.waitingAt and PlayerCalls:answer(ShipActions.Answer) then return end
         if ShipActions.Dock:isPressed() then
             if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
         elseif ShipActions.Undock:isPressed()

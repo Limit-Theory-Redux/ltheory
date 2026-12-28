@@ -152,7 +152,8 @@ end
 function JumpEffectSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
         -- A new scene's registry starts without it, and without the ships spooling up.
-        self.drawer = Entity.Create("JumpEffects", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
+        self.drawer = Entity.Create("JumpEffects",
+            Rendering.Render(function(_, blendMode) self:render(blendMode) end, { BlendMode.Additive }))
         self.charging, self.live = {}, 0
     end
     if not GameState.paused then self:age(e:deltaTime()) end
@@ -202,6 +203,11 @@ local function draw(pass, shape, x, y, z, ax, ay, az, sizeX, sizeY, progress, st
     user[4], user[5], user[6], user[7] = sizeX, sizeY, progress, strength
     user[8], user[9] = now, seed
     pass:drawMesh(fxMesh)
+end
+
+-- (apart from `render`, which its closure would keep from being compiled)
+local function sortNearest(visible, distances)
+    table.sort(visible, function(a, b) return distances[a] < distances[b] end)
 end
 
 ---Draws the ships spooling up and the moments' effects, nearest first, in the additive pass.
@@ -264,7 +270,7 @@ function JumpEffectSystem:render(blendMode)
     end
     for i = n + 1, #visible do visible[i] = nil end
     if n > cfg.maxDraws then
-        table.sort(visible, function(a, b) return distances[a] < distances[b] end)
+        sortNearest(visible, distances)
         n = cfg.maxDraws
     end
     for i = 1, n do

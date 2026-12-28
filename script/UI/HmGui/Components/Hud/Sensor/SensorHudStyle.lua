@@ -69,11 +69,11 @@ local function iconTexture(name)
     return tex
 end
 
-local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
+local function clamp(x, lo, hi) return (math.min(hi, math.max(lo, x))) end
 
 local function wrapDegrees(a) return (a + 540) % 360 - 180 end
 
-local function color(c, alpha) return Color(c[1], c[2], c[3], math.max(0, alpha or 1)) end
+local function color(c, alpha) return (Color(c[1], c[2], c[3], math.max(0, alpha or 1))) end
 
 local function lerp(a, b, t) return a + (b - a) * t end
 
@@ -105,10 +105,11 @@ end
 
 -- A ship's kind as words ("BulkFreighter": "Bulk freighter"), made once each.
 local KIND_WORDS = {}
+local function apart(a, b) return a .. " " .. b:lower() end
 local function kindWords(name)
     local words = KIND_WORDS[name]
     if not words then
-        words = name:gsub("(%l)(%u)", function(a, b) return a .. " " .. b:lower() end)
+        words = name:gsub("(%l)(%u)", apart)
         KIND_WORDS[name] = words
     end
     return words
@@ -133,7 +134,7 @@ end
 --- it could have moved on; anything else stays where it was.
 local function ghostAlpha(c)
     if c.object.kind ~= "ship" then return 0.6 end
-    return math.max(0.25, 0.75 - 0.5 * c.lost / GHOST_FADE)
+    return (math.max(0.25, 0.75 - 0.5 * c.lost / GHOST_FADE))
 end
 
 return {

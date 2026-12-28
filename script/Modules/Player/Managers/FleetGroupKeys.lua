@@ -10,8 +10,9 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 ---
 ---In flight, holding the digit `HOLD_S` opens the order wheel (`FleetOrderWheel`) for the ships it
 ---picked: the mouse steers it, and letting go of the digit gives the order it points at to those ships
----only (`PlayerFleet:command`). A tap only picks. The gamepad's wheel button (`SquadScramble`) opens it
----for the ships picked now, the right stick points; `SquadAttackTarget` sends them at the player's target.
+---only (`PlayerFleet:command`). For the admiral of a realm's fleet the digit of an empty group opens the fleet's
+---wheel instead (`PlayerCommission:fleetSlots`). A tap only picks. The gamepad's wheel button (`SquadScramble`)
+---opens it for the ships picked now, the right stick points; `SquadAttackTarget` sends them at the player's target.
 local FleetGroupKeys = {
     DOUBLE_TAP_S = 0.35,
     HOLD_S = 0.25,
@@ -21,7 +22,8 @@ local FleetGroupKeys = {
     -- The key held toward the wheel: a group's number, or "pad" for the gamepad's button; and how long.
     holding = nil, ---@type integer|string|nil
     heldFor = 0,
-    wheelGroup = nil, ---@type integer|string|nil what the open wheel orders: a group, "all" or "picked"
+    -- What the open wheel orders: a group, "all", "picked", or "fleet" for the fleet the player leads.
+    wheelGroup = nil, ---@type integer|string|nil
     wheel = nil, ---@type table|nil the order wheel (FleetOrderWheel), set by the flight view
     -- Whether each key was down last time `update` read it, by binding: a press is a key going down
     -- here, whoever else updates the binding in between.
@@ -113,13 +115,21 @@ local function wheelLabel(group)
     return nil
 end
 
----Opens the order wheel for the ships picked now (`group`: what they are), if there are any.
+---Opens the order wheel for the ships picked now (`group`: what they are), if there are any; else the wheel of the
+---fleet the player leads, if they lead one.
 ---@param group integer|string
 ---@return boolean opened
 function FleetGroupKeys:openWheel(group)
     local wheel = self.wheel
     local ships = PlayerFleet:selected()
-    if not wheel or #ships == 0 then return false end
+    if not wheel then return false end
+    if #ships == 0 then
+        local name, count, slots = require("Modules.Player.Managers.PlayerCommission"):fleetSlots()
+        if not name then return false end
+        self.wheelGroup = "fleet"
+        wheel:open(name, count, slots)
+        return true
+    end
     self.wheelGroup = group
     wheel:open(wheelLabel(group) or "Picked ships", #ships, PlayerFleet:orderSlots(ships))
     return true
@@ -136,6 +146,10 @@ function FleetGroupKeys:letGoWheel()
     if not kind then
         if slot and slot.hint then notice("%s: %s", slot.name, slot.hint) end
         return nil
+    end
+    if group == "fleet" then
+        local taken = require("Modules.Player.Managers.PlayerCommission"):directFleet(kind)
+        return { kind = kind, group = group, ships = {}, result = { taken = taken } }
     end
     local ships = PlayerFleet:selected()
     local result = PlayerFleet:command(ships, kind, nil, wheelLabel(group))
@@ -199,7 +213,7 @@ function FleetGroupKeys:update(dt, act, wheel, dx, dy)
     if key:isDown() then
         self.heldFor = self.heldFor + (dt or 0)
         if not open and not self.tried and self.holding ~= "pad" and self.heldFor >= self.HOLD_S then
-            self.tried = true -- an empty group opens no wheel, and isn't tried again until the next press
+            self.tried = true -- a key that opened no wheel isn't tried again until the next press
             open = self:openWheel(self.wheelGroupNext)
         end
         if open then

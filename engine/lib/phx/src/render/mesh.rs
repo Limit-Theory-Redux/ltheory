@@ -749,6 +749,38 @@ impl Mesh {
             .unwrap_or(0)
     }
 
+    /// Copies the first indices into `out`, as many as fit and there are: `get_index` for all of
+    /// them in one call.
+    pub fn copy_indices(&self, out: &mut [i32]) {
+        let shared = self.shared.as_ref();
+        for (to, from) in out.iter_mut().zip(shared.index.iter()) {
+            *to = *from;
+        }
+    }
+
+    /// Scales every vertex's first texture coordinate, a hull's occlusion and albedo, by `factor`.
+    pub fn scale_shade(&mut self, factor: f64) {
+        for vertex in self.shared.as_mut().vertex.iter_mut() {
+            vertex.uv.x = (vertex.uv.x as f64 * factor) as f32;
+        }
+    }
+
+    /// The mean of the first texture coordinate over the surface, each face weighing by its area and
+    /// by its own shade (so one that others cover, which is dark, hardly counts). 1 without any.
+    pub fn mean_shade(&self) -> f64 {
+        let shared = self.shared.as_ref();
+        let (mut sum, mut seen) = (0.0f64, 0.0f64);
+        for face in shared.index.chunks_exact(3) {
+            let [a, b, c] = [face[0], face[1], face[2]].map(|i| &shared.vertex[i as usize]);
+            let normal = (b.p.as_dvec3() - a.p.as_dvec3()).cross(c.p.as_dvec3() - a.p.as_dvec3());
+            let shade = (a.uv.x as f64 + b.uv.x as f64 + c.uv.x as f64) / 3.0;
+            let weight = normal.length() * shade;
+            sum += weight * shade;
+            seen += weight;
+        }
+        if seen > 0.0 { sum / seen } else { 1.0 }
+    }
+
     #[bind(name = "LockIndexData")]
     pub fn lock_index_data_mut(&mut self, f: impl FnOnce(&mut [i32])) {
         f(self.shared.as_mut().index.as_mut_slice());
@@ -1092,6 +1124,68 @@ mod tests {
             n: Vec3::Z,
             uv: Vec2::new(0.5, 0.25),
         }
+    }
+
+    #[test]
+    fn shades_scale_and_average_by_area_and_openness() {
+        let mut mesh = Mesh::new();
+        assert_eq!(mesh.mean_shade(), 1.0);
+        // A face of area 1/2 as open as can be, and one four times as large, half as open.
+        for (size, shade) in [(1.0f32, 1.0f32), (2.0, 0.5)] {
+            let first = mesh.get_vertex_count();
+            for p in [Vec3::ZERO, Vec3::X * size, Vec3::Y * size] {
+                mesh.add_vertex_raw(&Vertex {
+                    p,
+                    n: Vec3::Z,
+                    uv: Vec2::new(shade, 0.25),
+                });
+            }
+            mesh.add_tri(first, first + 1, first + 2);
+        }
+        // Weights 1 * 1 and 4 * 0.5.
+        assert!((mesh.mean_shade() - 2.0 / 3.0).abs() < 1e-12);
+        mesh.scale_shade(0.5);
+        assert!((mesh.mean_shade() - 1.0 / 3.0).abs() < 1e-12);
+        assert_eq!(mesh.get_vertex(3).uv, Vec2::new(0.25, 0.25));
+
+        // A whole mesh gives the numbers a walk over its corners gives, one at a time.
+        let mut mesh = Mesh::new_box_sphere(6);
+        for i in 0..mesh.get_vertex_count() {
+            mesh.get_vertex(i).uv.x = 0.05 + 0.9 * ((i * 37 % 101) as f32 / 101.0);
+        }
+        let mut walked: Vec<f32> = Vec::new();
+        for i in 0..mesh.get_vertex_count() {
+            walked.push((mesh.get_vertex(i).uv.x as f64 * 0.37) as f32);
+        }
+        let (mut sum, mut seen) = (0.0f64, 0.0f64);
+        for i in (0..mesh.get_index_count()).step_by(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| {
+                let index = mesh.get_index(i + k);
+                let v = mesh.get_vertex(index);
+                (v.p.as_dvec3(), v.uv.x as f64)
+            });
+            let (u, w) = (b.0 - a.0, c.0 - a.0);
+            let nx = u.y * w.z - u.z * w.y;
+            let ny = u.z * w.x - u.x * w.z;
+            let nz = u.x * w.y - u.y * w.x;
+            let area = (nx * nx + ny * ny + nz * nz).sqrt();
+            let shade = (a.1 + b.1 + c.1) / 3.0;
+            sum += area * shade * shade;
+            seen += area * shade;
+        }
+        assert!((mesh.mean_shade() - sum / seen).abs() < 1e-14);
+        mesh.scale_shade(0.37);
+        let scaled: Vec<f32> = mesh.get_vertex_data().iter().map(|v| v.uv.x).collect();
+        assert_eq!(scaled, walked);
+
+        let mut mesh = Mesh::new();
+        for i in 0..6 {
+            mesh.add_index(i);
+        }
+        let mut indices = [-1; 8];
+        mesh.copy_indices(&mut indices);
+        assert_eq!(indices, [0, 1, 2, 3, 4, 5, -1, -1]);
+        mesh.copy_indices(&mut indices[..2]);
     }
 
     #[test]

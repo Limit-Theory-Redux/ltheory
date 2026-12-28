@@ -10,6 +10,8 @@ local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFi
 ---them, the rubble (AsteroidRubbleSystem) puts rocks the player's ship can push
 ---and hit in them, and the space fog shows their dust from afar (`hazeBlobs`).
 ---
+---A dense field's pockets are its knots (`DenseFieldLayout`); what it keeps free of rocks is free of rubble too.
+---
 ---A pocket is a sphere relative to its field's origin (the origin moves with a
 ---ring's planet). How dense it is falls from all of it in its core to nothing at
 ---its rim (`densityAt`).
@@ -22,6 +24,7 @@ local AsteroidPockets = {}
 ---@field z number
 ---@field radius number
 ---@field seed integer
+---@field spec DenseFieldSpec|nil the dense field it is a knot of
 
 -- Per field (by entity id: a registry view hands out a new handle each time): its pockets, rolled once
 local byField = {}
@@ -34,6 +37,13 @@ function AsteroidPockets.of(beltEntity)
     if list then return list end
     list = {}
     byField[beltEntity.id] = list
+    local dense = beltEntity:get(CelestialComponents.DenseField)
+    if dense then
+        for i, k in ipairs(dense:getKnots()) do
+            list[i] = { x = k.x, y = k.y, z = k.z, radius = k.radius, seed = k.seed, spec = dense:getSpec() }
+        end
+        return list
+    end
     local cmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
     local cfg = Config.render.asteroidDebris.pockets
     if not cmp or cmp:getWidth() <= 0 or cfg.count[2] <= 0 then return list end
@@ -117,7 +127,7 @@ function AsteroidPockets.near(x, y, z, reach, max, out)
         end
         out[j + 1] = o
     end
-    return math.min(n, max)
+    return (math.min(n, max))
 end
 
 local nearScratch = {}

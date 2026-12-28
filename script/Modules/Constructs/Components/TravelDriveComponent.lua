@@ -78,7 +78,7 @@ function TravelDriveComponent:getChargeProgress()
     if self._state == "charging" then
         return self._chargeTime / cfg.chargeRequired
     elseif self._state == "active" then
-        return math.max(0, 1 - self._lostCharge / cfg.chargeRequired)
+        return (math.max(0, 1 - self._lostCharge / cfg.chargeRequired))
     end
     return 0.0
 end

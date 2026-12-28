@@ -112,7 +112,8 @@ local SHOT_HIT = 1 -- A `ShotField` event's kind; any other is a shot that ran o
 ---@field hullMultiplier number|nil and hulls
 ---@field mountRole string|nil the role of the mount that fired it (`SizeDamage`)
 ---@field seed number its look's noise phase (`ProjectileRenderSystem`)
----@field glow number how wide it glows and its light reaches, against its visual's: its gun's (`GunSize.glow`)
+---@field glow number how large it is, against its visual's size: its gun's (`GunSize.shot`)
+---@field gunScale number|nil the scale of the gun it left: its hits' size (`GunSize.hit`)
 ---@field slot integer|nil its slot in the shot field while it flies
 ---@field fade number|nil 1 to 0 as it fades
 local Shot = {}
@@ -155,7 +156,8 @@ function ProjectileSystem:newShot(config)
         hullMultiplier = config.hullMultiplier,
         mountRole = config.mountRole,
         seed = config.seed or 0,
-        glow = GunSize.glow(config.gunScale),
+        glow = GunSize.shot(config.gunScale, visual.grows),
+        gunScale = config.gunScale,
     }, Shot)
     local pos = Position(p.x, p.y, p.z)
     return {
@@ -163,7 +165,7 @@ function ProjectileSystem:newShot(config)
         pos = pos,
         light = {
             color = visual.lightColor,
-            radius = (visual.lightRadius or 0) * shot.glow,
+            radius = (visual.lightRadius or 0) * GunSize.glow(config.gunScale),
             intensity = visual.lightIntensity or 1,
             dim = 1,
         },
@@ -344,13 +346,14 @@ end
 ---again after the physics step: the enabled ones with a body, and the missiles in flight (`source`
 ---"field"), each with its position, radius and health, and hands them to the shot field. A missile is
 ---handed over where it will be after the field's next step of `dt` seconds, as a body is after the
----physics step, and as its launcher's, whose shots pass it.
+---physics step, and as its launcher's, whose shots pass it. A field with no shot in it gets none.
 ---@param dt number|nil the field's next step (0 if not given)
 ---@return ContactRow[] contacts
 function ProjectileSystem:refreshContacts(dt)
     local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
     local field = self:field()
     field:clearContacts()
+    local inFlight = next(self.shotOf) ~= nil
     local rows, count = ContactIndex:all()
     -- The frame's lists are the system's own, filled anew each time.
     local contacts, byId = self.contacts or {}, self.contactById or {}
@@ -362,6 +365,8 @@ function ProjectileSystem:refreshContacts(dt)
         if row.enabled and (row.source == "body" or munition) then
             contacts[#contacts + 1] = row
             byId[row.id] = row
+        end
+        if inFlight and row.enabled and (row.source == "body" or munition) then
             -- Its hull read now: it may have been destroyed since the index read the contacts.
             local whole = not (row.health and row.health:isDestroyed())
             if munition then
@@ -421,7 +426,8 @@ local function strike(self, field, i, record, entity)
     local hitPosition = onShield or component.guidance and platesOf(record, entity, at) or at
     field:setPos(record.slot, hitPosition.x, hitPosition.y, hitPosition.z)
     if not impactHealth then
-        self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage())
+        self:spawnImpactEffect(record.battery, component.visual, hitPosition, false, entity.id, component:getDamage(),
+            component.gunScale)
         return true, false
     end
     -- Large ships take less from some mounts (`SizeDamage`), whatever the layer it hits.
@@ -431,7 +437,8 @@ local function strike(self, field, i, record, entity)
     DamageEvents:report(entity.id, component:getSource(), absorbed + armor + hull, absorbed)
     -- Impact effect: shield shimmer or hull strike, from the projectile visual's impact def.
     local battery = record.battery
-    self:spawnImpactEffect(battery, component.visual, hitPosition, absorbed > 0, entity.id, totalDamage)
+    self:spawnImpactEffect(battery, component.visual, hitPosition, absorbed > 0, entity.id, totalDamage,
+        component.gunScale)
     battery.lastImpact = { shotSerial = record.shotSerial, mountId = record.mountId, position = hitPosition }
     if impactHealth:isDestroyed() then
         Log.Info("WeaponSystem projectile destroyed target entity " .. tostring(entity.id))
@@ -543,7 +550,8 @@ end
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
 ---@param damage number|nil The hit's (its burst's size, `ImpactEffectEntity`)
-function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId, damage)
+---@param gunScale number|nil The scale of the gun it left, which the burst follows too (`GunSize`)
+function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId, damage, gunScale)
     CombatEvents:impact(targetId, position, shieldUp, damage, false)
     local impact = visual and visual.impact
     self.impactDiagCount = (self.impactDiagCount or 0) + 1
@@ -558,8 +566,9 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
     if not impact then
         return
     end
+    local size = GunSize.hit(gunScale)
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage, size) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
@@ -578,7 +587,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius,
+        radius = preset.radius * size,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,

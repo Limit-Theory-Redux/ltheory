@@ -81,7 +81,7 @@ local function openLimits(spec, from, v0, target, to)
         brake = min(v0 / (target - from), HARD_BRAKING * brake)
         v0 = min(v0, brake * (target - from))
     end
-    local function free(u) return min(v0 + climb * (u - from), cap, brake * (target - u)) end
+    local function free(u) return (min(v0 + climb * (u - from), cap, brake * (target - u))) end
     local points = { { from, free(from) }, { to, free(to) } }
     for _, u in ipairs({ from + (cap - v0) / climb, target - cap / brake,
         (brake * target - v0 + climb * from) / (climb + brake) }) do

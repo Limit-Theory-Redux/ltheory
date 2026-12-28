@@ -20,8 +20,6 @@ local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
 local clearTable = require("table.clear")
 
--- The least an impact flash is of its preset's size, however small the gun: its light still shows on the hull.
-local LEAST_IMPACT = 0.5
 local EMPTY = {}
 
 -- Values a call works with and nobody keeps.
@@ -29,6 +27,9 @@ local scratchSource, scratchCenter = Position(), Position()
 local scratchLocal, scratchTurned, scratchRot = Vec3f(), Vec3f(), Quat()
 -- The contacts a battery's beams destroyed in the step under way, and the same in order.
 local destroyedTargets, destroyedTargetOrder = {}, {}
+
+-- The shields' system, looked up at the first beam (not while the modules load).
+local ShieldSystem = nil
 
 ---A beam's own position by the name `key`, written to each step instead of making a new one.
 ---@param beam table The beam's record, or its component
@@ -188,7 +189,8 @@ local function getDamageDuration(component, duration)
 
     local beamEnds = component.remainingDuration <= duration + TICK_EPSILON
     if beamEnds and nextTick < tickInterval - TICK_EPSILON then
-        damageDuration = damageDuration + nextTick
+        -- The part of the tick that has passed.
+        damageDuration = damageDuration + (tickInterval - nextTick)
         nextTick = tickInterval
     end
 
@@ -347,6 +349,7 @@ end
 ---@param dt number
 function BeamSystem:update(state, dt)
     if #state.beams == 0 then return end
+    ShieldSystem = ShieldSystem or require("Modules.Constructs.Systems.ShieldSystem")
     clearTable(destroyedTargets)
     clearTable(destroyedTargetOrder)
     for index = #state.beams, 1, -1 do
@@ -412,7 +415,7 @@ function BeamSystem:update(state, dt)
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
         local onShield = nil
         if hitValidated and target then
-            onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
+            onShield = ShieldSystem:surface(target.id, sourcePosition,
                 hitPosition or baseTargetPoint or targetPoint, sourcePosition)
             if onShield then
                 hitPosition = onShield
@@ -537,8 +540,9 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     if not impact or not position then
         return
     end
+    local size = GunSize.hit(gunScale)
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage, size) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
@@ -557,7 +561,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius * math.max(LEAST_IMPACT, GunSize.glow(gunScale)),
+        radius = preset.radius * size,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,

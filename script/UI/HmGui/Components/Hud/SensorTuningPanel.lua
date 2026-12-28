@@ -78,7 +78,7 @@ local STYLE = {
 
 local ALIGN = { left = AlignHorizontal.Left, center = AlignHorizontal.Center, right = AlignHorizontal.Right }
 
-local function color(c, alpha) return Color(c[1], c[2], c[3], alpha or 1) end
+local function color(c, alpha) return (Color(c[1], c[2], c[3], alpha or 1)) end
 
 -- One white texel, for shapes without the shadow a widget's background throws;
 -- made with the first view a panel gets, outside rendering

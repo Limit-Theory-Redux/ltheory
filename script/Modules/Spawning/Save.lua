@@ -252,10 +252,11 @@ SaveArchetypes.define("spawner.ship", {
         local ship = handle.root
         if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
         if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
+        s:equip(ship, kind)
         if not ship:get(PhysicsComponents.GravityWell) then
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end
-        if kind.wormholeDrive then ship:add(Travel.WormholeDrive()) end
+        if kind.wormholeDrive then ship:add(Travel.WormholeDrive(kind.wormholeDrive == "slow")) end
         SavedBody.apply(ship, recipe.body)
         s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }
@@ -318,9 +319,27 @@ SaveGame.section {
                 centre = Position(f.centre[1], f.centre[2], f.centre[3]), halfExtent = f.halfExtent, count = f.count,
                 minRadius = f.minRadius, maxRadius = f.maxRadius, gap = f.gap, quantity = f.quantity,
                 regrowPerSecond = f.regrowPerSecond, seed = f.seed, name = f.name, legend = f.legend,
-                item = itemId and Items:getDefinition(itemId) or nil,
+                item = itemId and Items:getDefinition(itemId) or nil, keepOut = f.keepOut, lane = f.lane,
             })
         end
+    end,
+}
+
+-- The dense fields of rocks, laid out again from their specs. A save without the section has none.
+SaveGame.section {
+    id = "spawner.denseFields",
+    version = 1,
+    order = -50,
+    optional = true,
+    save = function()
+        local s = spawner()
+        if not s:isAttached() or #s.denseFields == 0 then return nil end
+        local fields = {}
+        for i, f in ipairs(s.denseFields) do fields[i] = f.spec end
+        return { fields = fields }
+    end,
+    load = function(data)
+        for _, spec in ipairs(data.fields or {}) do spawner():spawnDenseField(spec) end
     end,
 }
 

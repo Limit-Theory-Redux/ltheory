@@ -2,6 +2,7 @@ return {
     AsteroidBelt = require('Modules.CelestialObjects.Entities.AsteroidBeltEntity'),
     Asteroid = require('Modules.CelestialObjects.Entities.AsteroidEntity'),
     AsteroidRing = require('Modules.CelestialObjects.Entities.AsteroidRingEntity'),
+    DenseField = require('Modules.CelestialObjects.Entities.DenseFieldEntity'),
     Moon = require('Modules.CelestialObjects.Entities.MoonEntity'),
     NebulaCloud = require('Modules.CelestialObjects.Entities.NebulaCloudEntity'),
     Planet = require('Modules.CelestialObjects.Entities.PlanetEntity'),

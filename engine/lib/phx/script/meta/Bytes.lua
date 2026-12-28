@@ -75,6 +75,11 @@ function Bytes:readI64() end
 ---@return number
 function Bytes:readF32() end
 
+-- Fills `out` as that many `read_f32` would: 0 past the end.
+---@param out number[]
+---@param out_size integer
+function Bytes:readFloats(out, out_size) end
+
 ---@return number
 function Bytes:readF64() end
 

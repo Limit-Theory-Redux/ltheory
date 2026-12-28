@@ -94,7 +94,9 @@ and their light maps sent to be made. A giant has none.
 **Drawing them** (`include/city_lights.glsl`, called from `fragment/material/planet.glsl`). The planet
 material's `cityData` holds a row of five texels per settlement (centre, radius, decay, brightness,
 kind, LED share, heading, culture, its map's place in the `cityLights` atlas and scale), then a row per
-highway (its ends, width, brightness, and how far out of each end's city it is lit):
+highway (its ends, width, brightness, and how far out of each end's city it is lit), then a cap round
+every eight of either, past which none of their light reaches: a pixel far from any city reads the caps
+alone.
 
 - **Up close:** a settlement's light map, sampled at the mip its pixel spans (so it neither shimmers
   nor blurs), once a pixel is under a tenth of the map's half-width.

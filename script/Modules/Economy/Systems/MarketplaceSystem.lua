@@ -52,6 +52,9 @@ function MarketplaceSystem:registerVars()
     self.defaultTaxPercent = 2
     self.foreignTaxFactor = 2
     self.minPrice = 1
+    -- In how many seconds the price of a good with no open order goes about two thirds of the way back to its
+    -- start price (`relaxQuietPrices`).
+    self.quietRelaxS = 600
 
     -- Pull & timeout parameters
     self.pullStrength = 0.1
@@ -354,6 +357,18 @@ function MarketplaceSystem:removeEndedOrders(marketplace)
     end
 end
 
+local function dearestFirst(a, b)
+    local priceA, priceB = a:get(Economy.Price):getPrice(), b:get(Economy.Price):getPrice()
+    if priceA ~= priceB then return priceA > priceB end
+    return a.id < b.id
+end
+
+local function cheapestFirst(a, b)
+    local priceA, priceB = a:get(Economy.Price):getPrice(), b:get(Economy.Price):getPrice()
+    if priceA ~= priceB then return priceA < priceB end
+    return a.id < b.id
+end
+
 ---@param orders Entity[]
 ---@param itemType integer
 ---@param descending boolean
@@ -365,14 +380,7 @@ local function sortedOrders(orders, itemType, descending)
             sorted[#sorted + 1] = order
         end
     end
-    table.sort(sorted, function(a, b)
-        local priceA, priceB = a:get(Economy.Price):getPrice(), b:get(Economy.Price):getPrice()
-        if priceA ~= priceB then
-            if descending then return priceA > priceB end
-            return priceA < priceB
-        end
-        return a.id < b.id
-    end)
+    table.sort(sorted, descending and dearestFirst or cheapestFirst)
     return sorted
 end
 
@@ -519,9 +527,15 @@ function MarketplaceSystem:levyFor(station)
     return TerritoryManager:levyOf(governor), governor
 end
 
+---Whether a trader's side and a market's have trade rights with each other (`Modules/Diplomacy`).
+local function hasTradeRights(trader, own, theirs)
+    return require("Modules.Diplomacy.Managers.Diplomacy").tradeRights(trader, own, theirs)
+end
+
 ---The market tax a trader pays on its trades at a market, in percent: the market's tax (`tax`, else
 ---`defaultTaxPercent`), `foreignTaxFactor` times that for a trader of another realm or of none (a
----faction, those sworn to it and those sworn to the same liege are one realm: `FactionManager:sameRealm`).
+---faction, those sworn to it and those sworn to the same liege are one realm: `FactionManager:sameRealm`), but for
+---one whose side has trade rights with the market's.
 ---The market's own station pays none.
 ---@param market Entity|MarketplaceComponent
 ---@param trader Entity
@@ -534,7 +548,9 @@ function MarketplaceSystem:taxPercentFor(market, trader)
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
     local own, theirs = FactionManager:factionOf(trader), station and FactionManager:factionOf(station)
     local percent = marketplace:getTax() or self.defaultTaxPercent
-    if not FactionManager:sameRealm(own, theirs) then percent = percent * self.foreignTaxFactor end
+    if not FactionManager:sameRealm(own, theirs) and not hasTradeRights(trader, own, theirs) then
+        percent = percent * self.foreignTaxFactor
+    end
     return percent
 end
 
@@ -559,7 +575,7 @@ end
 ---@param bidPrice integer
 ---@param askPrice integer
 function MarketplaceSystem:calculateTradePrice(bidPrice, askPrice)
-    return math.floor((bidPrice + askPrice) / 2)
+    return (math.floor((bidPrice + askPrice) / 2))
 end
 
 ---Where a market's price for the item starts (`StartPrices`: a made item's from its recipe's inputs).
@@ -609,9 +625,30 @@ end
 ---@param bids Entity[]
 ---@param asks Entity[]
 function MarketplaceSystem:updateMarketPrices(marketplace, bids, asks)
-    for itemType in pairs(self:getActiveItemTypes(bids, asks)) do
+    local active = self:getActiveItemTypes(bids, asks)
+    for itemType in pairs(active) do
         local supplyDemand = self:calculateSupplyDemand(bids, asks, itemType)
         marketplace:setMarketPrice(itemType, self:calculateEmergentPrice(marketplace, itemType, bids, asks, supplyDemand))
+    end
+    self:relaxQuietPrices(marketplace, active)
+end
+
+---The price of a good with no open order goes back toward its start price (`quietRelaxS`), so an order taken
+---back doesn't leave the price where it had it. Prices are whole: what is left of a step is taken by chance.
+---@param marketplace MarketplaceComponent
+---@param active table<integer, boolean> The goods with open orders
+function MarketplaceSystem:relaxQuietPrices(marketplace, active)
+    local passed = self.time - (marketplace:getLastUpdated() or self.time)
+    if passed <= 0 then return end
+    local share = 1 - math.exp(-passed / self.quietRelaxS)
+    for itemType, price in pairs(marketplace:getMarketPrices()) do
+        local start = not active[itemType] and self:getStartPrice(itemType)
+        if start and price ~= start then
+            local step = math.abs(start - price) * share
+            local whole = math.floor(step)
+            if self.rng:getUniform() < step - whole then whole = whole + 1 end
+            marketplace:setMarketPrice(itemType, price < start and price + whole or price - whole)
+        end
     end
 end
 
@@ -730,7 +767,7 @@ function MarketplaceSystem:calculateEmergentPrice(marketplace, itemType, bids, a
     local maturity = math.min(1.0, tradeCount / self.priceDiscoveryPeriod)
     local vol = self.volatility * (1.0 - maturity * 0.5)
     targetPrice = targetPrice * math.exp(self.rng:getUniformRange(-vol, vol))
-    return math.max(self.minPrice, math.floor(targetPrice))
+    return (math.max(self.minPrice, math.floor(targetPrice)))
 end
 
 ---@param bids Entity[]
@@ -825,7 +862,7 @@ function MarketplaceSystem:getSuggestedBidPrice(market, itemType)
         basePrice = math.floor(self:getStartPrice(itemType) * 0.95)
     end
     local conditions = self:analyzeMarketConditions(marketplace, itemType, bids, asks)
-    return math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice))
+    return (math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice)))
 end
 
 ---An ask price that should trade soon: a little over the market price, moved by the conditions.
@@ -849,7 +886,7 @@ function MarketplaceSystem:getSuggestedAskPrice(market, itemType)
         basePrice = math.ceil(self:getStartPrice(itemType) * 1.05)
     end
     local conditions = self:analyzeMarketConditions(marketplace, itemType, bids, asks)
-    return math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice))
+    return (math.max(self.minPrice, self:applyMarketModifiers(conditions, basePrice)))
 end
 
 ---@param market Entity|MarketplaceComponent
@@ -942,7 +979,7 @@ function MarketplaceSystem:calculatePriceVariance(history)
         local diff = trade.price - mean
         varianceSum = varianceSum + diff * diff
     end
-    return math.sqrt(varianceSum / #history)
+    return (math.sqrt(varianceSum / #history))
 end
 
 ---@param order Entity
@@ -974,7 +1011,7 @@ function MarketplaceSystem:applyMarketModifiers(conditions, price)
     if conditions.highSupply then modifier = modifier - 0.03 end
     modifier = math.max(-0.15, math.min(0.15, modifier))
     local newPrice = math.exp(math.log(price + 1) + modifier) - 1
-    return math.max(self.minPrice, math.floor(newPrice))
+    return (math.max(self.minPrice, math.floor(newPrice)))
 end
 
 return MarketplaceSystem()

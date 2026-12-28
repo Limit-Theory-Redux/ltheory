@@ -8,4 +8,5 @@ return {
     Faction = require("Modules.Factions.Components.FactionComponent"),
     FactionMembership = require("Modules.Factions.Components.FactionMembershipComponent"),
     FactionRelations = require("Modules.Factions.Components.FactionRelationsComponent"),
+    Service = require("Modules.Factions.Components.ServiceComponent"),
 }

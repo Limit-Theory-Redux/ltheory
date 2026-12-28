@@ -456,6 +456,8 @@ or on for a run.
 
 - `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the
   validation scripts set it); otherwise errors are logged.
+  A draw whose shader has a uniform block that nothing bound (a pass that forgot
+  `setMaterial`) reads zeros: it is logged once, and panics under the same switch.
 - `LTHEORY_WGPU_DIAG`, `LTHEORY_WGPU_DUMP` (`command_executor_wgpu/diag.rs`):
   per-pass waits and dumps. `WGPU_BACKEND=vulkan|metal|dx12` picks the API.
 - Ctrl+Shift+F3: render info overlay (backend, adapter, frame and GPU times).

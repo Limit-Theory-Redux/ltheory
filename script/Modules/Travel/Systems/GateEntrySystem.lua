@@ -68,6 +68,8 @@ end
 ---@param toward integer
 ---@return LaneScene|nil
 function GateEntrySystem:takeMouth(toward)
+    local natural = self.gates and GateManager:naturalAt(self.gates[toward])
+    if natural then return require("Modules.Travel.Systems.OwnWormholeSystem"):handOver(natural) end
     local mouth = self.mouth
     if not mouth or mouth.toward ~= toward then return nil end
     self.mouth = nil
@@ -89,6 +91,8 @@ end
 ---@param gate Entity|nil
 function GateEntrySystem:tendMouth(gate)
     local GateGuideSystem = require("Modules.Travel.Systems.GateGuideSystem")
+    -- One nobody made stands open by itself.
+    if gate and GateManager:naturalAt(gate) then gate = nil end
     local mouth = self.mouth
     if mouth and mouth.gate ~= gate then
         mouth.lane:setOpen(false)
@@ -182,7 +186,15 @@ end
 ---@param toward integer
 ---@param why string
 function GateEntrySystem:tellClosed(toward, why)
-    tell("The gate to %s does not open: %s", self:systemName(toward), why)
+    tell("The %s to %s does not open: %s", self:wayWord(toward), self:systemName(toward), why)
+end
+
+---What the way to `toward` is called: a gate, or a wormhole nobody made.
+---@param toward integer
+---@return string
+function GateEntrySystem:wayWord(toward)
+    local record = GateManager:recordOf(self.game and self.game.gates and self.game.gates[toward])
+    return record and record.isNatural and "wormhole" or "gate"
 end
 
 ---The ship crossed the mouth of the gate leading to `toward`: the jump, its toll paid, or why not.
@@ -252,6 +264,8 @@ function GateEntrySystem:tellNear(gate, toward, frame, ahead, aside)
         local why = self:closedWhy(toward)
         if why then
             tell("Gate to %s: closed, %s", self:systemName(toward), why)
+        elseif self:wayWord(toward) == "wormhole" then
+            tell("Wormhole to %s: fly into it to cross", self:systemName(toward))
         else
             tell("Gate to %s: fly through the ring to jump", self:systemName(toward))
             self:askToll(toward)
@@ -318,6 +332,11 @@ end
 function GateEntrySystem:onPreSim(e)
     local game = self.game
     if not game or not game.gates or game.loadJob or not game.playerShip then return end
+    -- (A system on its own, without a galaxy, has no gates to keep up.)
+    if game.galaxy then
+        local genesis = require("Modules.History").Genesis.last
+        GateManager:renew(game, genesis and genesis.model)
+    end
     -- Another system's gates: what was known of the last ones is no more.
     if self.gates ~= game.gates then self:reset(game.gates) end
     local rbCmp = game.playerShip:get(Physics.RigidBody)
@@ -346,6 +365,7 @@ function GateEntrySystem:onPreSim(e)
             if self:opensFor(toward, frame, ahead, aside) then opens = gate end
         end
     end
+    GateManager:tendNatural(game.gates)
     -- For the player's ship before the others'.
     self:tendMouth(opens or GatePassageSystem:gateInUse())
     self:remember(p, speed)

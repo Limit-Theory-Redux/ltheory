@@ -27,7 +27,8 @@ a scenario overrides any part of it the way it overrides a system ruleset:
 | `spacing` | light years between neighbours, about; the radius follows from it |
 | `shape`, `shapes` | the drawn shape and, per shape, the terms of its density field |
 | `placement.*` | candidates per system, the thinning's sigma, how much the density counts |
-| `links.*` | links each system wants, the hull rule, dead ends, longest link, wild links |
+| `links.*` | links each system wants, the hull rule, dead ends, longest link, stable wormholes |
+| `nebulae.*` | nebulae per 100 systems, their size against the mean link, how often one lies between clusters |
 | `clusters.*` | systems per cluster, the smallest cluster, how much gaps count against even splits |
 | `fields.*` | habitability, danger and resources by kind (terms of a field each) |
 | `systems.ruleset` | each system's ruleset, by what is known of the system |
@@ -48,7 +49,7 @@ place in the galaxy, with what the galaxy knows of it in the generation context 
 `galacticRadius`, `region`, `habitability`, `danger`, `linkCount`, `clusterSize`, `resource<Kind>`),
 so system rules can depend on it too.
 
-New Game's galaxy settings (size, connection, clustering, wild links, 2D or 3D) change the galaxy
+New Game's galaxy settings (size, connection, clustering, stable wormholes, 2D or 3D) change the galaxy
 ruleset (`GalaxySettings.apply`): sizes Single (1), Small (10-25), Normal (80-120), Huge (200-1000).
 The Galaxy scenario plays in one: the game generates it and starts in its start system. New Game
 then has a galaxy step (`NewgameGalaxy`): the settings next to a live 3D preview of the very galaxy
@@ -67,7 +68,7 @@ planet. A load, a jump and other scenarios place no ship. `Core/StartPlaceTest` 
 
 A galaxy is flat (`dimensions` 2: every system on the plane) or has height (3). In 3D systems are
 placed in a volume, the triangulation is of tetrahedra, so links run up and down as well, and every
-distance (links, clusters, wild links) is in 3D. How thick the galaxy is follows its shape: spirals,
+distance (links, clusters, stable wormholes) is in 3D. How thick the galaxy is follows its shape: spirals,
 barred spirals and rings are thin discs (about a sixteenth as thick as wide) with a flattened bulge,
 an elliptical galaxy is a spheroid, clustered and irregular galaxies are thicker, lumpy discs. Planar
 terms (disc, arms, bar, ring) fall off with height over part of the thickness; cores and clusters
@@ -99,8 +100,9 @@ stage that draws more leaves the others as they were):
    tree links) caps them.
 3. **Clusters.** The spanning tree is split, largest group first, at the tree link that best
    separates (long against its neighbouring tree links: a gap) and best halves, until there are
-   `count / size` groups, none smaller than `minSize`. Then the rare wild links (between systems far
-   apart, in different clusters; off unless New Game's Wild links turns them on), then the cluster graph: which clusters links join, with those links.
+   `count / size` groups, none smaller than `minSize`. Then the stable
+   wormholes (about three per 100 systems, between systems far apart in different clusters; New Game's Stable
+   wormholes says how many), then the cluster graph: which clusters links join, with those links.
 4. **Fields.** Habitability, danger and resource richness by kind, sampled at each system from fields
    over the galaxy, each scaled so its richest system has 1.
 5. **Systems.** Each system's ruleset and seed, and the start system (the most habitable one with
@@ -125,7 +127,9 @@ lies names its region (Core, Bar, Arms, Disc, Ring, Clusters; Halo where the den
 - `systems[id]` (ids 1..N): `name`, `x, y, z` (light years), `links` (neighbour ids), `cluster`,
   `density`, `galacticRadius`, `region`, `habitability`, `danger`, `resources[kind]`, `ruleset`,
   `seed`, `deadEnd` (a single link), `hull` (on the convex hull);
-- `links[i]`: `a < b`, `length`, `kind` (`tree`, `extra`, `wild`);
+- `links[i]`: `a < b`, `length`, `kind` (`tree`, `extra`, `stable`: a stable wormhole; `gated`
+  on one that an older save had gates on);
+- `nebulae[i]`: a cloud between the stars, `x`, `y`, `z`, `radius`, `kind`, `seed` and its `blobs`;
 - `clusters[id]`: `name`, centre, `systems`, `links` (neighbouring clusters);
 - `clusterLinks[i]`: `a < b`, `length`, `links` (the system links joining them): the top level for
   hierarchical pathfinding (`path` over `clusters`) and the AI;
@@ -167,3 +171,10 @@ times each stage. On an M1 Air: 1,000 systems in about 120 ms flat and 230 ms in
 `Testbeds/Galaxy` draws a galaxy with the galaxy map, in every view, coloured by cluster, topology
 or a field, systems at three sizes, with the galaxy's numbers. Its keys and environment are in
 its header.
+
+## Nebulae
+
+`Shared/Galaxy/GalaxyNebulae` lays clouds between the stars, last of all, from a stream of its own, so nothing else of
+a galaxy depends on them. Most lie in the gaps between clusters, and none over the start. `GalaxyNebulae.at` says how
+deep a point lies in one, `share` how much of the way between two systems does. A way through a nebula is harder to
+open (`history.md`, "Ways"), and the galaxy map draws the clouds.

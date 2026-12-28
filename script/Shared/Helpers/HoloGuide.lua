@@ -52,7 +52,7 @@ function HoloGuide.reach(form, a)
     if not guide then return 1 end
     if guide.lobes then return 1 + guide.high * (0.5 + 0.5 * math.cos(a * guide.lobes)) end
     local side = math.pi * 2 / guide.sides
-    return math.min(1 / math.cos(a % side - side / 2), guide.cut or math.huge)
+    return (math.min(1 / math.cos(a % side - side / 2), guide.cut or math.huge))
 end
 
 ---Adds a form's frame round the axis at `z` about a lane of radius `r`, `w` wide along the axis, strength `k`:

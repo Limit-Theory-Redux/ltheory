@@ -108,6 +108,9 @@ there, away from home, loads for the way back.
 A record that can't go on ends (`ConvoySystem:endFar`): its credits go to its home system, and the log
 names what it had left to sell.
 
+However one ends, `ConvoyEnded` tells it ([missions.md](missions.md)): it came home, it was lost with its last cargo ship,
+or it gave up, with what it carried last, the ships it lost and who destroyed the last of them.
+
 ## Tests
 
 - `Economy/ConvoyTest`: goods, trades with the history's market, the plan and its shares, a convoy's record

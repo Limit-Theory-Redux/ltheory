@@ -36,6 +36,9 @@ local LEFT_FROM, LEFT_TO = 0.8, 4
 ---@class TravelSheathSystem
 ---@overload fun(self: TravelSheathSystem): TravelSheathSystem class internal
 ---@overload fun(): TravelSheathSystem class external
+local function largestFirst(a, b) return a.pixels > b.pixels end
+local function nearestFirst(a, b) return a.d < b.d end
+
 local TravelSheathSystem = Class("TravelSheathSystem", function(self)
     -- The sheath draws in a jump's lane too (`GameState.lane`).
     self.runsInLane = true
@@ -128,7 +131,8 @@ end
 function TravelSheathSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
         -- A new scene's registry starts without it, and without the ships under way.
-        self.drawer = Entity.Create("TravelSheaths", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
+        self.drawer = Entity.Create("TravelSheaths",
+            Rendering.Render(function(_, blendMode) self:render(blendMode) end, { BlendMode.Alpha }))
         self:forgetSheaths()
         DriveTraceSystem:clear()
         AirBurnSystem:clear()
@@ -231,8 +235,8 @@ local function gasKind(id) return (id * 0.61803398875) % 1 end
 ---@return number
 local function gasSize(radius)
     local volume = Config.render.travelFx.sheath.volume
-    return math.max(0, math.min(1, math.log(radius / volume.sizeSmall)
-        / math.log(volume.sizeLarge / volume.sizeSmall)))
+    return (math.max(0, math.min(1, math.log(radius / volume.sizeSmall)
+        / math.log(volume.sizeLarge / volume.sizeSmall))))
 end
 
 ---The gas of the ship the eye is in, as light/travel_volume's `ownGas` draws it.
@@ -358,7 +362,7 @@ function TravelSheathSystem:fillVolumes()
                 drift = cfg.drawnOut * u * (2 - u), dissolve = u, ball = 1, shield = 0 }
         end
     end
-    table.sort(order, function(a, b) return a.pixels > b.pixels end)
+    table.sort(order, largestFirst)
     HullFieldAtlas.beginFrame()
     local most = math.min(q.maxVolumes, HullFieldAtlas.SLOTS)
     for i = 1, #order do
@@ -453,7 +457,7 @@ function TravelSheathSystem:pathStretches(eye)
             end
         end
     end
-    if #found > cfg.maxDraws then table.sort(found, function(a, b) return a.d < b.d end) end
+    if #found > cfg.maxDraws then table.sort(found, nearestFirst) end
     return found
 end
 

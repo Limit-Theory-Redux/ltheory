@@ -309,10 +309,9 @@ end
 function LegendsTest:liveFights(model)
     local LiveLegends = History.LiveLegends
     local before, least = #model.legends, Legends.setting("minShips")
-    local function tick(lost, player)
+    local function tick(lost, told)
         if lost then
-            LiveLegends.fought(model, { system = 1, sides = player and { 1 } or { 1, 2 }, player = player,
-                lost = player and { lost } or { lost, 1 } })
+            LiveLegends.fought(model, { system = 1, sides = { 1, 2 }, lost = { lost, 1 }, told = told })
         end
         LiveLegends.endTick(model)
         return #model.legends - before
@@ -326,12 +325,10 @@ function LegendsTest:liveFights(model)
     tick()
     self:check(#model.fights == 0, "a tick without a loss ends it")
     self:check(tick(least - 2) == 1, "the next fight starts from nothing")
-    self:check(tick(least, true) == 2, "the player's own is counted apart")
-    self:check(model.legends[before + 2].who ~= nil, "and named after them (%s)",
-        tostring(model.legends[before + 2].name))
     tick()
+    self:check(tick(least, true) == 1, "one the player's own legend tells of has none beside it")
     tick()
-    self:check(tick(least) == 3 and first.lost[1] == least + 5, "a later battle is one of its own")
+    self:check(tick(least) == 2 and first.lost[1] == least + 5, "a later battle is one of its own")
     local at
     for _, x in ipairs({ 900, 10, 12, 500, 11, 9, 800 }) do at = LiveLegends.mark(at, x, 0, 0, 1, 20) end
     self:check(at[1] == 12, "a fight is where most ships were lost (%s)", at[1])

@@ -151,7 +151,7 @@ function AgentCommands:canTake(ship, kind, target)
     local wants = self.Kinds[kind]
     if (wants == "ship" or wants == "any") and not target then return "no target" end
     if (kind == "attack" or kind == "assault")
-        and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
+        and not FactionManager:isHostile(FactionManager:sideOf(ship), FactionManager:sideOf(target)) then
         return "not hostile"
     end
     local side = FactionManager:factionOf(ship) or ship
@@ -160,7 +160,8 @@ function AgentCommands:canTake(ship, kind, target)
     end
     if wants == "system" then
         if type(target) ~= "number" then return "no system" end
-        if not farAssets():gateToward(target) then return "no way there" end
+        local opens = wormholes():driveOf(ship) and wormholes():isNextDoor(target)
+        if not opens and not farAssets():gateToward(target) then return "no way there" end
     end
     return nil
 end
@@ -284,7 +285,7 @@ end
 ---@param wanted Entity|nil
 ---@return Entity|nil station
 function AgentCommands:dockAt(ship, wanted)
-    local own, from = FactionManager:factionOf(ship), EntityPosition.Get(ship)
+    local own, from = FactionManager:sideOf(ship), EntityPosition.Get(ship)
     local function welcome(station)
         return station and not dead(station) and not FactionManager:isHostile(own, FactionManager:factionOf(station))
     end
@@ -474,7 +475,8 @@ function AgentCommands:openWay(ship, agent)
         if drives:isCharging(ship) and speedOf(ship) > self.restMS then self:holdHere(ship, agent) end
         return
     end
-    local next = farAssets():nextToward(agent.commandSystem)
+    local next = drives:isNextDoor(agent.commandSystem) and agent.commandSystem
+        or farAssets():nextToward(agent.commandSystem)
     if not next then return self:lift(ship, agent) end
     local ok, _, centre, reach = drives:begin(ship, next)
     if ok then

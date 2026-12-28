@@ -104,6 +104,12 @@ function PlanetWeather:draw(terrain, time)
     pass:drawMesh(mesh)
 end
 
+---The altitude of a collider patch's vertex `index`, the floor's under it.
+local function altitudeAt(bytes, index, floorAlt)
+    bytes:setCursor(8 * index)
+    return (math.max(bytes:readF32(), floorAlt))
+end
+
 ---The ground's altitude straight under the eye (planet radii above the sphere, the sea's level over the sea): off its
 ---collider patch where the eye is near enough for one, else the middle of the finest tile's altitudes there.
 ---@param terrain PlanetTerrain updated this frame
@@ -121,12 +127,10 @@ function PlanetWeather.groundUnderEye(terrain)
     if bytes then
         local x, y = (u * wide - ix) * N, (v * wide - iy) * N
         local i, j = math.min(math.floor(x), N - 1), math.min(math.floor(y), N - 1)
-        local function at(di, dj)
-            bytes:setCursor(8 * ((j + dj + BORDER) * TILE + i + di + BORDER))
-            return math.max(bytes:readF32(), floorAlt)
-        end
-        local fx, fy = x - i, y - j
-        return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy
+        local fx, fy, first = x - i, y - j, (j + BORDER) * TILE + i + BORDER
+        return (altitudeAt(bytes, first, floorAlt) * (1 - fx) + altitudeAt(bytes, first + 1, floorAlt) * fx) * (1 - fy)
+            + (altitudeAt(bytes, first + TILE, floorAlt) * (1 - fx)
+                + altitudeAt(bytes, first + TILE + 1, floorAlt) * fx) * fy
     end
     for l = terrain.maxLevel, 0, -1 do
         wide = 2 ^ l

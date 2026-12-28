@@ -109,15 +109,15 @@ end
 
 function RigidBodyComponent:getMass()
     assert(self.rigidBody)
-    return self.rigidBody:getMass()
+    return (self.rigidBody:getMass())
 end
 
 function RigidBodyComponent:getMinDistance(other)
     assert(self.rigidBody)
     assert(other.body)
-    return math.max(0.0, self:getDistance(other.body)
+    return (math.max(0.0, self:getDistance(other.body)
         - self:getRadius()
-        - other:getRadius())
+        - other:getRadius()))
 end
 
 function RigidBodyComponent:getPos()
@@ -136,12 +136,12 @@ end
 
 function RigidBodyComponent:getRadius()
     assert(self.rigidBody)
-    return self.rigidBody:getBoundingRadius()
+    return (self.rigidBody:getBoundingRadius())
 end
 
 function RigidBodyComponent:getRadiusCompound()
     assert(self.rigidBody)
-    return self.rigidBody:getBoundingRadiusCompound()
+    return (self.rigidBody:getBoundingRadiusCompound())
 end
 
 function RigidBodyComponent:getRight()
@@ -170,22 +170,22 @@ end
 
 function RigidBodyComponent:getSpeed()
     assert(self.rigidBody)
-    return self.rigidBody:getSpeed()
+    return (self.rigidBody:getSpeed())
 end
 
 function RigidBodyComponent:getToLocalMatrix(eye)
     assert(self.rigidBody)
-    return self.rigidBody:getToLocalMatrix(eye)
+    return (self.rigidBody:getToLocalMatrix(eye))
 end
 
 function RigidBodyComponent:getToWorldMatrix(eye)
     assert(self.rigidBody)
-    return self.rigidBody:getToWorldMatrix(eye)
+    return (self.rigidBody:getToWorldMatrix(eye))
 end
 
 function RigidBodyComponent:getParentBody()
     assert(self.rigidBody)
-    return self.rigidBody:getParentBody()
+    return (self.rigidBody:getParentBody())
 end
 
 function RigidBodyComponent:getUp()

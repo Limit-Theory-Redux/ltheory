@@ -13,6 +13,52 @@ ffi.cdef [[
         uint32_t _pad[2];
     } SceneTransform;
 
+    // Every body of a frame at once (render/gpu/scene_bodies.rs declares the same structs).
+    typedef struct ScenePart {
+        Mesh*     mesh;
+        Material* material;
+        uint32_t  detail;
+        uint32_t  perDraw;
+    } ScenePart;
+
+    typedef struct SceneLook {
+        ScenePart const* parts;
+        Mesh* const*     lods;
+        double const*    lodPx;
+        double           reach;
+        uint32_t         partCount, lodCount, lodPxCount, lodAt;
+    } SceneLook;
+
+    typedef struct SceneBody {
+        RigidBody const* body;
+        SceneLook*       look;
+        uint32_t         showNow, _pad;
+    } SceneBody;
+
+    typedef struct SceneFrame {
+        double        eye[3];
+        double        pxPerUnit;
+        double const* lodPx;
+        double        hysteresis;
+        double        right[3], up[3], half[3], texel[3];
+        double        casterMaxRadius;
+        float         forward[3];
+        uint32_t      lodPxCount, casters, cascades;
+    } SceneFrame;
+
+    typedef struct SceneCaster {
+        float    world[16];
+        double   cx, cy, cz, radius;
+        uint32_t body, _pad;
+    } SceneCaster;
+
+    typedef struct SceneDue {
+        uint32_t item, body, part, bucket;
+    } SceneDue;
+
+    void               SceneList_AddBodies(SceneList*, Renderer*, SceneBody const*, uint32_t, SceneFrame const*);
+    SceneCaster const* SceneList_Casters(SceneList const*, uint32_t*);
+    SceneDue const*    SceneList_Due(SceneList const*, uint32_t*);
     SceneTransform* SceneList_AddTransform(SceneList*);
     SceneTransform* SceneList_AddBody(SceneList*, RigidBody const*, Position const*, float, float, float, float);
     uint8_t const*  SceneList_Visible(SceneList const*);
@@ -20,6 +66,7 @@ ffi.cdef [[
 ]]
 
 local Vec4fPtr = ffi.typeof('Vec4f*')
+local counted = ffi.new('uint32_t[1]')
 
 -- Per-list Lua state, keyed by the list object: the items whose material has a
 -- per-draw callback, so `submit` calls it for the survivors only.
@@ -69,6 +116,20 @@ function onDef_SceneList_t(t, mt)
         return t
     end
 
+    --- All bodies of a frame at once: `count` `SceneBody` at `bodies`, in the order they draw, and what they share
+    --- (`SceneFrame`). Each gets what `addBody` and an `addItem` for each of its meshes give it, with its level of
+    --- detail. The caller holds what the structs point to until the call returns. Not allowed inside an open pass.
+    index.addBodies = function(self, bodies, count, frame)
+        libphx.SceneList_AddBodies(self, Renderer, bodies, count, frame)
+    end
+
+    --- The bodies of the last `addBodies` that can show in the star's shadow map (`SceneCaster`, from 0), and how
+    --- many. Valid until the next `addBodies` or `reset`.
+    index.casters = function(self)
+        local at = libphx.SceneList_Casters(self, counted)
+        return at, counted[0]
+    end
+
     --- One mesh of the entity whose transform has index `transform`
     --- (`t.index`). `material` is a `Material` instance; the item is drawn in
     --- the bucket of its blend mode. `entity` is handed to the material's
@@ -92,8 +153,10 @@ function onDef_SceneList_t(t, mt)
     --- `cull == false`), sort by (pipeline, material, mesh) (the alpha bucket
     --- keeps insertion order), call `perDraw(entity, user)` of each surviving
     --- item that has one (`user` is a `Vec4f[7]`: the item's `drawUser`), then
-    --- emit the draws.
-    index.submit = function(self, pass, blend, cull)
+    --- emit the draws. `fill(owner, due, count, users)` does so for the items of
+    --- `addBodies` that ask for it: `count` `SceneDue` at `due`, from 0, each
+    --- item's values at `users + item * 7`.
+    index.submit = function(self, pass, blend, cull, fill, owner)
         if cull == nil then cull = true end
         libphx.SceneList_Prepare(self, Renderer, blend, cull)
 
@@ -109,6 +172,12 @@ function onDef_SceneList_t(t, mt)
                     fns[k](entities[k], users + item * 7)
                 end
             end
+        end
+
+        if fill then
+            local due = libphx.SceneList_Due(self, counted)
+            local n = counted[0]
+            if n > 0 then fill(owner, due, n, ffi.cast(Vec4fPtr, libphx.SceneList_Users(self))) end
         end
 
         libphx.SceneList_Emit(self, Renderer)

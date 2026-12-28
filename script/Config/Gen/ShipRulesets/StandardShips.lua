@@ -168,6 +168,14 @@ local Ruleset = {
             secondary = choose({ "cylinders", 0.5, "spheres", 0.3, "hopper", 0.2 }), radiators = count(2, 4),
             flare = chance(0.6), pipes = chance(0.4), nozzles = count(4, 6), lengthToBeam = range(3.5, 5),
         },
+        -- A short, stout ship for a long way: tanks and modules round a truss, a crane to unload with, large radiators
+        -- for its drive.
+        ExpeditionShip = {
+            spine = choose({ "truss", 0.7, "box", 0.3 }), sections = count(3, 4),
+            crew = choose({ "nose", 0.7, "both", 0.3 }), cargo = fixed("modules"), mix = fixed(true),
+            secondary = choose({ "cylinders", 0.6, "spheres", 0.4 }),
+            nozzles = count(3, 4), radiators = count(2, 4), cranes = count(1, 2), lengthToBeam = range(3, 4.5),
+        },
         -- An open gantry cage round the spine the length of the ship, cranes on it.
         Constructor = {
             spine = choose({ "truss", 0.6, "box", 0.4 }), sections = count(3, 5),

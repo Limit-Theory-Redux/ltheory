@@ -13,7 +13,7 @@ roles, command, careers and traits.
 
 A person is an entity (`NpcEntity`) of its own, apart from any ship:
 
-- `PersonComponent`: their name, their traits (values by trait id, `TraitDefs`) and their morale
+- `PersonComponent`: their name, the year they were born and the system they come from (where known), their traits (values by trait id, `TraitDefs`) and their morale
   (0 to 1). A captain's caution weighs danger in the job planner (`JobPlanner`) and makes an owner
   hire before risking its own ships (`ProjectMethods`); aggression, caution, discipline and morale
   shift how a captain fights (`CombatTacticsSystem`).
@@ -23,6 +23,9 @@ A person is an entity (`NpcEntity`) of its own, apart from any ship:
 - `MemoryComponent`: the events they lived through that count, and an opinion (-1 to 1) of each
   person, faction or other entity an event was about.
 - A wallet (`PlayerBankAccount`), and a `FactionMembershipComponent` when they belong to a faction.
+
+The player is one of them ([player.md](player.md#the-player)): `PeopleManager:embody` puts a person on their entity,
+and another when they die and [go on as someone else](player.md#when-your-ship-is-lost).
 
 ## Posts, roles and command
 
@@ -57,7 +60,8 @@ from their career: experience of "war" counts the ships theirs destroyed.
 - An **independent** ship is owned by its captain (`PeopleManager:manIndependent`): it trades from
   the captain's wallet, and the captain employs and pays the rest of the crew. An independent has no
   faction: it is neutral to the factions, hostile to marauders, and its weapons' team is
-  `FactionManager.INDEPENDENT_TEAM`. Star systems plan a few (`EconomyDefaults.independents`).
+  `FactionManager.INDEPENDENT_TEAM`. Star systems plan a few (`EconomyDefaults.independents`). One in an armed ship may
+  take [service with a realm](careers.md#in-a-realms-service) at war.
 
 ## What happens to people
 
@@ -81,6 +85,21 @@ Crew are paid their role's share of what their post earns (`PeopleManager:shareO
 `Config.game.people.wages` is on). Hired in a lawless system they ask hazard pay on top: up to `hazardPay`
 of that share more, by the system's lawlessness when it was agreed ([law](law.md)). They keep it until they
 change employer. An owner's far ships pay the same.
+
+### Deeds
+
+A captain who was saved from an attack (`ShipSaved`), or gave up goods to a raider or a victor, remembers who it was,
+with the Morale setting off too: `MemoryComponent.deeds`, the last few, saved with them. Nothing else moves by it.
+
+When the two are near each other again (20 km), five minutes later at the earliest, the captain says so by radio
+([radio](radio.md)), once for each deed (`ReunionSystem`): thanks to one who saved them, a warning to the ships around
+about one who robbed them. The player is called by name. It is the same among other captains, and the player hears it
+in range. One who greets the player as a friend tells them of a signal they haven't heard of, else of the best paid
+work on the job board, which is offered as a mission.
+
+A deed is a person's: a player who goes on as someone else isn't known for what the last one did.
+
+Only captains with a deed left to tell of are looked at, every few seconds.
 
 ## Provisions
 

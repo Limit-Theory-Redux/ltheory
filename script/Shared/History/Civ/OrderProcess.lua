@@ -1,3 +1,5 @@
+local Ways = require("Shared.History.Ways")
+
 -- Design: doc/script/history.md ("Order and piracy"), doc/script/law.md
 
 ---Order and piracy in each system of the civilization model (`CivModel`), two numbers 0..1 a system:
@@ -108,6 +110,7 @@ function CivOrderProcess:step(model, years)
     end
     local close = 1 - (1 - self.orderRate) ^ years
     local anyWar = next(model.activeWars) ~= nil
+    local wild = not Ways.isOpen(model) and Ways.rules(model).wildLure or nil
     -- What roams along the links, from the piracy as it stood before this step: it leaves a system for
     -- its links (moved, not copied). A pirate realm raids outward from its own systems, which keep it.
     local roams, leaves = {}, {}
@@ -129,7 +132,7 @@ function CivOrderProcess:step(model, years)
             if CivOrderProcess.isFreehold(owner) then target = target + self.freeholdOrder end
             if s.contested then target = target - self.contestedPull end
             if anyWar and owner.wars > 0 then
-                for _, id in ipairs(s.links) do
+                for _, id in ipairs(Ways.from(s)) do
                     local other = model.systems[id].owner
                     if other and model:atWar(owner.id, other) then target = target - self.warPull break end
                 end
@@ -137,7 +140,12 @@ function CivOrderProcess:step(model, years)
         end
         s.order = clamp(s.order + (clamp(target) - s.order) * close)
         -- Piracy: lured by the trade through the system, held down by order, and roaming in.
-        local lure = most > 0 and math.sqrt((flow[s.id] or 0) / most) or 0
+        local rich = flow and flow[s.id] or 0
+        if wild and not owner then
+            -- No trade passes a system without a way to it: its pirates live off the ones next door.
+            for _, id in ipairs(s.links) do rich = math.max(rich, wild * (flow and flow[id] or 0)) end
+        end
+        local lure = most > 0 and math.sqrt(rich / most) or 0
         local grow = self.piracyGrowth * lure * (1 - s.order) * (1 - s.piracy)
         local fall = self.piracyFall * s.piracy * (s.order + self.idleFall * (1 - lure))
         s.piracy = clamp(s.piracy + (grow - fall + (roams[s.id] or 0) - (leaves[s.id] or 0)) * years)
@@ -204,6 +212,19 @@ function CivOrderProcess:preyNear(model, s)
     return false
 end
 
+---The easiest way out of a pirate realm's first system gets gates, where ways have to be opened: to a held system.
+---@param model CivModel
+---@param s CivSystem
+local function wayOut(model, s)
+    if Ways.isOpen(model) or not s.ways or #s.open > 0 then return end
+    local best, least = nil, math.huge
+    for i, index in ipairs(s.ways) do
+        local hard = model.ways[index].hard or 1
+        if model.systems[s.links[i]].owner and hard < least then best, least = index, hard end
+    end
+    if best then Ways.open(model, best, model.year, s.owner) end
+end
+
 ---A haven grows into a pirate realm: a faction of the `Freehold` polity holding the system.
 ---@param model CivModel
 ---@param s CivSystem
@@ -217,6 +238,7 @@ function CivOrderProcess:freehold(model, s)
     s.owner = faction.id
     s.havenRealm = faction.id
     model:changed()
+    wayOut(model, s)
     model:tally(s)
     model:record(model.Kind.Haven, { actors = { faction.id }, place = s.id, outcome = "realm", magnitude = 3 })
 end

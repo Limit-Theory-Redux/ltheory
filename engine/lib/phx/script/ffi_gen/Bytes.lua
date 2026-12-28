@@ -40,6 +40,7 @@ function Loader.defineType()
             int    Bytes_ReadI32            (Bytes*);
             int64  Bytes_ReadI64            (Bytes*);
             float  Bytes_ReadF32            (Bytes*);
+            void   Bytes_ReadFloats         (Bytes*, float* out, uint64 out_size);
             double Bytes_ReadF64            (Bytes*);
             void   Bytes_Write              (Bytes*, uint8 const* data, uint64 data_size);
             void   Bytes_WriteStr           (Bytes*, cstr data);
@@ -108,6 +109,7 @@ function Loader.defineType()
                 readI32    = libphx.Bytes_ReadI32,
                 readI64    = libphx.Bytes_ReadI64,
                 readF32    = libphx.Bytes_ReadF32,
+                readFloats = libphx.Bytes_ReadFloats,
                 readF64    = libphx.Bytes_ReadF64,
                 write      = libphx.Bytes_Write,
                 writeStr   = libphx.Bytes_WriteStr,

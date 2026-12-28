@@ -77,7 +77,8 @@ function OfficerSystem:link(person, figure)
     self.people[figure.id] = person
 end
 
----Writes a person of the live game into the history, as an officer of their faction.
+---Writes a person of the live game into the history, as an officer of their faction. Of the player it knows no
+---character, and that nothing happens to them but in the live game.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param person Entity
@@ -85,9 +86,15 @@ end
 function OfficerSystem:enter(model, faction, person)
     local persona, career = person:get(People.Person), person:get(People.Career)
     local figure = model:newFigure(faction, "admiral")
-    figure.given, figure.family = persona.givenName, persona.familyName
-    figure.traits = Character.words(persona.traits)
-    figure.experience = { war = career:getExperience("war") }
+    if persona then
+        figure.given, figure.family = persona.givenName, persona.familyName
+    else
+        figure.given, figure.family = require("Modules.Factions.Managers.Commissions").nameOf(person), ""
+    end
+    figure.traits = persona and Character.words(persona.traits) or {}
+    figure.experience, figure.trust = { war = career:getExperience("war") }, career.trust
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    if player and player.id == person.id then figure.player, figure.diesAt = true, nil end
     self:link(person, figure)
     return figure
 end
@@ -264,9 +271,23 @@ function OfficerSystem:exchange(model)
             figure.experience.war = (figure.experience.war or 0) + learned
             career.experience.war, career.told = figure.experience.war, figure.experience.war
             figure.experience.industry = math.max(figure.experience.industry or 0, career:getExperience("industry"))
-            career.trust = figure.trust
+            -- What the player's orders came to is judged as they end (`Commissions`).
+            if figure.player then figure.trust = career.trust else career.trust = figure.trust end
         end
     end
+end
+
+---An officer leads the faction's ships no more: the history gives their posts to others, and they are nobody it
+---knows from now on.
+---@param person Entity
+function OfficerSystem:letGo(person)
+    local career, model = person:get(People.Career), liveHistory():model()
+    local figure = model and career and career.figureId and model.figures[career.figureId]
+    if not career or not career.figureId then return end
+    self.people[career.figureId] = nil
+    career.figureId, career.told = nil, nil
+    local strategy, faction = model and model:process("strategy"), figure and model.factions[figure.faction]
+    if strategy and faction then strategy:discharge(model, faction, figure) end
 end
 
 ---Finds the officers of a loaded game.

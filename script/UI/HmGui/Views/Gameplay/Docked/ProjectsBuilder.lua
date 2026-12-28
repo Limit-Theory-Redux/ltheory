@@ -745,7 +745,10 @@ local function drawTarget(task)
     elseif kind == "BuildShip" or kind == "Fleet" then
         Look.field("Ship", function()
             local choices = {}
-            for _, role in ipairs(PlayerOperations:roles()) do choices[#choices + 1] = { role, role } end
+            for _, role in ipairs(PlayerOperations:roles()) do
+                local _, level = PlayerOperations:roleBarred(role)
+                choices[#choices + 1] = { role, level and string.format("%s (needs %s standing)", role, level) or role }
+            end
             local picked = Look.picker("role", task.role or "Choose a ship", choices, CONTROL_W)
             if picked then task.role = picked end
         end)

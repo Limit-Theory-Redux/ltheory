@@ -12,7 +12,7 @@
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local HullIconDefs = require("Shared.Definitions.HullIconDefs")
 
-local DEG, paint, iconTexture = Style.DEG, Style.color, Style.iconTexture
+local DEG, iconTexture = Style.DEG, Style.iconTexture
 local hullIcon, iconName = Style.hullIcon, Style.iconName
 local ICON_FILL, GLOW_FILL, FONT, FONT_MIN = Style.ICON_FILL, Style.GLOW_FILL, Style.FONT, Style.FONT_MIN
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
@@ -51,12 +51,15 @@ function HudPainter.new()
     local s, ax, ay, fade = 1, 0, 0, 1
     local function X(x) return ax + x * s end
     local function Y(y) return ay + y * s end
+    -- The colour of what is being drawn (`color`), and of a text's halo: the drawing calls copy them.
+    local ink, haloInk = Color(0, 0, 0, 0), Color(0, 0, 0, 0)
     --- Colour `c` (an RGB list) at `alpha`, times the frame's alpha; with a `gain`, each channel is that
-    --- many times brighter, up to 1.
+    --- many times brighter, up to 1. The same Color each time, good until the next call.
     local function color(c, alpha, gain)
-        if not gain then return paint(c, (alpha or 1) * fade) end
-        return Color(math.min(1, gain * c[1]), math.min(1, gain * c[2]), math.min(1, gain * c[3]),
-            math.max(0, (alpha or 1) * fade))
+        local r, g, b = c[1], c[2], c[3]
+        if gain then r, g, b = math.min(1, gain * r), math.min(1, gain * g), math.min(1, gain * b) end
+        ink.r, ink.g, ink.b, ink.a = r, g, b, math.max(0, (alpha or 1) * fade)
+        return ink
     end
 
     -- Shapes, at 1080p places.
@@ -73,12 +76,8 @@ function HudPainter.new()
         local left, top = X(math.min(x0, x1) - pad), Y(math.min(y0, y1) - pad)
         local w = (math.abs(x1 - x0) + 2 * pad) * s
         local h = (math.abs(y1 - y0) + 2 * pad) * s
-        local function fx(x) return (X(x) - left) / w end
-        local function fy(y) return (Y(y) - top) / h end
-        Gui:strokeBetween(color(c, alpha), fx(x0), fy(y0), fx(x1), fy(y1), bend or 0, width * s)
-        Gui:setFixedSize(w, h)
-        Gui:setPosition(left, top)
-        Gui:setStrokeLook(lookNames[look or "line"])
+        Gui:strokePlaced(color(c, alpha), left, top, w, h, (X(x0) - left) / w, (Y(y0) - top) / h,
+            (X(x1) - left) / w, (Y(y1) - top) / h, bend or 0, width * s, lookNames[look or "line"])
         if dash then
             Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s)
         else
@@ -97,9 +96,8 @@ function HudPainter.new()
         local left, top = X(math.min(x0, x1, x2)), Y(math.min(y0, y1, y2))
         local w = math.max(1, (math.max(x0, x1, x2) - math.min(x0, x1, x2)) * s)
         local h = math.max(1, (math.max(y0, y1, y2) - math.min(y0, y1, y2)) * s)
-        local function fx(x) return (X(x) - left) / w end
-        local function fy(y) return (Y(y) - top) / h end
-        Gui:triangle(color(c, alpha), fx(x0), fy(y0), fx(x1), fy(y1), fx(x2), fy(y2), false)
+        Gui:triangle(color(c, alpha), (X(x0) - left) / w, (Y(y0) - top) / h, (X(x1) - left) / w,
+            (Y(y1) - top) / h, (X(x2) - left) / w, (Y(y2) - top) / h, false)
         Gui:setFixedSize(w, h)
         Gui:setPosition(left, top)
     end
@@ -137,7 +135,16 @@ function HudPainter.new()
         if dash then Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s) end
     end
 
-    local function font(size) return Cache.Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))) end
+    local fonts = {} -- by size in window pixels
+    local function font(size)
+        local px = math.max(FONT_MIN, math.floor(size * s + 0.5))
+        local f = fonts[px]
+        if not f then
+            f = Cache.Font(FONT, px)
+            fonts[px] = f
+        end
+        return f
+    end
 
     --- Text with a dark halo, its baseline at y; align "left", "right" or "center".
     local function text(str, x, y, size, c, alpha, align)
@@ -149,7 +156,8 @@ function HudPainter.new()
         Gui:setFixedSize(w, h)
         Gui:setPosition(left, Y(y) - size * 1.15 * s)
         local halo = style.halo -- fainter text, fainter halo
-        Gui:textOutlined(str, font(size), color(c, alpha), NO_OUTLINE, Color(halo.r, halo.g, halo.b, halo.a * alpha))
+        haloInk.r, haloInk.g, haloInk.b, haloInk.a = halo.r, halo.g, halo.b, halo.a * alpha
+        Gui:textOutlined(str, font(size), color(c, alpha), NO_OUTLINE, haloInk)
         local horizontal = align == "right" and AlignHorizontal.Right
             or align == "center" and AlignHorizontal.Center or AlignHorizontal.Left
         Gui:setAlignment(horizontal, AlignVertical.Center)
@@ -174,18 +182,22 @@ function HudPainter.new()
         polyline(c, alpha, width, pts, look, dash)
     end
 
+    --- A texture over a square `box` wide, centred on x, y, tinted `c`.
+    local function image(tex, x, y, box, c, alpha)
+        Gui:image(tex)
+        Gui:setImageColor(color(c, alpha))
+        Gui:setImageSmooth(true)
+        Gui:setFixedSize(box * s, box * s)
+        Gui:setPosition(X(x) - box * s / 2, Y(y) - box * s / 2)
+    end
+
     --- A map icon centred on x, y, its longer side `size`, tinted `c`;
     --- `glow` (0 to 1) draws its soft glow under it.
     local function mapIcon(name, x, y, size, c, alpha, glow)
-        local function image(tex, box, a)
-            Gui:image(tex)
-            Gui:setImageColor(color(c, a))
-            Gui:setImageSmooth(true)
-            Gui:setFixedSize(box * s, box * s)
-            Gui:setPosition(X(x) - box * s / 2, Y(y) - box * s / 2)
+        if glow and glow > 0 then
+            image(iconTexture(name .. "-glow"), x, y, size / GLOW_FILL, c, 0.8 * glow * alpha)
         end
-        if glow and glow > 0 then image(iconTexture(name .. "-glow"), size / GLOW_FILL, 0.8 * glow * alpha) end
-        image(iconTexture(name), size / ICON_FILL, alpha)
+        image(iconTexture(name), x, y, size / ICON_FILL, c, alpha)
     end
 
     --- A straight stroke with flat ends from x0, y0 to x1, y1, `width` wide, in Color `col` (from

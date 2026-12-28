@@ -6,6 +6,7 @@ local Economy             = require("Modules.Economy.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local PlayerManager       = require("Modules.Player.Managers.PlayerManager")
+local PlayerStance        = require("Modules.Player.Managers.PlayerStance")
 local PlayerProspecting   = require("Modules.Player.Managers.PlayerProspecting")
 local RadioSystem         = require("Modules.Comms.Systems.RadioSystem")
 local HudFeeds            = require("Modules.UI.HudFeeds")
@@ -20,12 +21,13 @@ local PowerLoop           = require("Modules.Audio.Managers.PowerLoop")
 local ShipSound           = require("Modules.Audio.Managers.ShipSound")
 local FightSound          = require("Modules.Audio.Managers.FightSound")
 local WorkSound           = require("Modules.Audio.Managers.WorkSound")
+local BattleMusic         = require("Modules.Audio.Managers.BattleMusic")
 local ScreenSound         = require("Modules.Audio.Managers.ScreenSound")
 
 ---What is heard of the game. Once a frame it puts the ears where the camera is, reads the player's ship and hands
 ---plain values to those who make the sounds: `ShipSound` its engine, `FightSound` the fight, `WorkSound` work and
----signals, `ScreenSound` the screens. Moments come to it from the event hubs (`CombatEvents`, `JumpEvents`,
----`ScreenEvents`, `WorldEvents`). How everything is played: `Config.audio.mix`.
+---signals, `ScreenSound` the screens, `BattleMusic` the music of a fight. Moments come to it from the event hubs
+---(`CombatEvents`, `JumpEvents`, `ScreenEvents`, `WorldEvents`). How everything is played: `Config.audio.mix`.
 ---
 ---`prepare` makes the sounds, and from then on the screens are heard, without a game too. `enable` adds the world
 ---for every game, and `disable` takes it away when the game ends. It changes nothing in the game, and does nothing
@@ -51,6 +53,7 @@ function SoundSystem:registerVars()
         recharging = false, taken = 0, rockEmpty = false }
     self.place = nil
     self.stunned = false
+    self.front = false
     self.dipAt = -math.huge
     -- What was there last frame, to notice what is new.
     self.sweepAt, self.foundAt, self.calls, self.credits = nil, nil, nil, nil
@@ -98,6 +101,11 @@ function SoundSystem:prepare()
     SoundBoard:load()
     if not self.ship then
         self.ship, self.fight, self.work, self.screen = ShipSound(), FightSound(), WorkSound(), ScreenSound()
+        self.battle = BattleMusic()
+        self.fight.isFoe = function(ship)
+            local entity = self.game and self.game.playerShip and Registry:alive(ship)
+            return entity ~= nil and PlayerStance.of(entity, self.game.playerShip) == "hostile"
+        end
         self.fight.locate = function(ship) return self:placeOf(ship) end
     end
     -- Subscribed once and for good: the bus may still hold an event of this frame for a subscription that is gone.
@@ -118,7 +126,13 @@ end
 ---The system around the ship goes: only the ship itself is heard on.
 function SoundSystem:leave()
     if not self.game then return end
+    if self.front then
+        self.front = false
+        GameState.audio.manager:setGroupVolume(MixGroup.World, 1, 200)
+        GameState.audio.manager:setGroupVolume(MixGroup.Distant, 1, 200)
+    end
     self.fight:stop()
+    self.battle:stop(2)
     self.work:stop()
     for id, loop in pairs(self.others) do
         loop:stop()
@@ -179,6 +193,9 @@ function SoundSystem:onPreRender(e)
     self:hearWork()
     self.work:update(self.state, dt)
     self:hearOthers(ear, dt)
+    local fierce, foes = self.fight:fierceness()
+    local whole = health and health:getMaxHealth() or 0
+    self.battle:update(dt, fierce, foes, whole > 0 and health:getCurrentHealth() / whole or 1, ear)
     self:mix(audio)
     audio:update(dt)
 end
@@ -256,14 +273,23 @@ function SoundSystem:open(fadeMs)
 end
 
 ---@private
----The mix follows the fight: the music steps back in it, and a heavy blow dulls the ears for a moment.
+---The mix follows the fight: the soundtrack steps back in it, the world too while the player shoots or is hit, and a
+---heavy blow dulls the ears for a moment.
 ---@param audio Audio
 function SoundSystem:mix(audio)
     local config, fight = Config.audio.mix, self.fight
     local step = config.music.fight
-    if fight.now - fight.foughtAt < 0.5 and self.now - self.dipAt > 0.5 then
+    if fight.now - fight.foughtAt < 0.5 and self.now - self.dipAt > 0.5 and not self.battle:leads() then
         self.dipAt = self.now
         audio:dipMusic(step.dip, step.down * 1000, step.hold * 1000, step.back * 1000)
+    end
+    local front = fight.now - fight.foughtAt < config.front.hold
+    if front ~= self.front then
+        self.front = front
+        local volume = front and 10 ^ (config.front.under / 20) or 1
+        local fadeMs = (front and config.front.down or config.front.back) * 1000
+        audio:setGroupVolume(MixGroup.World, volume, fadeMs)
+        audio:setGroupVolume(MixGroup.Distant, volume, fadeMs)
     end
     local stunned = fight.now - fight.stunnedAt < config.stun.hold
     if stunned == self.stunned then return end

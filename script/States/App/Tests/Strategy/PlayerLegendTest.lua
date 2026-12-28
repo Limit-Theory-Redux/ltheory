@@ -1,6 +1,6 @@
 -- The player's deeds as legends (doc/script/history.md, The player's deeds): in a Galaxy new game the player
 -- destroys ships of a faction, and checks that:
--- - fewer than the ruleset's `minShips` (a lower number here) make no legend, and enough of them, in one tick
+-- - fewer than the ruleset's `playerShips` (a lower number here) make no legend, and enough of them, in one tick
 --   or in several that follow each other, make one, named after the player, that tells of the chronicle's own
 --   deed; more of them while the fight goes on add to it;
 -- - when the system is entered again its battlefield is a signal where the fight was, by that name, after all
@@ -85,7 +85,7 @@ function PlayerLegendTest:playScript()
     LiveHistory.config = cfg
     -- As many ships as this plays out in a short time; the history's own legends are made by now.
     local least, before = 12, places()
-    Legends.rules().minShips = { type = Enums.Gen.Rule.Fixed, value = least }
+    Legends.rules().playerShips = { type = Enums.Gen.Rule.Fixed, value = least }
     self:tick()
 
     self:destroy(entry, 2)

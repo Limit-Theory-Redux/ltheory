@@ -20,9 +20,11 @@ local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSyste
 local People = require("Modules.People.Components")
 local ShipTierDefs = require("Shared.Definitions.ShipTierDefs")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
+local CargoList = require("Shared.Helpers.CargoList")
 local EntityName = require("Shared.Helpers.EntityName")
 
 local HoldUp = require("Modules.Factions.Managers.HoldUp")
+local Stagger = require("Shared.Helpers.Stagger")
 
 local function RaidSystem() return require("Modules.Factions.Systems.RaidSystem") end
 local function DormantShips() return require("Modules.Presence").DormantShips end
@@ -45,10 +47,11 @@ local function ConstructionSites() return require("Modules.Construction.Managers
 ---hostile patrol or the player in an armed ship that comes close drives a raider off its prey; one that shoots at it
 ---has a fight. The raid is over when it is outnumbered or badly damaged: it flees home (`raidTarget`). An escort
 ---follows its ward and engages hostile ships within `guardRange` of it. A ship that defends itself against an
----attacker (`FactionManager:attackersOf`) engages it as an enemy. The decisions are made every `scanS`; the flights
----are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
----most experienced captain leads and flies the route, the others hold their slots, and an engagement (a Combat order)
----takes a wingman out of its slot until it ends. Runs at PreSim.
+---attacker (`FactionManager:attackersOf`) engages it as an enemy. The decisions are made every `scanS`, each ship at
+---its own time (`Stagger`), and a fleet that begins at once makes its first over a few steps (`FIRST_SHARE`); the
+---flights are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing
+---(`FormationSystem`): the most experienced captain leads and flies the route, the others hold their slots, and an
+---engagement (a Combat order) takes a wingman out of its slot until it ends. Runs at PreSim.
 ---@class CombatAgentSystem
 local CombatAgentSystem = Class("CombatAgentSystem", function(self)
     self:registerVars()
@@ -121,11 +124,13 @@ end
 ---@return number
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
-    return math.sqrt(dx * dx + dy * dy + dz * dz)
+    return (math.sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 -- The ships `update` goes through, and their agents: taken first, as deciding changes who has one.
 local seenShips, seenAgents = {}, {}
+-- The ships that make their first decision in one step: this share of all, at least so many.
+local FIRST_SHARE, FIRST_MIN = 16, 8
 
 function CombatAgentSystem:update()
     self.profiler:start()
@@ -138,12 +143,15 @@ function CombatAgentSystem:update()
         if agent.target then engagers[agent.target] = (engagers[agent.target] or 0) + 1 end
     end
     self.engagers = engagers
+    local first = math.max(FIRST_MIN, math.ceil(n / FIRST_SHARE))
     for i = 1, n do
         local ship, agent = ships[i], agents[i]
         ships[i], agents[i] = nil, nil
         if ship:get(PhysicsComponents.RigidBody) then
-            if now >= (agent.nextScanAt or 0) then
-                agent.nextScanAt = now + self.scanS
+            local due = agent.nextScanAt
+            if due and now >= due or not due and first > 0 then
+                if not due then first = first - 1 end
+                agent.nextScanAt = Stagger.next(due, now, self.scanS, ship.id)
                 self:decide(ship, agent, now)
             end
             if agent.task == Enums.CombatTask.Raid then self:raid(ship, agent, now) end
@@ -296,10 +304,12 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
     local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
     local spared = sparedBy(ship)
-    ContactIndex:visit(from.x, from.y, from.z, range, function(row, d2)
+    local rows, d2s, count = ContactIndex:near(from, range)
+    for i = 1, count do
+        local row = rows[i]
         local other = row.entity
         if other ~= ship and other.id ~= spared and row.source == "body" and (row.enabled or virtual) then
-            local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
+            local score = math.sqrt(d2s[i]) * (1 + crowding * (engagers[other.id] or 0)) * lean
             if prefers and prefers[row.sizeClass] then score = score * 0.25 end
             if (score < bestScore or (score == bestScore and best and other.id < best.id))
                 and FactionManager:engages(own, other, ship)
@@ -307,7 +317,7 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range, armedOnly)
                 best, bestScore = other, score
             end
         end
-    end)
+    end
     return best
 end
 
@@ -368,7 +378,8 @@ function CombatAgentSystem:strengthNear(ship, pos, own, range)
         local faction = FactionManager:factionOf(other)
         if own and faction and faction.id == own.id then
             mates = mates + 1
-        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid) and FactionManager:isHostile(own, faction)
+        elseif (isPlayer or combat.task ~= Enums.CombatTask.Raid)
+            and FactionManager:isHostile(own, faction or FactionManager:sideOf(other))
             and not FactionManager:atPeace(own or ship, other) then
             foes = foes + 1
             if d2 < nearestD2 or (d2 == nearestD2 and other.id < guard.id) then guard, nearestD2 = other, d2 end
@@ -481,7 +492,7 @@ function CombatAgentSystem:findPrey(ship, pos, own)
         local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
         if not economic or other:get(ConstructComponents.WeaponControl) then return false end
         if FactionManager:inTruce(other.id) then return false end
-        if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
+        if not FactionManager:isHostile(own, FactionManager:sideOf(other)) then return false end
         if PirateRealmSystem:spares(own, other) then return false end
         local phase = DockingSystem:phaseOf(other)
         if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
@@ -656,6 +667,16 @@ function CombatAgentSystem:liesInWait(ship)
     return self:atPlace(ship, agent)
 end
 
+---Seconds a raider that lies in wait stays yet; 0 for any other ship.
+---@param ship Entity
+---@return number
+function CombatAgentSystem:waitLeftS(ship)
+    if not self:liesInWait(ship) then return 0 end
+    -- One whose time hasn't started counting has all of it.
+    local leaveAt = ship:get(Factions.CombatAgent).leaveAt
+    return leaveAt and math.max(0, leaveAt - MarketplaceSystem:now()) or math.huge
+end
+
 ---The prey got away: those after it let it go, and look for another after `pirateCooldownS`.
 ---@param prey Entity
 ---@param now number
@@ -721,7 +742,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
     if taken > 0 then require("Modules.Factions.Systems.LawSystem"):onRaid(victim, ship) end
-    RaidSystem():robbed(ship)
+    RaidSystem():robbed(ship, { cargo = CargoList.of(loot) })
     -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. The rest stays
     -- in the raider's hold: it goes home with it and sells it there, or at a den, whose fence pays from its
     -- own account. A raider with no home has nowhere to sell it, and keeps it; no credits are made for

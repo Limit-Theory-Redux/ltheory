@@ -10,6 +10,7 @@ local Nav                 = require("Modules.Navigation")
 local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
+local ShipRepair          = require("Modules.Docking.Managers.ShipRepair")
 local MiningSystem        = require("Modules.Economy.Systems.MiningSystem")
 local Prospecting         = require("Modules.Economy.Managers.Prospecting")
 local Presence            = require("Modules.Presence")
@@ -56,9 +57,10 @@ local LEG_STATES = { [State.DockingToBuy] = true, [State.DockingToSell] = true, 
 -- The economy clock's time this update, for the states' start times.
 local currentNow = 0
 
--- The claims of this update: a job's claims count at once, so that agents planning in the same
--- update don't take the same lot or crowd one rock.
-local liveClaims = {}
+-- The claims of this update, once someone has asked for them (`claimsNow`): a job's claims count at
+-- once, so that agents planning in the same update don't take the same lot or crowd one rock.
+---@type table<string, integer>|nil
+local liveClaims = nil
 
 ---Runs the economic agents (`EconomyAgentComponent`): the commanders of ships, people who pick a job
 ---for the ship they command from the markets and fly it (the agent lives on the person and passes
@@ -84,6 +86,7 @@ function EconomyAgentSystem:registerVars()
     DockingSystem:setYieldRule(function(ship)
         local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
         return agent ~= nil and agent.job == nil and not AgentCommands:keepsPort(ship, agent)
+            and not ShipRepair:isMending(ship)
     end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600
@@ -183,13 +186,15 @@ function EconomyAgentSystem:update(dt)
     -- The agents are people who command a ship; the ship is what they decide for. The two lists are
     -- kept from frame to frame (no table per agent each frame).
     -- This frame's share: the agents whose slot comes up (by last frame's count), and every salvaging
-    -- one; and all of them, for the claims.
+    -- one; and all of them, for the claims (`claimsNow`).
     local all, total = self.allAgents, 0
     local stride = math.max(1, math.min(self.maxStepStride, math.ceil(#all / self.stepsPerFrame)))
     self.stepFrame = self.stepFrame + 1
     local phase = self.stepFrame % stride
     local ships, agents, n = self.stepShips, self.stepAgents, 0
-    for commander, agent in Registry:view(Economy.EconomyAgent) do
+    local kept, count = Registry:arraysOf(Economy.EconomyAgent)
+    for i = 1, count do
+        local agent = kept[i]
         total = total + 1
         all[total] = agent
         local slot = agent.stepSlot
@@ -199,7 +204,7 @@ function EconomyAgentSystem:update(dt)
             agent.stepSlot = slot
         end
         if slot % stride == phase or agent.state == State.Salvaging then
-            local ship = PeopleManager:postOf(commander)
+            local ship = PeopleManager:postOf(Registry:handleOf(agent.entityId))
             if ship then
                 n = n + 1
                 ships[n], agents[n] = ship, agent
@@ -208,10 +213,8 @@ function EconomyAgentSystem:update(dt)
     end
     for i = n + 1, #ships do ships[i], agents[i] = nil, nil end
     for i = total + 1, #all do all[i] = nil end
+    liveClaims = nil
     local t = clock()
-    self:collectClaims(all)
-    SubscriberProfile:mark("agents: claims", t)
-    t = clock()
     local now = MarketplaceSystem:now()
     currentNow = now
     for i = 1, n do
@@ -241,20 +244,26 @@ local function claimKey(kind, entityId, itemId)
     return kind .. ":" .. entityId .. ":" .. itemId
 end
 
----Sums what the agents' jobs hold, so that a job is planned on what the others leave.
----@param agents EconomyAgentComponent[]
-function EconomyAgentSystem:collectClaims(agents)
-    self.claims = {}
-    liveClaims = self.claims
-    for _, agent in ipairs(agents) do
-        local job = agent.job
-        for _, claim in ipairs(job and job.claims or {}) do
-            self.claims[claim.key] = (self.claims[claim.key] or 0) + claim.quantity
+---What the agents' jobs hold, so that a job is planned on what the others leave: summed when it is first
+---asked for in an update, as most updates plan nothing.
+---@return table<string, integer>
+function EconomyAgentSystem:claimsNow()
+    if liveClaims then return liveClaims end
+    local t = clock()
+    local claims = {}
+    for _, agent in ipairs(self.allAgents) do
+        local held = agent.job and agent.job.claims
+        for i = 1, held and #held or 0 do
+            local claim = held[i]
+            claims[claim.key] = (claims[claim.key] or 0) + claim.quantity
         end
     end
     for _, claim in pairs(self.externalClaims or {}) do
-        self.claims[claim.key] = (self.claims[claim.key] or 0) + claim.quantity
+        claims[claim.key] = (claims[claim.key] or 0) + claim.quantity
     end
+    liveClaims = claims
+    SubscriberProfile:mark("agents: claims", t)
+    return claims
 end
 
 ---Holds (or with nil `key`, lets go of) a claim of someone who is no agent, such as the player on a
@@ -270,7 +279,7 @@ end
 ---@param key string
 ---@return integer
 function EconomyAgentSystem:claimed(key)
-    return self.claims and self.claims[key] or 0
+    return self:claimsNow()[key] or 0
 end
 
 ---@param job EconomyJob
@@ -278,7 +287,7 @@ end
 ---@param quantity integer
 local function claim(job, key, quantity)
     job.claims[#job.claims + 1] = { key = key, quantity = quantity }
-    liveClaims[key] = (liveClaims[key] or 0) + quantity
+    if liveClaims then liveClaims[key] = (liveClaims[key] or 0) + quantity end
 end
 
 ---Notes a share the job will hold if it is chosen (see `commitClaims`).
@@ -360,7 +369,7 @@ function EconomyAgentSystem:think(now)
     if #ships == 0 then return end
     table.sort(ships, function(a, b) return a.ship.id < b.ship.id end)
     SubscriberProfile:count("think: ships a snapshot", #ships)
-    self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self.claims or {}, {
+    self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self:claimsNow(), {
         now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit, berthRate = self.berthRate,
         bulkMinMass = self.bulkMinMass, bulkFill = self.bulkFill,
         miningRunS = self.miningRunS, refineRunS = self.refineRunS, mineGapM = self.mineGapM,
@@ -680,6 +689,12 @@ function EconomyAgentSystem:startStage(ship, agent, now)
             end
             return
         end
+        -- Its captain stays for a repair (`ShipRepair`).
+        local mendS = ShipRepair:secondsLeft(ship)
+        if phase == Phase.Docked and mendS > 0 then
+            agent.activity = "under repair at " .. nameOf(docking:getStation())
+            return self:wait(agent, now, mendS, true)
+        end
         DockingSystem:undock(ship)
         agent.resume = true
         enter(agent, State.Undocking, "undocking")
@@ -861,6 +876,8 @@ function EconomyAgentSystem:raiderIdles(ship, agent, now)
         return true
     end
     agent.restUntil = nil
+    -- The base it was flying home to may be gone since.
+    if agent.homeward and not RaiderSystem():homeOf(ship) then agent.homeward = nil end
     if agent.homeward and RaiderSystem():inHomePort(ship) then
         self:rest(agent, now)
         return true
@@ -1195,7 +1212,8 @@ function EconomyAgentSystem:endFight(ship, agent)
         agent:addEarnings("patrol", paid)
         PeopleManager:reportEarnings(ship, "patrol", paid)
     end
-    if job and job.defends then agent.homeward = true end
+    -- Only one with a base left is on its way back: without one it raids on.
+    if job and job.defends then agent.homeward = RaiderSystem():homeOf(ship) ~= nil or nil end
     agent:finishTrip()
     self:endJob(agent)
 end

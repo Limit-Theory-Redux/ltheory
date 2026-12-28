@@ -1,6 +1,7 @@
 local Careers = require("Shared.History.Careers")
 local Character = require("Shared.History.Character")
 local Needs = require("Shared.History.Needs")
+local Ways = require("Shared.History.Ways")
 
 -- Design: doc/script/careers.md ("Strategy"), doc/script/history.md
 
@@ -249,8 +250,8 @@ end
 ---@param officer CivFigure
 ---@param years number
 function CivStrategyProcess:risk(model, faction, goal, officer, years)
-    -- In the live system the live game decides who dies.
-    if goal.system == self.live then return end
+    -- In the live system the live game decides who dies, and the player's death is never the history's.
+    if goal.system == self.live or officer.player then return end
     local s = model.systems[goal.system]
     local own = model:holding(s, faction.id)
     local _, ships, enemy = enemyIn(model, s, faction.id)
@@ -291,7 +292,7 @@ function CivStrategyProcess:settle(model, faction, officer, outcome)
 end
 
 ---The officer for a goal: the best of the faction's that has none, or a new one who rose from its captains when
----that is worth more.
+---that is worth more. Never the player, who leads the fleet they are with.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param busy table<integer, boolean>
@@ -305,14 +306,15 @@ function CivStrategyProcess:appoint(model, faction, busy)
     end
     local character = characterOf(model, faction.ruler)
     local best, score = Careers.pick(officers, "Admiral", character, function(id)
-        return not busy[id] and model.figures[id] or nil
+        return not busy[id] and not model.figures[id].player and model.figures[id] or nil
     end)
     if best and score >= Careers.score({}, "Admiral", character) then return model.figures[best] end
     if #officers >= self.officers then
         -- The least of them goes back to their ship.
         local least, lowest = nil, math.huge
         for i, id in ipairs(officers) do
-            local worth = not busy[id] and Careers.score(model.figures[id], "Admiral", character)
+            local figure = model.figures[id]
+            local worth = not busy[id] and not figure.player and Careers.score(figure, "Admiral", character)
             if worth and worth < lowest then least, lowest = i, worth end
         end
         if least then table.remove(officers, least) end
@@ -367,7 +369,7 @@ function CivStrategyProcess:think(model, faction, plan, held)
     for _, entry in ipairs(held) do
         consider(entry[1])
         if entry[2].stations > 0 then
-            for _, id in ipairs(entry[1].links) do consider(model.systems[id]) end
+            for _, id in ipairs(Ways.from(entry[1])) do consider(model.systems[id]) end
         end
     end
     table.sort(options, function(a, b)
@@ -429,6 +431,7 @@ end
 ---@param want number|nil 0..1
 ---@return boolean
 function CivStrategyProcess:willing(model, faction, enemy, grudge, want)
+    if faction.player then return false end
     local byFaction = model:holdingsByFaction()
     local function strength(f)
         local sum = f.fleet
@@ -548,7 +551,11 @@ function CivStrategyProcess:homeOfficer(model, faction, systemId)
             and figure.faction == faction.id and model:living(figure) and figure or nil
     end
     if not (holding.admiral and free(holding.admiral)) then
-        holding.admiral = Careers.pick(faction.officers or {}, "Admiral", characterOf(model, faction.ruler), free)
+        holding.admiral = Careers.pick(faction.officers or {}, "Admiral", characterOf(model, faction.ruler),
+            function(id)
+                local figure = free(id)
+                return figure and not figure.player and figure or nil
+            end)
     end
     return model.figures[holding.admiral]
 end
@@ -574,10 +581,27 @@ function CivStrategyProcess:enlist(model, faction, figure, systemId)
     for _, id in ipairs(officers) do if id == figure.id then return end end
     if #officers >= self.officers then
         for i, id in ipairs(officers) do
-            if not busy[id] then table.remove(officers, i) break end
+            if not busy[id] and not (model.figures[id] or {}).player then table.remove(officers, i) break end
         end
     end
     officers[#officers + 1] = figure.id
+end
+
+---One who led ships of the faction leaves its service: another gets each post they had.
+---@param model CivModel
+---@param faction CivFaction
+---@param figure CivFigure
+function CivStrategyProcess:discharge(model, faction, figure)
+    for i, id in ipairs(faction.officers or {}) do
+        if id == figure.id then table.remove(faction.officers, i) break end
+    end
+    for _, goal in ipairs(planOf(model, faction).goals) do
+        if goal.officer == figure.id then goal.officer = nil end
+    end
+    for _, held in ipairs(model:holdingsByFaction()[faction.id] or {}) do
+        if held[2].admiral == figure.id then held[2].admiral = nil end
+    end
+    figure.relieved = model.year
 end
 
 ---Who governs the faction's stations in a system, nil where it has none. Only the systems the player comes to
@@ -606,7 +630,7 @@ end
 function CivStrategyProcess.successor(model, faction, ruler)
     local id = Careers.pick(faction.officers or {}, "Leader", characterOf(model, ruler.id), function(officerId)
         local figure = model.figures[officerId]
-        return figure and figure.id ~= ruler.id and model:living(figure) and figure or nil
+        return figure and figure.id ~= ruler.id and not figure.player and model:living(figure) and figure or nil
     end)
     if not id then return nil end
     for i, officerId in ipairs(faction.officers) do

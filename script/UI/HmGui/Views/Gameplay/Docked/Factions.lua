@@ -5,7 +5,7 @@
 --   their legal status there (`Reputation`, doc/script/law.md), and whom it is at war with;
 -- - **Your faction**: the charter (its fee, the governor here and its levy) or, once chartered, its
 --   liege, loyalty, the levy paid and the standing toward the liege, and independence with what it
---   would bring;
+--   would bring; and either way the service of the realm here (`PlayerCommission`), joined or resigned;
 -- - **Colonies** here: each one's planet, owner, size and people, and what its port needs;
 -- - **Relations** of the faction that owns this station toward each other faction.
 -- The screen fits the window: the factions, colonies and relations show as many as fit (`Style.beginList`)
@@ -24,6 +24,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 local Reputation = require("Modules.Factions.Managers.Reputation")
+local Commissions = require("Modules.Factions.Managers.Commissions")
+local LiveHistory = require("Modules.Strategy.Systems.LiveHistorySystem")
 
 local C = Style.Color
 local F = Style.Font
@@ -32,11 +34,11 @@ local FactionsScreen = {}
 
 -- The list's columns' widths; the faction's own column takes the rest.
 local W = { stations = 70, ships = 60, colonies = 100, gap = 20, governs = 160, toward = 110, standing = 130,
-    war = 180 }
+    war = 150, talk = 74 }
 local COLUMNS = { { "Faction", nil }, { "Stations", W.stations, AlignHorizontal.Right },
     { "Ships", W.ships, AlignHorizontal.Right }, { "Colonies", W.colonies, AlignHorizontal.Right }, { "", W.gap },
     { "Governs", W.governs }, { "Toward you", W.toward, AlignHorizontal.Center }, { "Your standing", W.standing },
-    { "At war with", W.war } }
+    { "At war with", W.war }, { "", W.talk } }
 -- The rows' heights (without their rules), and the most colonies shown before the wheel scrolls them.
 local FACTION_H, COLONY_H, RELATION_H = 52, 66, 48
 local COLONY_ROWS = 3
@@ -47,7 +49,9 @@ local NOTE_SWORN = "Factions at war attack each other's ships and stations. A li
     .. " a realm's traders pay its markets the domestic tax."
 local NOTE_INDEPENDENT = "You fly as an independent: the factions are neutral toward you and marauders attack you."
     .. " Charter a faction of your own to join a realm."
-local NOTE_CHARTER = "Chartered here, your faction swears to the governor: its markets charge you the domestic tax,"
+local NOTE_SERVING = "You serve %s: its enemies are yours, and marauders attack you."
+    .. " Charter a faction of your own and it swears to that realm."
+local NOTE_CHARTER = "Chartered here, your faction swears to %s: its markets charge you the domestic tax,"
     .. " it takes your side when you are attacked, and it takes its levy of what you earn."
 local NOTE_WAR = "Declaring independence now means war: you have %s here against its %d."
 local NOTE_SPLIT = "Declaring independence now is a cold split: with %s here against its %d, it lets you go,"
@@ -283,7 +287,7 @@ end
 ---governs, how it stands toward the player, the player's standing there and whom it is at war with.
 ---@param faction Entity
 ---@param depth integer
----@param facts { all: Entity[], stations: table, ships: table, settled: table, governs: table }
+---@param facts { all: Entity[], stations: table, ships: table, settled: table, governs: table, own: Entity|nil }
 local function factionRow(faction, depth, facts)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(FACTION_H)
@@ -306,6 +310,15 @@ local function factionRow(faction, depth, facts)
     standingCell(faction)
     local enemies = enemiesText(faction, facts.all)
     Style.cell(enemies or "no one", W.war, 13, enemies and C.Ink2 or C.Ink3, F.Regular)
+    -- A realm of the history: its leader can be talked to (`TalkScreen`).
+    local realm = LiveHistory.factionOf[faction.id]
+    if realm and realm > 0 and not (facts.own and faction.id == facts.own.id) then
+        if Style.button("TALK", W.talk, 28, Style.Button.Plain, 12) then
+            require("Modules.Map.Screens.RealmsPage").open(realm, true)
+        end
+    else
+        Style.gap(W.talk, 1)
+    end
     Gui:endContainer()
     Style.rule()
 end
@@ -326,7 +339,8 @@ local function drawList(ctx, all, own, colonies)
             settled[info.owner.id] = s
         end
     end
-    local facts = { all = all, stations = stations, ships = ships, settled = settled, governs = governed() }
+    local facts = { all = all, stations = stations, ships = ships, settled = settled, governs = governed(),
+        own = own }
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
     Style.columnHeads(COLUMNS)
@@ -338,7 +352,9 @@ local function drawList(ctx, all, own, colonies)
     Gui:setPadding(16, 12)
     -- As wide as the list's rows, inside the panel's border.
     local width = ctx.width - SIDE_W - GAP - 2 - 2 * 16
-    Style.wrapped(own and NOTE_SWORN or NOTE_INDEPENDENT, 12, C.Ink3, F.Regular, width)
+    local served = FactionManager:served()
+    Style.wrapped(own and NOTE_SWORN or served and string.format(NOTE_SERVING, nameOf(served)) or NOTE_INDEPENDENT, 12,
+        C.Ink3, F.Regular, width)
     Gui:endContainer()
     Style.endPanel()
 end
@@ -395,6 +411,37 @@ local function drawProtection(ctx)
     end
 end
 
+---The service of the realm here: joining it, or the player's rank and what they are owed, and resigning.
+---@param ctx DockedContext
+local function drawService(ctx)
+    local PlayerCommission = require("Modules.Player.Managers.PlayerCommission")
+    if PlayerCommission:serves() then
+        local text = string.format("%s · %s", Commissions.RANKS[PlayerCommission:rankNow()], PlayerCommission.name)
+        local due = math.floor(PlayerCommission.due or 0)
+        if due >= 1 then text = string.format("%s · owes you %s cr", text, Style.thousands(due)) end
+        if actionLine(text, C.UpInk, "RESIGN") then
+            PlayerCommission:resign()
+            ctx.notify("You serve no one now")
+        end
+        return
+    end
+    local entry, why = PlayerCommission:offerAt(ctx.station)
+    if not entry then return end
+    local name = nameOf(entry.entity)
+    if why then
+        Style.cutText(string.format("Service with %s: %s", name, why), 12, C.Ink3, F.Regular)
+        return
+    end
+    -- A line of its own: a long name may cut the next one short.
+    local own = PlayerCommission:toSwear()
+    if own then Style.cutText("Joining, your faction swears to them", 12, C.Warn, F.Regular) end
+    if actionLine("Service with " .. name, C.Ink2, "TAKE A COMMISSION") then
+        local joined, reason = PlayerCommission:join(ctx.station)
+        ctx.notify(joined and ("You serve " .. name .. (own and ", and so does your faction" or ""))
+            or ("Can't join: " .. tostring(reason)))
+    end
+end
+
 ---What the player owes the law that can be settled here, each with its button.
 ---@param ctx DockedContext
 local function drawDues(ctx)
@@ -427,13 +474,16 @@ local function drawYours(ctx, own)
         local governor = TerritoryManager:governorOf(ctx.station)
         line("Charter fee", Style.thousands(PlayerFaction.charterFee) .. " cr")
         line("Governor here", governor and nameOf(governor) or "no one")
-        -- One swears to no pirate realm: it is everyone's enemy.
-        local liege = governor and not FactionManager:isMarauders(governor) and governor or nil
+        -- One in a realm's service swears to that realm, wherever they charter. One swears to no pirate
+        -- realm: it is everyone's enemy.
+        local served = FactionManager:served()
+        local liege = served or governor and not FactionManager:isMarauders(governor) and governor or nil
         if liege then
-            line("Its levy of your earnings", percent(TerritoryManager:levyOf(liege)))
+            line(served and "Your realm's levy of your earnings" or "Its levy of your earnings",
+                percent(TerritoryManager:levyOf(liege)))
         end
-        Style.wrapped(liege and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
-            470)
+        Style.wrapped(liege and string.format(NOTE_CHARTER, served and nameOf(served) or "the governor")
+            or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular, 470)
         local why = PlayerFaction:whyNot(ctx.station)
         local look = why and Style.Button.Off or Style.Button.Primary
         if Style.button("CHARTER A FACTION", 220, 34, look, 13) and not why then
@@ -473,6 +523,7 @@ local function drawYours(ctx, own)
         local player = PlayerManager:getPlayer()
         if player then line("Your credits", Style.thousands(math.floor(AccountManager:balanceOf(player))) .. " cr") end
     end
+    drawService(ctx)
     drawDues(ctx)
     drawProtection(ctx)
     Gui:endContainer()

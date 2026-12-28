@@ -11,14 +11,14 @@ local Look = {}
 -- Industry kinds in amber, security kinds in green, as the docked layouts mark them.
 local KIND_COLOR = {
     Supply = C.Warn, BuildShip = C.Warn, Fleet = C.Warn, BuildStation = C.Warn, ExpandStation = C.Warn,
-    HireShip = C.Warn,
-    Secure = C.UpInk, Guard = C.UpInk, Escort = C.UpInk, Destroy = C.UpInk,
+    HireShip = C.Warn, MendGate = C.Warn,
+    Secure = C.UpInk, Guard = C.UpInk, Escort = C.UpInk, Destroy = C.UpInk, Commission = C.UpInk,
 }
 
 local KIND_LABEL = {
     Supply = "SUPPLY", BuildShip = "BUILD SHIP", Fleet = "FLEET", Secure = "SECURE", Guard = "GUARD",
     Escort = "ESCORT", Destroy = "DESTROY", BuildStation = "BUILD STATION", ExpandStation = "EXTEND STATION",
-    HireShip = "HIRE SHIP",
+    HireShip = "HIRE SHIP", MendGate = "BUILD GATE",
 }
 
 ---@param kind string

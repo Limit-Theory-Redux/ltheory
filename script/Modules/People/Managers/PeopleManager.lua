@@ -62,6 +62,54 @@ function PeopleManager:nameFor(rng)
     return word(rng, 7), word(rng, 9)
 end
 
+---The naming rules (`NameCulture`) people of a system are called by: those of the realm that holds it. Nil for a
+---system no realm holds, and without a history.
+---@param systemId integer|nil
+---@return NameCulture|nil
+local function cultureOf(systemId)
+    local last = require("Modules.History").Genesis.last
+    local model = last and last.model
+    local system = model and systemId and model.systems[systemId]
+    local realm = system and system.owner and model.factions[system.owner]
+    return realm and realm.culture or nil
+end
+
+---A name as people of a system are called (`cultureOf`), else as anyone's is made (`nameFor`).
+---@param systemId integer|nil
+---@param rng RNG
+---@param family string|nil The family they are of, a new one by default
+---@return string givenName, string familyName
+function PeopleManager:nameIn(systemId, rng, family)
+    local culture = cultureOf(systemId)
+    if culture then return culture:personName(rng, family) end
+    local given, own = PeopleManager:nameFor(rng)
+    return given, family or own
+end
+
+---The year someone grown up now was born in (`Config.game.people.grown`); nil without a history to count by.
+---@param rng RNG
+---@return integer|nil
+function PeopleManager:bornFor(rng)
+    local last = require("Modules.History").Genesis.last
+    local year, grown = last and last.model and last.model.year, Config.game.people.grown
+    if not year then return nil end
+    return math.floor(year) - rng:getInt(grown.youngest, grown.oldest)
+end
+
+---Makes `entity` a person with a working life, who works for themselves.
+---@param entity Entity
+---@param who { given: string, family: string|nil, born: number|nil, home: integer|nil, traits: table<string, number>|nil }
+---@return PersonComponent
+function PeopleManager:embody(entity, who)
+    for _, component in ipairs({ People.Person, People.Career }) do
+        if entity:get(component) then entity:remove(component) end
+    end
+    local person = entity:add(People.Person(who.given, who.family or "", who.traits))
+    person.born, person.home = who.born, who.home
+    entity:add(People.Career())
+    return person
+end
+
 ---Makes a person.
 ---@param spec { rng: RNG, faction: Entity|nil, employer: Entity|nil, credits: number|nil }
 ---@return Entity person

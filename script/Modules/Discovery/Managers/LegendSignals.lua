@@ -13,14 +13,18 @@ local LegendSignals = {}
 ---A side of a signal's site (`SiteSystem`): a history faction's name, the hull style its live faction kind
 ---builds in (`HullStyleDefs`), and what it lost there.
 ---@param model CivModel|nil
----@param id integer|nil
+---@param id integer|nil 0 for raiders without a realm
 ---@param amount number|nil The ships it lost, when the history knows
 ---@return SiteSide|nil
 function LegendSignals.sideOf(model, id, amount)
+    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+    if id == 0 then
+        local style = HullStyleDefs.forFactionType(Enums.FactionType.Marauders).name
+        return { name = "Raiders", style = style, amount = amount }
+    end
     local f = id and model and model.factions[id]
     if not f then return nil end
     local Seeder = require("Shared.History.Seeder")
-    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
     return { name = (f.name:gsub("^the ", "")), style = HullStyleDefs.forFactionType(Seeder.kindOf(f)).name,
         amount = amount }
 end
@@ -105,9 +109,9 @@ function LegendSignals.endOf(model, legend, rng)
     local rules = Legends.rules().ends[legend.kind]
     local battle = legend.kind == Legends.Kind.Battle
     local sides = { LegendSignals.sideOf(model, legend.sides[1], legend.lost[1]) }
-    if legend.who then
+    if legend.who and not legend.sides[2] then
         sides[2] = { name = legend.who, style = require("Shared.Definitions.HullStyleDefs").forFactionType(nil).name,
-            amount = 0 }
+            amount = legend.own or 0 }
     elseif battle then
         sides[2] = LegendSignals.sideOf(model, legend.sides[2], legend.lost[2])
     end
@@ -117,7 +121,8 @@ function LegendSignals.endOf(model, legend, rng)
         legend = legend.id, year = legend.year, faction = side and side.name,
         strength = LegendSignals.faded(RuleEvaluator.evaluate(rng, rules.strength, nil, "strength"), age),
         holds = {
-            credits = math.floor(RuleEvaluator.evaluate(rng, rules.credits, nil, "credits")),
+            -- The field of a fight of the player's own holds nothing they have not taken already.
+            credits = legend.who and 0 or math.floor(RuleEvaluator.evaluate(rng, rules.credits, nil, "credits")),
             log = table.concat(LegendTeller.site(model, legend), "\n"),
         },
         site = { age = age, sides = sides, amount = battle and legend.lost[1] + (legend.lost[2] or 0) or nil },

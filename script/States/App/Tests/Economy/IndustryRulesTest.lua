@@ -235,8 +235,10 @@ local function planBefore(economy, seed, planetCount, context)
         if used[ore.id] then ores[#ores + 1] = ore end
     end
     if #ores == 0 then ores[1] = ORES[1] end
+    local fieldRng = RNG.Create((seed + 32452843) % 2147483647)
     for i = 1, math.max(evaluate(rng, rules.oreFields, context, 1), #ores) do
         layout.oreFields[i] = {
+            seed = fieldRng:get31(),
             item = ores[(i - 1) % #ores + 1],
             planet = (i - 1) % planetCount + 1,
             angleDeg = rng:getUniformRange(0, 360),

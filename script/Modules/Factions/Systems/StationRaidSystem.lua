@@ -15,6 +15,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local StationRaids = require("Modules.Factions.Managers.StationRaids")
 local SelfDefenceSystem = require("Modules.Factions.Systems.SelfDefenceSystem")
+local CargoList = require("Shared.Helpers.CargoList")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
@@ -64,6 +65,7 @@ end)
 ---@field ships StationRaider[]
 ---@field gone { ship: integer }[] Those let go since: they still leave the station alone
 ---@field places { x: number, y: number, z: number }[] Where each lies
+---@field took { item: integer, count: integer }[]|nil What is loaded, once something is
 ---@field loot { item: integer, count: integer }[]|nil What the station gives them, less what is loaded
 ---@field units integer Loaded so far
 ---@field worth number
@@ -548,6 +550,7 @@ function StationRaidSystem:take(raid, station, ship)
         local count = StationRaids.load(station, ship, g.item, g.count)
         if count > 0 then
             taken, raid.worth = taken + count, raid.worth + count * MarketplaceSystem:getStartPrice(g.item)
+            raid.took = CargoList.add(raid.took or {}, g.item, count)
             require("Modules.Projects.Managers.ProjectMethods").payStolen(ship, g.item, count)
         end
         if count < g.count then left[#left + 1] = { item = g.item, count = g.count - count } end
@@ -595,7 +598,7 @@ function StationRaidSystem:finish(raid, outcome, now)
     -- One given up on the way was no raid to the station.
     if raid.stage ~= "gather" then
         WorldEvents:report("StationRaidEnded", { station = station, outcome = outcome, by = by, units = raid.units,
-            worth = raid.worth })
+            worth = raid.worth, cargo = raid.took })
     end
     Log.Info("[StationRaid] the raid on %s is over: %s (%d units worth %d)", tostring(station), outcome, raid.units,
         math.floor(raid.worth))
