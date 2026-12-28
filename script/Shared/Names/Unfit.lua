@@ -82,7 +82,7 @@ for w in ([[
     clue coach coal coat coffee colin collar collie column comb comic condor cone connor cook cookie coral cord core
     cork corn corner corps corpse cossack cotton couch cough count couple cousin cover crab crack cradle craig cramp
     crane crash crate crazy cream creek creep creole crisp crop cross crowd crush crust crypt cube cult cupid curb
-    cure curl curry curse curtain curtis curve cynthia cyrus czech daddy daisy damn damon damp dana dancer dandy
+    cure curl curry curse curtain curtis curve cynthia cyrus czech dad daddy daisy damn damon damp dana dancer dandy
     danger danish danny daphne dare darin darren dash data date dating daughter dave dealer dean debbie debit decay
     decent deer defer delay demon denim denis dennis dental derek desert desk dessert deter detox devil diaper diary
     diego diesel diet dine diner dinner dirk disco dish disk ditch diva dive diver dizzy doctor dodge dollar dolly
@@ -132,7 +132,7 @@ for w in ([[
     mike mild mildred mile mill milo milton mime mince miner mingle mini minion minor mint minus misery miss mister
     mitchell mite mitten mixer moan mob model modem modern mohammed moist molar mold mole molly moment monday money
     mongol monica monk monkey monster month mood moor moose moral morgan mormon mortal moses moslem motel moth mother
-    motion motor mount mourn mucus mug mule mumble mummy munch mural murder murmur murray muscle muse museum mush
+    motion motor mount mourn mucus mug mule mum mumble mummy munch mural murder murmur murray muscle muse museum mush
     music musket muslim mustard mute mutter mutton muzzle mystic nancy nanny naomi nap napkin nasal nasty natalie
     natasha nathan nation native nature navajo naval navy neal neat nectar needle needy negro neil neither nelson
     nepali nephew nerd nerve nether neutral nicholas nick nicole nigel nipple nobody nodder noise nomad noodle normal
@@ -145,8 +145,8 @@ for w in ([[
     phase phil philip phillip phoebe phone photo piano pickle picnic pier piety pig pigeon pile pill pillar pillow
     pilot pimping pimple pinch pine ping pint pipe piper pirate pistol piston pitch pity pivot pixel pizza plague
     plaid planet plank plant plaque plastic plate player plaza plea plenty plot plug plum plump plunge plus pocket
-    poem poet poison poker polar pole police polish polite pollen polo pond pony ponytail pool pope poppy porch pork
-    portal porter pose posh post poster pot potato potion potter pouch pound powder power prank prawn pray preach
+    poem poet poison poker polar pole police polish polite pollen polo pond pony ponytail pool pop pope poppy porch
+    pork portal porter pose posh post poster pot potato potion potter pouch pound powder power prank prawn pray preach
     prefer pregnant press pretty prick priest prime prince print prior prison private prize probe problem profit
     promise prompt proof prophet prose proud prove proven prune prussian psycho pub pubic puddle puff puke pulley pulp
     pulse puma pump pumpkin punch punish punjab punk pupil puppet puppy purple purse quack quake quaker quarrel

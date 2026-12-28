@@ -52,6 +52,9 @@ Several words are made for each one taken (`choices`). Each fault costs points (
 clusters, a sound soon said again, length), and a word's chance falls off with its points, as in maximum entropy
 grammars. A word that is English, rude, a name of Earth's, a plain human name or hard to say is never taken.
 
+Of a galaxy's clusters about half are named in such branches of one old tongue (`clusterKin`), the others each in one
+of their own, so far places sound far.
+
 No two systems of a cluster and no two realms of a history are easily **taken for one another** (`Alike`): one letter
 apart ("Tegu", "Temu"), or alike in their first five ("Ylethe", "Yletheini").
 

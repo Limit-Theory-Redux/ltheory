@@ -80,6 +80,8 @@ return {
         { "{word} Major", 1 }, { "{word} Minor", 1 }, { "{family}'s Rest", 1 }, { "{family}'s Hope", 1 },
         { "Port {word}", 2 }, { "{nodstar}", 0.5 } },
     systemLetters = 14,
+    -- How many of a galaxy's clusters speak a branch of its one old tongue; the others have one of their own.
+    clusterKin = 0.45,
     -- How many names of its own a system has ready for its worlds, and how likely a world of a type has one; the others
     -- are called by the system and their number.
     worldNames = 2,
