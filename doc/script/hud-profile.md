@@ -15,7 +15,7 @@ what shows in it; the player switches between them in flight with the
 
 ```toml
 format = "ltr-hud-profile"
-version = 2
+version = 3
 name = "Limited"
 preset = "limited"
 changed = false
@@ -127,10 +127,10 @@ all on the quick switcher; the first mode is in use.
 | Zone | popup | always | hidden | hidden | popup |
 | Camera | always | always | always | always | always |
 | Aiming reticle | always | always | always | always | always |
-| Capacitor | popup | hidden | always | always | hidden |
+| Capacitor | popup | popup | always | always | hidden |
 | Star heat | popup | popup | popup | popup | popup |
 | Missile warning | always | always | always | always | always |
-| Tilted radar | popup | hidden | always | always | popup |
+| Tilted radar | popup | popup | always | always | popup |
 | Target panel | popup | hidden | always | always | always |
 | Edge glow | always | always | always | always | always |
 | Places in view | always | always | always | hidden | hidden |
@@ -232,7 +232,7 @@ movement and a number key for one frame; `input()` reads them from the devices.
   `hud_backup.toml` before the file is replaced. A file that can't be read as
   text, or that a newer game made (a version newer than the game's), is used
   the same way but never replaced: move it away to save the HUD again.
-- **An older file** (version 1) takes a default that changed since, once: a show
+- **An older file** (version 1 or 2) takes a default that changed since, once: a show
   that is still the preset's former one becomes the preset's own
   (`HudPresets.formerShow`). Everything else stays as the player left it.
 - **Elements the game doesn't know** are left out with a warning, and so is a
