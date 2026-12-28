@@ -1,5 +1,5 @@
 local NewsDefs = require("Shared.Definitions.NewsDefs")
-local Words = require("Shared.News.Words")
+local NameCulture = require("Shared.History.NameCulture")
 local Writer = require("Shared.News.Writer")
 
 -- Design: doc/script/news.md ("The list")
@@ -134,7 +134,7 @@ end
 local function paperOf(sheet, realm)
     for _, side in ipairs({ "A", "B" }) do
         if realm and sheet[side] and sheet[side].name == realm then
-            return { name = "The " .. Words.stem(realm) .. " Herald", realm = realm }
+            return { name = NameCulture.paperOf(realm), realm = realm }
         end
     end
     return { name = WIRE }

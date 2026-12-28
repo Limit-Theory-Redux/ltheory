@@ -1,139 +1,142 @@
--- Design: doc/script/history.md
+local NameRandom = require("Shared.Names.NameRandom")
+local OldTongue = require("Shared.Names.OldTongue")
+local Tongue = require("Shared.Names.Tongue")
+local Unfit = require("Shared.Names.Unfit")
+local Rules = require("Config.Gen.Rulesets.Names.StandardNames")
+local NameWords = require("Config.Gen.Rulesets.Names.NameWords")
+local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
-local ONSETS = { "b", "br", "c", "ch", "d", "dr", "f", "g", "gr", "h", "j", "k", "kh", "l", "m", "n", "p", "ph",
-    "qu", "r", "s", "sh", "st", "t", "th", "tr", "v", "vr", "w", "x", "y", "z", "zh" }
-local NUCLEI = { "a", "e", "i", "o", "u", "ae", "ai", "au", "ei", "ia", "io", "ou", "y" }
-local CODAS = { "", "", "", "n", "r", "s", "l", "th", "x", "k", "m", "nd", "rn", "st", "sh" }
-local POLITIES = { "Compact", "Dominion", "Concord", "Hegemony", "League", "Republic", "Throne", "Union",
-    "Directorate", "Assembly", "Covenant", "Ascendancy", "Commonwealth", "Syndicate", "Mandate" }
-
--- Common English words up to five letters: a generated word that is one reads as English, not as a
--- name ("the With Dominion"), so `word` draws another. Longer generated words seldom make one.
-local ENGLISH = {}
-for w in ([[
-    a about above after again age ago air all also am among an and any are arm army as ask at ate
-    away back bad bank bat bath be bear bed been beer bee best big bird black blood blue boat body
-    bone book born both boy bread bring brown burn but buy by call came can car case cash cat cause
-    cave child city clean close coin cold come cool cost could court cow crown cruel cut dance dark
-    dawn day days dead dear death debt deep den did die dirt dirty do does dog done door doom down
-    draw drew drink drive dry dumb dusk dust each ear early earth eat egg eight end even ever eye
-    eyes face fact fall far farm fast fat fate fear feel feet fell felt few field fight fill find
-    fine fire first fish five fly fog fond fool foot for form found four fox free from full fun
-    game gate gave get girl give glad go god gods goes gold gone good got gray great green grew grey
-    grow gum gun had hair half hand happy hard has hate have he head heart held help her here hers
-    hi hid hide high hill him his hit hold hole holy home hope horn horse hot hour house how i ice
-    idea if ill in into iron is it its joy just keep kept kill kind king knew knife know lady laid
-    land last late law lay lead leaf learn least leave led left leg less let lie life light like
-    line lip lips live long look lord lose loss lost lot loud love low luck mad made main make man
-    many may me mean meat meet men mend might milk mind mine mist moon more most mouth move much mud
-    must my name near need nest never new next nice night nine no noon nor nose not now of off oil
-    old on once one only onto open or our ours out over own page pain paid part pass past path pay
-    peace pink place play point poor port pull pure push put queen quit quite rain ran rage rat raw
-    read real red rest rich ride right rise road rock rode roof room root rose rule run rust sad
-    safe said salt same sand sang sat save saw say sea see seed seem seen sell send sent set seven
-    shall shape she ship shop short shot show shut sick side sin sing sit six size sky sleep slow
-    small snow so soft sold some son song soon sort soul sound sour speak spoke stand star stars
-    start state stay still stone stood stop such sun sure sweet sword tail take talk tea teach tell
-    ten test than that the their them then there these they thick thin thing think this those thou
-    three throw thus tie till time to told too took top town tree trio true truth try turn two type
-    under until up upon us use vain very voice wait wake walk wall want war warm warn was water way
-    we web week well wend went were wet what when where which white who whole whom whose why wide
-    will win wind wine wing wise wish with wolf woman won wood word work world worst would write
-    wrong wrote yard year yes yet yo you young your yours zero
-    cock cum cunt dick fuck nazi piss porn rape shit slut tit tits whore
-]]):gmatch("%a+") do ENGLISH[w] = true end
+-- Design: doc/script/names.md
 
 -- How a people tells its history: plain annals, grand, or terse (`Narrator`).
 local VOICES = { "annals", "grand", "terse" }
+-- Names tried before one that is too long, or taken, is let stand.
+local TRIES = 24
 
----Picks `count` distinct entries of `list` with the RNG.
-local function pick(rng, list, count)
-    local chosen, used = {}, {}
-    while #chosen < math.min(count, #list) do
-        local i = rng:getInt(1, #list)
-        if not used[i] then used[i], chosen[#chosen + 1] = true, list[i] end
-    end
-    return chosen
-end
-
----A people's way of naming: a few onsets, vowels and endings drawn from all there are, so each
----culture's names sound alike and unlike another's, and its polity's word. Everything comes from the
----RNG it is made with: the same seed names the same things. A culture split off another keeps most of
----its sounds, so related peoples sound related, and its voice (how it tells its history).
+---How a people names things: its tongue (sounds, roots and endings, `Tongue`), what its state calls
+---itself, and its voice. Everything comes from the RNG it is made with, so the same seed names the same things. A
+---culture split off another keeps most of its sounds, so related peoples sound related, and its voice.
+---
+---Making a culture or a name takes one draw of the RNG given, whatever the name needs (`NameRandom`).
 ---@class NameCulture
-local NameCulture = Class("NameCulture", function(self, rng, parent)
+---@field tongue string|nil Its family of sounds; nil in a game saved with the older tongues (`OldTongue`)
+---@field people integer|nil The same for every culture that comes of one root
+---@field polity string What its state calls itself (`NameCulture.KindOfPolity`)
+---@field voice string
+local NameCulture = Class("NameCulture", function(self, rng, parent, isOld)
+    if isOld or parent and not parent.tongue then return OldTongue.draw(self, rng, parent, VOICES) end
+    local r = NameRandom.from(rng)
     if parent then
-        self.onsets = { table.unpack(parent.onsets) }
-        self.nuclei = { table.unpack(parent.nuclei) }
-        self.codas = { table.unpack(parent.codas) }
-        -- A drift: a sound or two changes.
-        self.onsets[rng:getInt(1, #self.onsets)] = ONSETS[rng:getInt(1, #ONSETS)]
-        self.codas[rng:getInt(1, #self.codas)] = CODAS[rng:getInt(1, #CODAS)]
-        self.polity = POLITIES[rng:getInt(1, #POLITIES)]
-        self.voice = parent.voice
+        Tongue.drift(self, r, parent)
+        self.people, self.voice = parent.people, parent.voice
     else
-        self.onsets = pick(rng, ONSETS, 7)
-        self.nuclei = pick(rng, NUCLEI, 4)
-        self.codas = pick(rng, CODAS, 4)
-        self.polity = POLITIES[rng:getInt(1, #POLITIES)]
-        self.voice = VOICES[rng:getInt(1, #VOICES)]
+        local kind = RuleEvaluator.evaluate(r, Rules.tongue, nil, "names.tongue")
+        local family = RuleEvaluator.evaluate(r, Rules.families, nil, "names.families")
+        Tongue.draw(self, r, kind, family, Rules.sounds)
+        self.people, self.voice = r:getInt(1, 1000000000), r:pick(VOICES)
     end
+    local state = RuleEvaluator.evaluate(r, Rules.states, nil, "names.states")
+    self.polity = RuleEvaluator.evaluate(r, Rules.polities[state], nil, "names.polities")
 end)
 
 NameCulture.Voices = VOICES
 
--- The kind of state each polity's word names (`Enums.FactionType`'s names).
-NameCulture.KindOfPolity = {
-    Compact = "DemocraticUnion", Concord = "DemocraticUnion", League = "DemocraticUnion", Republic = "DemocraticUnion",
-    Union = "DemocraticUnion", Assembly = "DemocraticUnion", Commonwealth = "DemocraticUnion", Covenant = "TribalUnion",
-    Dominion = "Empire", Hegemony = "Empire", Ascendancy = "Empire", Mandate = "Empire", Throne = "Kingdom",
-    Directorate = "Corporation", Syndicate = "TradingGuild",
-    -- A pirate realm (`CivOrderProcess`), never drawn: marauders.
-    Freehold = "Marauders",
-}
-
----The culture's sounds for a word of `syllables` syllables, lower case.
----@param rng RNG
----@param syllables integer
----@return string
-function NameCulture:sounds(rng, syllables)
-    local parts = {}
-    for i = 1, syllables do
-        parts[#parts + 1] = self.onsets[rng:getInt(1, #self.onsets)] .. self.nuclei[rng:getInt(1, #self.nuclei)]
-        if i == syllables then parts[#parts + 1] = self.codas[rng:getInt(1, #self.codas)] end
-    end
-    -- A letter three times running reads as a typo: two at most.
-    return (table.concat(parts):gsub("(%a)%1%1+", "%1%1"))
+-- The kind of state each polity's word names (`Enums.FactionType`'s names), with the words older games drew.
+NameCulture.KindOfPolity = {}
+for kind, rule in pairs(Rules.polities) do
+    for _, entry in ipairs(rule.values) do NameCulture.KindOfPolity[entry.value] = kind end
 end
 
----A word of `syllables` syllables, capitalised, never a common English word.
+-- Making names --------------------------------------------------------------------------------------
+
+---A word of the tongue for a place, a realm, a given name or a family.
+---@param r NameRandom
+---@param role "place"|"realm"|"given"|"family"
+---@return string
+function NameCulture:make(r, role)
+    local syllables = RuleEvaluator.evaluate(r, Rules.syllables[role], nil, "names.syllables")
+    return Tongue.word(self, r, role == "realm" and self.place or self[role], syllables, Rules.letters[role])
+end
+
+---Fills a template's words: {word}, {given} and {family} in the tongue, others from `NameWords` or `own`.
+---@param r NameRandom
+---@param template string
+---@param own table<string, string|string[]>|nil Words of the caller's own, before all others
+---@param role string|nil What a {word} is for, a place by default
+---@return string
+function NameCulture:fill(r, template, own, role)
+    return (template:gsub("{(%l+)}", function(key)
+        local words = own and own[key] or NameWords[key]
+        if type(words) == "string" then return words end
+        if words then return r:pick(words) end
+        return self:make(r, key == "word" and (role or "place") or key)
+    end))
+end
+
+---A name by one of a rule's templates.
+---@param r NameRandom
+---@param rule Rule Templates by weight
+---@param limit integer The most letters
+---@param options { own: table|nil, role: string|nil, taken: (fun(name: string): boolean)|nil }|nil
+---@return string|nil name Nil when every one tried was taken
+function NameCulture:compose(r, rule, limit, options)
+    options = options or {}
+    local longer
+    for _ = 1, TRIES do
+        local name = self:fill(r, RuleEvaluator.evaluate(r, rule, nil, "names"), options.own, options.role)
+        if not (options.taken and options.taken(name)) then
+            if #name <= limit then return name end
+            longer = longer or name
+        end
+    end
+    return longer
+end
+
+---A word of about `syllables` syllables, capitalised, never a common English word.
 ---@param rng RNG
 ---@param syllables integer
 ---@return string
 function NameCulture:word(rng, syllables)
-    local word = self:sounds(rng, syllables)
-    -- A common English word is drawn again from an RNG of its own (seeded by the word and the try),
-    -- so the given RNG gives every later name as it would have.
-    local tries = 0
-    while ENGLISH[word] and tries < 16 do
-        tries = tries + 1
-        word = self:sounds(RNG.Create(Hash.FNVStr64(word .. "#" .. tries)), syllables)
-    end
-    return word:sub(1, 1):upper() .. word:sub(2)
+    if not self.tongue then return OldTongue.word(self, rng, syllables) end
+    return Tongue.word(self, NameRandom.from(rng), self.place, syllables, Rules.letters.place)
 end
 
 ---Whether `word` is one of the common English words no generated word is (any case).
 ---@param word string
 ---@return boolean
-function NameCulture.isEnglish(word)
-    return ENGLISH[word:lower()] == true
+function NameCulture.isEnglish(word) return Unfit.isEnglish(word) end
+
+-- Realms --------------------------------------------------------------------------------------------
+
+---A realm's name: "the Varn Compact", "the Kingdom of Orsa".
+---@param rng RNG
+---@param taken (fun(stem: string): boolean)|nil Whether another realm has a name of its own already
+---@return string
+function NameCulture:factionName(rng, taken)
+    if not self.tongue then return string.format("the %s %s", self:word(rng, rng:getInt(1, 2)), self.polity) end
+    local r, kind = NameRandom.from(rng), NameCulture.KindOfPolity[self.polity] or "DemocraticUnion"
+    local polity = self.polity
+    -- A pirate realm is a "Freehold" to the history whatever it calls itself.
+    if kind == "Marauders" then polity = RuleEvaluator.evaluate(r, Rules.polities.Marauders, nil, "names.polities") end
+    local options = { own = { polity = polity }, role = "realm" }
+    options.taken = function(name)
+        -- Not "the United Union of".
+        return name:lower():find("^(%l%l%l)%l* %1") ~= nil or taken ~= nil and taken((NameCulture.parts(name)))
+    end
+    local name = self:compose(r, Rules.realms[kind], Rules.realmLetters, options)
+    return "the " .. (name or self:make(r, "place") .. " " .. polity)
 end
 
----A faction's name: "the Varn Compact".
+---The name of a realm of a kind, without its article: "Varn Combine".
 ---@param rng RNG
+---@param kind string One of `Enums.FactionType`'s names
 ---@return string
-function NameCulture:factionName(rng)
-    return string.format("the %s %s", self:word(rng, rng:getInt(1, 2)), self.polity)
+function NameCulture.nameOfKind(rng, kind)
+    local culture = NameCulture(rng)
+    local r = NameRandom.from(rng)
+    local polities = Rules.polities[kind]
+    if polities then culture.polity = RuleEvaluator.evaluate(r, polities, nil, "names.polities") end
+    return NameCulture.shortName(culture:factionName(rng))
 end
 
 ---A faction's name without its article, for labels and lists: "Varn Compact".
@@ -143,19 +146,88 @@ function NameCulture.shortName(name)
     return (name:gsub("^the ", ""))
 end
 
+---A realm's own name and what kind it calls itself: "Orsa" and "Kingdom" of the High Kingdom of Orsa.
+---@param name string With or without its article
+---@return string stem, string kind
+function NameCulture.parts(name)
+    local bare = name:gsub("^[Tt]he ", "")
+    local before, stem = bare:match("^(.-) of (.+)$")
+    if before then return stem, before:match("(%S+)$") end
+    return (bare:gsub(" %S+$", "")), bare:match("(%S+)$")
+end
+
+---Whether a text is a realm's full name and nothing else.
+---@param text string
+---@return boolean
+function NameCulture.isRealm(text)
+    if text:find("^the %u[%a%-]+ %u%l+$") then return true end
+    local _, kind = NameCulture.parts(text)
+    return text:find("^the %u%l+ of %u%l+$") ~= nil and NameCulture.KindOfPolity[kind] ~= nil
+        or text:find("^the %u%l+ %u%l+ of %u%l+$") ~= nil and NameCulture.KindOfPolity[kind] ~= nil
+end
+
+---The name of a realm's newspaper, always the same one: "The Varn Courier".
+---@param realm string
+---@return string
+function NameCulture.paperOf(realm)
+    local title = RuleEvaluator.evaluate(NameRandom.of("paper/" .. realm), Rules.papers, nil, "names.papers")
+    return "The " .. (NameCulture.parts(realm)) .. " " .. title
+end
+
+-- People and places -----------------------------------------------------------------------------------
+
 ---A person's name: a given name and a family name.
 ---@param rng RNG
 ---@param family string|nil Their family's name (a dynasty keeps it)
 ---@return string given, string family
 function NameCulture:personName(rng, family)
-    return self:word(rng, rng:getInt(1, 2)), family or self:word(rng, rng:getInt(2, 3))
+    if not self.tongue then
+        return self:word(rng, rng:getInt(1, 2)), family or self:word(rng, rng:getInt(2, 3))
+    end
+    local r = NameRandom.from(rng)
+    local given = self:make(r, "given")
+    for _ = 1, TRIES do
+        local own = family or self:make(r, "family")
+        if family or own ~= given then return given, own end
+    end
+    return given, self:make(r, "place")
 end
 
----A place's name.
+---A place's name, one word.
 ---@param rng RNG
 ---@return string
 function NameCulture:placeName(rng)
-    return self:word(rng, rng:getInt(2, 3))
+    if not self.tongue then return self:word(rng, rng:getInt(2, 3)) end
+    return self:make(NameRandom.from(rng), "place")
+end
+
+---A star system's name: mostly one word, now and then "New Orsa" or "Emberfall".
+---@param rng RNG
+---@param taken (fun(name: string): boolean)|nil
+---@return string|nil
+function NameCulture:systemName(rng, taken)
+    return self:compose(NameRandom.from(rng), Rules.systems, Rules.systemLetters, { taken = taken })
+end
+
+---A station's name before its kind: "Orsa", "Cold Harbour".
+---@param rng RNG
+---@param taken (fun(name: string): boolean)|nil
+---@return string|nil
+function NameCulture:stationName(rng, taken)
+    return self:compose(NameRandom.from(rng), Rules.stations, Rules.stationLetters, { taken = taken })
+end
+
+---A ship's own name, after its kind: "Patient Heron"; a large warship's "Relentless".
+---@param rng RNG
+---@param kind string Its `ShipKindDefs` id
+---@param isWarship boolean
+---@param taken (fun(name: string): boolean)|nil
+---@return string|nil
+function NameCulture:shipName(rng, kind, isWarship, taken)
+    local rules = isWarship and Rules.warships or Rules.ships
+    return self:compose(NameRandom.from(rng), rules[self.voice] or rules.annals,
+        math.max(Rules.shipLeast, Rules.shipLetters - #kind - 1),
+        { taken = taken, own = Rules.diggers[kind] and { thing = NameWords.dig } or nil })
 end
 
 return NameCulture

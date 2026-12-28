@@ -12,6 +12,7 @@ local Desks = require("Shared.News.Desks")
 local Documentary = require("Shared.News.Documentary")
 local Find = require("Shared.News.Documentary.Find")
 local Live = require("Shared.News.Desks.Live")
+local NameCulture = require("Shared.History.NameCulture")
 local Sheets = require("Shared.News.Sheets")
 local Words = require("Shared.News.Words")
 local Writer = require("Shared.News.Writer")
@@ -117,7 +118,7 @@ local function papers(sheet)
     local out = { { name = "Long Lane Wire" } }
     for _, side in ipairs({ "A", "B" }) do
         local realm = sheet[side]
-        if realm then out[#out + 1] = { name = "The " .. Words.stem(realm.name) .. " Herald", realm = realm.name } end
+        if realm then out[#out + 1] = { name = NameCulture.paperOf(realm.name), realm = realm.name } end
     end
     return out
 end

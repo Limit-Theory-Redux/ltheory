@@ -231,7 +231,7 @@ end
 function CivOrderProcess:freehold(model, s)
     local faction = model:found(nil)
     faction.culture.polity = CivOrderProcess.FREEHOLD
-    faction.name = faction.culture:factionName(model:streamOf(faction))
+    faction.name = faction.culture:factionName(model:streamOf(faction), model:realmNames())
     faction.treasury = model.rates.stationCost
     model:setCradle(faction, s)
     model:settle(s, faction, 1)
