@@ -100,7 +100,7 @@ return function(LimitTheoryRedux)
         -- A game whose ways are built one by one lets nobody through where there is none yet.
         local last = require("Modules.History").Genesis.last
         local model = last and last.model
-        if type(through) ~= "table" and GateManager.gates and (not linked or model and model.spread) then
+        if rawtype(through) ~= "table" and GateManager.gates and (not linked or model and model.spread) then
             if GateManager.gates:crossable(self.galaxySystem, systemId) then return true end
             if linked then return false, "there is no working way there" end
         end
@@ -131,7 +131,8 @@ return function(LimitTheoryRedux)
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
         local throughGate = through == true
-        local wormhole = type(through) == "table" and through or nil
+        -- (`type` tells an object's class.)
+        local wormhole = rawtype(through) == "table" and through or nil
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
             label = throughGate and "Through the gate" or wormhole and "Through the wormhole" or "Spooling the drive",
             fraction = 0, done = false, started = false, throughGate = throughGate, wormhole = wormhole,
