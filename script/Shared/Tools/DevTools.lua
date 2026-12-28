@@ -21,6 +21,10 @@ whole way, the ship is first put in front of the gate's mouth.
 
 local Physics = require("Modules.Physics.Components")
 local Registry = require("Core.ECS.Registry")
+local Celestial = require("Modules.CelestialObjects.Components")
+local Constructs = require("Modules.Constructs.Components")
+local StarHeat = require("Modules.CelestialObjects.StarHeat")
+local NavConfig = require("Config.Navigation.NavConfig")
 
 ---@class DevTools
 local DevTools = {
@@ -80,19 +84,74 @@ local function direction(a, b, fallback)
     return Vec3f(dx / d, dy / d, dz / d)
 end
 
+---Ends what flies or holds `ship`, so that it stays where it is put, its controls the player's: a docking (its port
+---is free again), the autopilot's flight and the journey or the course plotted it is for, and the drive's run.
+---@param ship Entity
+local function letGo(ship)
+    local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+    require("Modules.Travel.Managers.GalaxyRoute"):clear()
+    PlayerDockingSystem:plot(nil)
+    PlayerDockingSystem.waitingAt = nil
+    require("Modules.Docking.Systems.DockingSystem"):release(ship)
+    require("Modules.Constructs.Systems.AutoPilotSystem"):disengage(ship)
+    require("Modules.Constructs.Systems.ControlOwnerSystem"):setManual(ship, true)
+    local drive, input = ship:get(Constructs.TravelDrive), ship:get(Constructs.ControlInput)
+    if input then input:setDriveRequest(Enums.TravelDriveRequest.None) end
+    if not drive or drive:getState() == "idle" then return end
+    drive:setState("idle")
+    drive:setCurrentMult(1)
+    drive:setSettleTime(0)
+end
+
+---Why the player's ship can't be put elsewhere now, or nil.
+---@return string|nil
+function DevTools:blocker()
+    local g = game()
+    if not g or not bodyOf(g.playerShip) then return "you fly no ship" end
+    return busy(g) and "a jump or a load is under way" or nil
+end
+
+---Puts the player's ship at `point`, at rest, its nose along `inward`.
+---@param g LimitTheoryRedux
+---@param point Position
+---@param inward Vec3f Unit length
+---@param keepHeading boolean|nil Leaves its nose as it is
+---@return boolean ok
+---@return string|nil why As `blocker` says
+local function put(g, point, inward, keepHeading)
+    local why = DevTools:blocker()
+    if why then return false, why end
+    letGo(g.playerShip)
+    g:placeShip(g.playerShip, point, inward, 0, keepHeading)
+    return true
+end
+
+---How far from the centre of `entity` its heat ends, as the autopilot keeps off a star; 0 for anything else.
+---@param entity Entity
+---@return number
+local function heatReach(entity)
+    local luminosity = entity:get(Celestial.Star) and entity:get(Celestial.Luminosity)
+    if not luminosity then return 0 end
+    return StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * NavConfig.starStandOff.warnRadii
+end
+
 ---Puts the player's ship next to `entity` (a body, a station, a ship...), on the side it is on now,
----clear of the thing and at rest, facing it.
+---clear of the thing and at rest, facing it; outside the heat of a star.
 ---@param entity Entity
 ---@return boolean ok
+---@return string|nil why
 function DevTools:teleportTo(entity)
     local g = game()
     local ship, target = g and bodyOf(g.playerShip), bodyOf(entity)
-    if not ship or not target then return false end
+    if not g or not ship then return false, self:blocker() end
+    if not target then return false, "there is nothing there to be put next to" end
     local at, from = target:getPos(), ship:getPos()
     local out = direction(at, from, negated(ship:getRot():getForward()))
     local reach = target:getBoundingRadius() * (1 + BODY_CLEARANCE) + ship:getBoundingRadius() * SHIP_RADII
+    reach = math.max(reach, heatReach(entity))
     local point = Position(at.x + out.x * reach, at.y + out.y * reach, at.z + out.z * reach)
-    g:placeShip(g.playerShip, point, negated(out), 0)
+    local ok, why = put(g, point, negated(out))
+    if not ok then return false, why end
     Log.Info("DevTools: teleported next to %s", tostring(entity.name or entity.id))
     return true
 end
@@ -100,11 +159,13 @@ end
 ---Puts the player's ship at `pos`, at rest, keeping its heading.
 ---@param pos Position
 ---@return boolean ok
+---@return string|nil why
 function DevTools:teleportToPoint(pos)
     local g = game()
     local ship = g and bodyOf(g.playerShip)
-    if not ship or not pos then return false end
-    g:placeShip(g.playerShip, pos, ship:getRot():getForward(), 0, true)
+    if not g or not ship then return false, self:blocker() end
+    local ok, why = put(g, pos, ship:getRot():getForward(), true)
+    if not ok then return false, why end
     Log.Info("DevTools: teleported to %.0f, %.0f, %.0f", pos.x, pos.y, pos.z)
     return true
 end
@@ -112,14 +173,15 @@ end
 ---Puts the player's ship in front of `gate`'s mouth, at rest, facing it.
 ---@param gate Entity
 ---@return boolean ok
+---@return string|nil why
 function DevTools:teleportToGate(gate)
     local GateManager = require("Modules.Travel.Managers.GateManager")
     local g = game()
-    if not g or not GateManager:isGate(gate) then return false end
+    if not g then return false, self:blocker() end
+    if not GateManager:isGate(gate) then return false, "not a gate of this system" end
     local point = GateManager:pointOnAxis(gate, GATE_APPROACH)
     local mouth = GateManager:mouthOf(gate)
-    g:placeShip(g.playerShip, point, direction(point, mouth, Vec3f(0, 0, 1)), 0)
-    return true
+    return put(g, point, direction(point, mouth, Vec3f(0, 0, 1)))
 end
 
 ---Takes the player's ship through `gate` as the autopilot does, from in front of its mouth unless
@@ -130,7 +192,10 @@ end
 ---@return string|nil why
 function DevTools:jumpThrough(gate, fly)
     local GateEntrySystem = require("Modules.Travel").EntrySystem
-    if not fly and not self:teleportToGate(gate) then return false, "not a gate of this system" end
+    if not fly then
+        local ok, why = self:teleportToGate(gate)
+        if not ok then return false, why end
+    end
     return GateEntrySystem:flyThrough(gate)
 end
 

@@ -18,6 +18,13 @@ DevSwitches.Effects = { "nebulaClouds", "volumetricFog", "godRays", "ambientOccl
 
 DevSwitches.Speeds = { 1, 2, 5, 10 }
 
+---What helps the ship the player flies, by the signs that show in flight while it is on.
+---@type { text: string, isOn: fun(): boolean }[]
+DevSwitches.Signs = {
+    { text = "NO DAMAGE", isOn = function() return require("Shared.Tools.DevCheats").isSafe() end },
+    { text = "ALWAYS CHARGED", isOn = function() return DevSwitches.fullPower end },
+}
+
 -- Seconds between two looks at the target it shows in flight.
 local WATCH_S = 0.25
 
