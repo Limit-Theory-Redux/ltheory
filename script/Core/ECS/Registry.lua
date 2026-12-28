@@ -21,6 +21,7 @@ end)
 
 ---@class Registry
 ---@field entities table<EntityId, table<any, true>>
+---@field entityCount integer How many those are
 ---@field components table<any, ComponentStorage>
 
 ---@class Registry
@@ -122,6 +123,7 @@ function Registry:clear()
     -- The handle of each live entity looked up so far (`handleOf`).
     self.handles = {}
     self.entities = {}
+    self.entityCount = 0
     SetLengthMetamethod(self.entities)
     self.components = {}
     SetLengthMetamethod(self.components)
@@ -139,6 +141,7 @@ function Registry:createEntity()
     local id = tonumber(Guid.Create())
     assert(id < MAX_EXACT_ID, "entity id is too large to be exact as a Lua number")
     self.entities[id] = {}
+    self.entityCount = self.entityCount + 1
     return (self:handleOf(id))
 end
 
@@ -239,6 +242,7 @@ function Registry:destroyEntity(entity, mode)
     end
 
     self.entities[entityId] = nil
+    self.entityCount = self.entityCount - 1
     self.handles[entityId] = nil
 
     -- Fire lifecycle hooks last: entity is already unreachable through the
@@ -577,8 +581,9 @@ function Registry:each(componentType, callback)
     end
 end
 
+---@return integer count How many entities there are
 function Registry:getEntityCount()
-    return #self.entities
+    return self.entityCount
 end
 
 function Registry:getComponentCount()
