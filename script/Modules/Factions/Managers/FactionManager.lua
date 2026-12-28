@@ -65,7 +65,7 @@ FactionManager.truces = {}
 ---@type table<string, table<string, boolean>> A weapons' team -> the teams it is at peace with (`setPeace`)
 FactionManager.peace = {}
 ---@type table<string, table<string, table<string, boolean>>> The same, by who set it
-FactionManager.peaces = {}
+FactionManager.peaceSources = {}
 ---@type table<string, table<integer, boolean>> An offender's team -> the ids of the factions hunting it
 FactionManager.hunts = {}
 ---@type table<integer, table<integer, boolean>> A ship defending itself -> the ids of its attackers
@@ -461,9 +461,9 @@ end
 ---@param peace table<string, table<string, boolean>>
 ---@param source string|nil Whose peace it is: each source's stands beside the others'
 function FactionManager:setPeace(peace, source)
-    FactionManager.peaces[source or "pass"] = peace
+    FactionManager.peaceSources[source or "pass"] = peace
     local all = {}
-    for _, one in pairs(FactionManager.peaces) do
+    for _, one in pairs(FactionManager.peaceSources) do
         for team, others in pairs(one) do
             all[team] = all[team] or {}
             for other in pairs(others) do all[team][other] = true end
