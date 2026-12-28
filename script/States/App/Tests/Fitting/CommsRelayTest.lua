@@ -6,6 +6,7 @@
 -- - what only a ship of the player's hears shows on the player's HUD, as a contact shared by it, while the two
 --   reach each other: not before the player's ship has a relay, nor with that broken, nor once they are too far
 --   apart; and it goes when the thing leaves the other ship's earshot;
+-- - of a contact more than one ship hears, the most any of them makes of it now counts;
 -- - the player's own sensor doesn't hear such a contact, and can't scan it.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -237,8 +238,23 @@ function steps.transmitter(self)
     self:go("relay")
 end
 
+---Has another ship hear the contact as well, better and then worse than the scout does, and leave the fleet.
+function CommsRelayTest:checkMost()
+    local contact, other = FleetContacts.contacts[self.heard.id], self.playerShip
+    local scouts = contact.tier
+    FleetContacts:note(other, contact.object, { tier = scouts + 1 })
+    self:check(contact.tier == scouts + 1, "of two ships that hear it, the one that makes more of it counts")
+    FleetContacts:note(other, contact.object, { tier = 1 })
+    self:check(contact.tier == scouts, "until it makes less of it than the other")
+    FleetContacts:note(other, contact.object, { tier = scouts + 1 })
+    FleetContacts:prune()
+    self:check(contact.tier == scouts and FleetContacts.contacts[self.heard.id] == contact,
+        "or isn't linked any more, when only the other's counts")
+end
+
 function steps.relay(self)
     if not self:awaitShared(true, SHARE_S, "with a relay") then return end
+    self:checkMost()
     self:check(relayWork(self.playerShip) == 1 and relayWork(self.scout) == 1, "both relays work at full power")
     PlayerAim:pick(self.heard)
     self:go("scan")

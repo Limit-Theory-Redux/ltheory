@@ -40,11 +40,8 @@ end)
 ---@class FleetContact
 ---@field entity Entity
 ---@field object SensorObject What it is, by its signature; placed when it is asked for (`FleetContacts:heardFrom`)
----@field by table<integer, FleetHeard> By the id of the ship that hears it
-
----@class FleetSighting A contact of the fleet's from where the player's ship is
----@field object SensorObject
 ---@field tier integer The most any linked ship makes of it
+---@field by table<integer, FleetHeard> By the id of the ship that hears it
 
 ---A signature of the fleet's own, for a thing too far from the player's ship to have one.
 ---@class FleetSignature
@@ -58,10 +55,14 @@ function FleetContacts:clear()
     self.turn, self.due = 0, 0
     ---@type Entity[] The linked ships, in the order they listen
     self.linked = {}
+    ---@type table<integer, boolean> Their ids
+    self.isLinked = {}
     ---@type Entity|nil The player's ship they are linked with
     self.hub = nil
     ---@type table<integer, FleetContact> By the entity's id
     self.contacts = {}
+    ---@type FleetContact[] What was asked for last (`heardFrom`)
+    self.heard = {}
     ---@type table<integer, FleetSignature> By the entity's id
     self.signatures = {}
 end
@@ -72,31 +73,24 @@ function FleetContacts:getLinked()
     return self.linked
 end
 
----The most any linked ship makes of an entity.
----@param id integer The entity's
----@return integer tier 0 for one no ship hears
-function FleetContacts:tierOf(id)
-    local contact, tier = self.contacts[id], 0
-    for _, heard in pairs(contact and contact.by or {}) do tier = math.max(tier, heard.tier) end
-    return tier
-end
-
----What the fleet hears, each where it is now from `origin`.
+---What the fleet hears, each where it is now from `origin`. The list is the fleet's own, and the next call fills it
+---again.
 ---@param origin Position
----@return FleetSighting[]
+---@return FleetContact[]
 function FleetContacts:heardFrom(origin)
-    local list, toMetres = {}, 1 / UniverseScaleConfig.globalScale
-    for id, contact in pairs(self.contacts) do
-        local tier = self:tierOf(id)
-        local at = tier >= 1 and Registry:hasEntity(contact.entity) and SensorSystem():positionOf(contact.entity)
+    local list, n, sensors, toMetres = self.heard, 0, SensorSystem(), 1 / UniverseScaleConfig.globalScale
+    for _, contact in pairs(self.contacts) do
+        local at = Registry:hasEntity(contact.entity) and sensors:positionOf(contact.entity)
         if at then
             local o = contact.object
             o.world = at
             o.pos.x, o.pos.y, o.pos.z = (at.x - origin.x) * toMetres, (at.y - origin.y) * toMetres,
                 (at.z - origin.z) * toMetres
-            list[#list + 1] = { object = o, tier = tier }
+            n = n + 1
+            list[n] = contact
         end
     end
+    for i = #list, n + 1, -1 do list[i] = nil end
     return list
 end
 
@@ -132,7 +126,7 @@ local function isLinked(ship, playerShip, from)
     return at:distance(from) <= UniverseScaleConfig:toGameUnits(CommsReach.between(ship, playerShip), "starSystem")
 end
 
----Finds the linked ships again.
+---Finds the linked ships again. What a ship heard that is no longer among them goes with the next `prune`.
 ---@param playerShip Entity
 function FleetContacts:link(playerShip)
     if self.hub and self.hub.id ~= playerShip.id and Registry:hasEntity(self.hub) then
@@ -148,30 +142,28 @@ function FleetContacts:link(playerShip)
             CommsReach.use(ship, "fleet", true)
         end
     end
-    self.linked = linked
+    self.linked, self.isLinked = linked, now
     for _, ship in ipairs(before) do
-        if not now[ship.id] then
-            if Registry:hasEntity(ship) then CommsReach.use(ship, "fleet", false) end
-            self:forgetBy(ship.id)
-        end
+        if not now[ship.id] and Registry:hasEntity(ship) then CommsReach.use(ship, "fleet", false) end
     end
     CommsReach.use(playerShip, "fleet", #linked > 0)
 end
 
----Forgets what a ship heard.
----@param id integer Its entity's
-function FleetContacts:forgetBy(id)
-    for _, contact in pairs(self.contacts) do contact.by[id] = nil end
-end
-
----Drops the contacts that no ship hears any more, and the signatures nobody has asked for lately.
+---Drops what was heard too long ago or by a ship that isn't linked, the contacts that nothing is left of, and the
+---signatures nobody has asked for lately.
 function FleetContacts:prune()
     local since = self.clock - self.holdS
     for id, contact in pairs(self.contacts) do
+        local tier = 0
         for by, heard in pairs(contact.by) do
-            if heard.at < since then contact.by[by] = nil end
+            if heard.at < since or not self.isLinked[by] then
+                contact.by[by] = nil
+            else
+                tier = math.max(tier, heard.tier)
+            end
         end
-        if next(contact.by) == nil or not Registry:hasEntity(contact.entity) then self.contacts[id] = nil end
+        contact.tier = tier
+        if tier == 0 or not Registry:hasEntity(contact.entity) then self.contacts[id] = nil end
     end
     for id, own in pairs(self.signatures) do
         if own.at < since then self.signatures[id] = nil end
@@ -259,20 +251,42 @@ function FleetContacts:listen(ship, playerShip)
     end
 end
 
+---The most any ship makes of a contact, from what each of them does.
+---@param contact FleetContact
+---@return integer
+local function mostOf(contact)
+    local tier = 0
+    for _, heard in pairs(contact.by) do tier = math.max(tier, heard.tier) end
+    return tier
+end
+
 ---Keeps what a ship makes of an object.
 ---@param ship Entity
 ---@param o SensorObject
----@param result SensorResult
+---@param result SensorResult Of tier 1 or more
 function FleetContacts:note(ship, o, result)
     local id = o.entity.id
     local contact = self.contacts[id]
     if not contact then
-        contact = { entity = o.entity, object = { entity = o.entity, pos = { x = 0, y = 0, z = 0 } }, by = {} }
+        contact = { entity = o.entity, tier = 0, by = {},
+            object = { entity = o.entity, pos = { x = 0, y = 0, z = 0 } } }
         self.contacts[id] = contact
     end
     -- By the signature it has now: another once it comes near the player's ship, or leaves it.
     setmetatable(contact.object, getmetatable(o))
-    contact.by[ship.id] = { tier = result.tier, at = self.clock }
+    local heard = contact.by[ship.id]
+    if not heard then
+        heard = { tier = 0 }
+        contact.by[ship.id] = heard
+    end
+    local before = heard.tier
+    heard.tier, heard.at = result.tier, self.clock
+    if result.tier >= contact.tier then
+        contact.tier = result.tier
+    elseif before == contact.tier then
+        -- It made the most of it, and makes less now.
+        contact.tier = mostOf(contact)
+    end
 end
 
 return FleetContacts()

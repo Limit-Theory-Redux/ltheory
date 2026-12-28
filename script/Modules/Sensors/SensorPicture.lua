@@ -176,7 +176,7 @@ end
 --- Adds what the player's other ships hear to a picture, where it says more than the ship's own sensor
 --- does: a contact the sensor doesn't have, or one it knows less of. Such a contact is `shared`.
 ---@param picture SensorPictureData
----@param heard FleetSighting[]
+---@param heard FleetContact[]
 ---@param kept SensorContact[]|nil as for `build`, the same list
 function SensorPicture.addShared(picture, heard, kept)
     if #heard == 0 then return end
