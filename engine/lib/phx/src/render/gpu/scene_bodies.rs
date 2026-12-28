@@ -372,10 +372,11 @@ pub extern "C" fn SceneList_Due(list: &SceneList, count: &mut u32) -> *const Sce
 
 #[cfg(test)]
 mod tests {
+    use glam::Mat4;
+
     use super::*;
     use crate::math::{Matrix, Quat};
     use crate::render::CameraRenderData;
-    use glam::Mat4;
 
     /// Numbers from 0 to 1, the same each run.
     struct Dice(u64);
