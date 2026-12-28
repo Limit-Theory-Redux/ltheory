@@ -10,6 +10,7 @@ local SaveGame = require("Core.Save.SaveGame")
 local DrawEx = require("UI.DrawEx")
 local GalaxyMap = require("UI.GalaxyMap")
 local MapStyle = require("Modules.Map.MapStyle")
+local Shade = require("UI.Shade")
 
 -- What the player sees while their ship crosses to another star system (`LimitTheoryRedux:switchSystem`):
 -- no loading screen, a minimal overlay in the game's UI language (the docked screens' and the loading
@@ -272,7 +273,6 @@ local SHADOW_OFFSET, SHADOW_ALPHA = 0.06, 0.75
 -- top; and the one under the progress line at the bottom.
 local TOP_SHADE, TOP_SHADE_ALPHA = 0.36, 0.78
 local BOTTOM_SHADE, BOTTOM_SHADE_ALPHA = 0.24, 0.66
-local SHADE_STRIPS = 48
 
 ---Text in a box `x`, `w` wide at `y` (aligned by `ax`, 0 left, 0.5 centre, 1 right; centre when
 ---nil), with a soft shadow under it, so it reads over the bright sky.
@@ -299,18 +299,16 @@ end
 -- The shades' colour.
 local SHADE_COLOR = Color(0.01, 0.015, 0.03, 1)
 
----A shade fading from `alpha` at `from` (screen y) to nothing at `to`, in strips (immediate mode).
-local function shade(w, from, to, alpha)
-    if alpha <= 0.005 then return end
-    local n = SHADE_STRIPS
-    for i = 0, n - 1 do
-        local t = (i + 0.5) / n
-        local a = alpha * (1 - t) * (1 - t)
-        -- Whole pixels, each strip ending where the next begins: no row is covered twice.
-        local y0 = math.floor(from + (to - from) * i / n + 0.5)
-        local y1 = math.floor(from + (to - from) * (i + 1) / n + 0.5)
-        local top, height = math.min(y0, y1), math.abs(y1 - y0)
-        if height > 0 then DrawEx.SimpleRect(0, top, w, height, inked(SHADE_COLOR, a)) end
+local topShade, footShade ---@type Tex2D|nil, Tex2D|nil
+local function shadeAt(t) return (1 - t) * (1 - t) end
+
+---The shades at the screen's top and foot, `top` and `foot` of its height, as dark at its edge as said.
+local function shades(w, h, top, topAlpha, foot, footAlpha)
+    topShade = topShade or Shade.make(shadeAt, true)
+    footShade = footShade or Shade.make(function(t) return shadeAt(1 - t) end, true)
+    if topAlpha > 0.005 then Shade.draw(topShade, 0, 0, w, h * top, inked(SHADE_COLOR, topAlpha)) end
+    if footAlpha > 0.005 then
+        Shade.draw(footShade, 0, h * (1 - foot), w, h * foot, inked(SHADE_COLOR, footAlpha))
     end
 end
 
@@ -436,8 +434,7 @@ function JumpTransit.drawOverlay(w, h)
     local scale = h / 1080
     local info = j.describe
     -- Shades behind the text at the top and the progress line at the bottom.
-    shade(w, 0, h * TOP_SHADE, TOP_SHADE_ALPHA * math.max(titleA, barA))
-    shade(w, h, h * (1 - BOTTOM_SHADE), BOTTOM_SHADE_ALPHA * barA)
+    shades(w, h, TOP_SHADE, TOP_SHADE_ALPHA * math.max(titleA, barA), BOTTOM_SHADE, BOTTOM_SHADE_ALPHA * barA)
 
     -- Above the progress line: the system card, its columns fading in one after another.
     local card = info and info.card

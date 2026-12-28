@@ -29,6 +29,7 @@ local function tint(color, a)
     tmp.a = (a or color.a) * (alphaStack:last() or 1)
     return tmp
 end
+DrawEx.tint = tint
 
 function DrawEx.Arrow(p, n, color)
     local t = Vec2f(-n.y / 2, n.x / 2) -- divide by 2 to make directional arrow more clearly pointed

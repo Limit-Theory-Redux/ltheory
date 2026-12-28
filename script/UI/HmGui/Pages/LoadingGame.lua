@@ -13,6 +13,7 @@ local GalaxyMap = require("UI.GalaxyMap")
 local GalaxyGraph = require("Shared.Galaxy.GalaxyGraph")
 local DrawEx = require("UI.DrawEx")
 local EnterScreen = require("UI.EnterScreen")
+local Shade = require("UI.Shade")
 
 -- The screen while a save loads (`LimitTheoryRedux:loadGame`) or a new game is generated
 -- (`LimitTheoryRedux:newGame`). Behind it, the game's galaxy fills the screen in the galaxy map's
@@ -80,8 +81,9 @@ local INK = Color(1, 1, 1, 1)
 local OUTLINE = Color(0, 0, 0, 0.9)
 local HALO = Color(0, 0, 0, 0.6)
 -- The shade under the page's text, from this far down the screen to its bottom.
-local SHADE_FROM, SHADE_STRIPS = 0.62, 32
+local SHADE_FROM = 0.62
 local SHADE = Color(0, 0, 0, 0)
+local shade ---@type Tex2D|nil
 
 ---The load (or new game) under way, or nil.
 ---@return SaveJob|nil
@@ -330,12 +332,9 @@ end
 
 ---A shade under the page's text, so it reads over the galaxy.
 local function drawShade(w, h)
-    local top = h * SHADE_FROM
-    local strip = (h - top) / SHADE_STRIPS
-    for i = 0, SHADE_STRIPS - 1 do
-        SHADE.a = 0.82 * smooth((i + 0.5) / SHADE_STRIPS) * shown()
-        DrawEx.SimpleRect(0, top + i * strip, w, strip + 1, SHADE)
-    end
+    shade = shade or Shade.make(smooth, true)
+    SHADE.a = 0.82 * shown()
+    Shade.draw(shade, 0, h * SHADE_FROM, w, h * (1 - SHADE_FROM), SHADE)
 end
 
 ---A new game's history playing as it is made (`HistoryTimelapse`), in place of the still galaxy: it
