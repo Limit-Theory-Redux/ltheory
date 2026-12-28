@@ -111,7 +111,7 @@ local STATS = {
     strafe = { "Strafe", "N" }, lift = { "Lift", "N" }, reverse = { "Reverse", "N" },
     maxShield = { "Shield" }, regen = { "Regen", "/s" }, sensitivity = { "Sensitivity" },
     resolution = { "Resolution", "°" }, heatBand = { "Hears heat" }, power = { "Active power" },
-    scanTime = { "Scan", "s" }, accuracy = { "Accuracy", "%" }, range = { "Range", "m" }, band = { "Masks", "%" },
+    scanTime = { "Scan", "s" }, accuracy = { "Accuracy", "%" }, range = { "Range", "m" }, lasts = { "Lasts", "s" },
     rate = { "Repairs", "/s" }, cooling = { "Cooling", "/s" }, drones = { "Drones" }, rangeM = { "Reach", "m" },
     recharge = { "Recharge", "/s" }, launchS = { "Launch", "s" }, quietS = { "Recall after", "s" },
     rebuildS = { "Rebuild", "s" },

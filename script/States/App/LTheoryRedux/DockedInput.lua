@@ -3,6 +3,7 @@
 -- methods on the LimitTheoryRedux class.
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
 local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
+local CloakSystem = require('Modules.Constructs.Systems.CloakSystem')
 local CursorManager = require('Input.CursorManager')
 local GalaxyRoute = require('Modules.Travel.Managers.GalaxyRoute')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
@@ -16,11 +17,18 @@ local StationViewSystem = require('Modules.Cameras.Systems.StationViewSystem')
 local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local StationMenu = require('UI.HmGui.Views.Gameplay.Docked.StationMenu')
 local TextField = require('UI.HmGui.Views.Gameplay.Docked.TextField')
+local UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame')
 
 -- The frames the scene is still drawn once the docked screens cover it.
 local COVERED_AFTER = 2
--- And behind the pause menu, where it shows: until what is gathered over several frames (soft light, the ground) is whole.
+-- And behind the pause menu, where it shows: until what is gathered over several frames (soft light, the ground)
+-- is whole.
 local PAUSED_AFTER = 16
+-- What the player is told when the ship can't cloak (`CloakRefusal`).
+local CLOAK_REFUSALS = {
+    none = "This ship has no cloak", down = "The cloak has no power, or is broken",
+    capacitor = "The cloak needs a capacitor that works", empty = "The capacitor is empty",
+}
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -39,12 +47,22 @@ return function(LimitTheoryRedux)
         return not self.pauseMenuOpen and self.mapMode == 0 and not self:capturesText()
     end
 
+    --- The keys that only act in space: the salvage key, held, cuts into the wreck in reach, and the cloak key
+    --- switches the ship's cloaks on or off.
+    ---@param inSpace boolean
+    function LimitTheoryRedux:updateSpaceKeys(inSpace)
+        PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and inSpace)
+        if inSpace and ShipActions.Cloak:isPressed() then
+            local refusal = CloakSystem:toggle(self.playerShip)
+            if refusal then UIViewInGame:notice(CLOAK_REFUSALS[refusal]) end
+        end
+    end
+
     --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
     --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
-    --- docking still on its way in, and the answer key says what the radio line offers. The salvage key,
-    --- held, cuts into the wreck in reach; the dock key, held on a picked ship of the player's, takes them over to it.
-    --- None act while text is typed, and the station's menu keeps the
-    --- pad's A (the undock button) for its entries.
+    --- docking still on its way in, and the answer key says what the radio line offers. The dock key, held on a
+    --- picked ship of the player's, takes them over to it. None act while text is typed, and the station's menu
+    --- keeps the pad's A (the undock button) for its entries.
     function LimitTheoryRedux:updateDocking()
         if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
             PlayerSalvageSystem:cut(false)
@@ -52,7 +70,7 @@ return function(LimitTheoryRedux)
             ShipSwitch:letGo()
             return
         end
-        PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
+        self:updateSpaceKeys(not PlayerDockingSystem:isDocked())
         if not PlayerDockingSystem.waitingAt and PlayerCalls:answer(ShipActions.Answer) then return end
         if ShipSwitch:update(ShipActions.FlyShip) then return end
         if ShipActions.Dock:isPressed() then

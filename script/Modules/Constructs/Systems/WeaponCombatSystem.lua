@@ -37,6 +37,7 @@ local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local DestructionSystem = require("Modules.Salvage.Systems.DestructionSystem")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FieldMark = require("Shared.Helpers.FieldMark")
+local CloakedTargets = require("Modules.Constructs.Managers.CloakedTargets")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local ShipPower = require("Modules.Fitting.ShipPower")
@@ -407,8 +408,8 @@ end
 
 ---The contacts one battery may engage: the hostile live targets, and those its ship defends itself
 ---against (`setDefence`), within its engagement range, looked
----up in the grid's cells (of `size`, at least that range) round its ship. Missiles in flight
----only for a battery that engages them (`engagesMunitions`).
+---up in the grid's cells (of `size`, at least that range) round its ship; none that a cloak hides from
+---it (`CloakedTargets`). Missiles in flight only for a battery that engages them (`engagesMunitions`).
 ---@param battery WeaponBattery
 ---@param size number
 local function selectCandidates(battery, size)
@@ -434,9 +435,11 @@ local function selectCandidates(battery, size)
             local record = cell[k]
             local at = record.position
             local dx, dy, dz = at.x - x, at.y - y, at.z - z
-            if dx * dx + dy * dy + dz * dz <= rangeSquared then
+            local d2 = dx * dx + dy * dy + dz * dz
+            if d2 <= rangeSquared then
                 local take = record.id ~= shipId and record.id ~= spared
                     and isFoe(battery, record, attackers, armedOnly, heldUp)
+                    and not CloakedTargets.hides(record.id, shipId, math.sqrt(d2))
                 if take and record.sizeClass == MUNITION then
                     if munitions == nil then munitions = engagesMunitions(battery) end
                     take = munitions

@@ -186,6 +186,13 @@ local ShipActions = {
         keyboard = { Control.Single(Button.KeyboardH) },
     }),
 
+    -- Switches the ship's cloaks on or off (`CloakSystem`).
+    ---@type ActionBinding
+    Cloak = ActionBinding({
+        label = "Cloak (on / off)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardSemicolon) },
+    }),
+
     ---@type ActionBinding
     TravelDrive = ActionBinding({
         label = "Travel drive", group = "Flight",

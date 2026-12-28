@@ -5,6 +5,7 @@ local RaiderConfig = require("Config.Economy.RaiderConfig")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local CloakedTargets = require("Modules.Constructs.Managers.CloakedTargets")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
@@ -50,9 +51,10 @@ local function ConstructionSites() return require("Modules.Construction.Managers
 ---hostile patrol or the player in an armed ship that comes close drives a raider off its prey; one that shoots at it
 ---has a fight. The raid is over when it is outnumbered or badly damaged: it flees home (`raidTarget`). An escort
 ---follows its ward and engages hostile ships within `guardRange` of it. A ship that defends itself against an
----attacker (`FactionManager:attackersOf`) engages it as an enemy. The decisions are made every `scanS`, each ship at
----its own time (`Stagger`), and a fleet that begins at once makes its first over a few steps (`FIRST_SHARE`); the
----flights are navigation orders (Patrol, Follow). The ships that patrol one station fly it as a wing
+---attacker (`FactionManager:attackersOf`) engages it as an enemy. None of them picks or keeps a target that a cloak
+---hides from it (`CloakedTargets`), one it was ordered to attack neither. The decisions are made every `scanS`,
+---each ship at its own time (`Stagger`), and a fleet that begins at once makes its first over a few steps
+---(`FIRST_SHARE`); the flights are navigation orders (Patrol, Follow). Ships that patrol one station fly it as a wing
 ---(`FormationSystem`): the most experienced captain leads and flies the route, the others hold their slots, and an
 ---engagement (a Combat order) takes a wingman out of its slot until it ends. Runs at PreSim.
 ---@class CombatAgentSystem
@@ -302,6 +304,7 @@ end
 local function mayEngage(ship, own, other, armedOnly)
     return FactionManager:engages(own, other, ship)
         and (not armedOnly or other:get(ConstructComponents.WeaponControl) ~= nil)
+        and not CloakedTargets.hidesFrom(other, ship)
 end
 
 ---The hostile ship within `range` that is nearest by distance, made longer by the ships already
@@ -365,30 +368,31 @@ local function attackerOf(ship, from)
     local best, bestD, spared = nil, math.huge, sparedBy(ship)
     for id in pairs(attackers) do
         local other = id ~= spared and Registry:alive(id)
-        local at = other and positionOf(other)
+        local at = other and not CloakedTargets.hidesFrom(other, ship) and positionOf(other)
         local d = at and distance(from, at)
         if d and (d < bestD or (d == bestD and id < best.id)) then best, bestD = other, d end
     end
     return best
 end
 
----Who shot at a raider lately: it is still about, within a fight's reach, and under no truce.
+---Who shot at a raider lately: it is still about, within a fight's reach, not hidden, and under no truce.
+---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param pos Position
 ---@param now number
 ---@return Entity|nil
-function CombatAgentSystem:foeOf(agent, pos, now)
+function CombatAgentSystem:foeOf(ship, agent, pos, now)
     local foe = agent.foe and Registry:alive(agent.foe)
     local at = foe and positionOf(foe)
     if not at or now - agent.foeAt > RaiderConfig.underFireS or now < agent.foeAt or FactionManager:inTruce(foe.id)
-        or distance(pos, at) > self.tacticsRange then
+        or distance(pos, at) > self.tacticsRange or CloakedTargets.hidesFrom(foe, ship) then
         agent.foe, agent.foeAt = nil, nil
         return nil
     end
     return foe
 end
 
----Whether a ship that could fight is against a raider: an enemy of its faction, under no peace.
+---Whether a ship that could fight is against a raider: an enemy of its faction, under no peace, not hidden.
 ---@param ship Entity The raider
 ---@param own Entity|nil Its faction
 ---@param other Entity
@@ -396,7 +400,7 @@ end
 ---@return boolean
 local function isAgainst(ship, own, other, faction)
     return FactionManager:isHostile(own, faction or FactionManager:sideOf(other))
-        and not FactionManager:atPeace(own or ship, other)
+        and not FactionManager:atPeace(own or ship, other) and not CloakedTargets.hidesFrom(other, ship)
 end
 
 ---The strength round a place, a raider's own by default within twice the `raidRange`: the armed ships against its
@@ -465,7 +469,7 @@ end
 ---@return Entity|nil
 function CombatAgentSystem:raidTarget(ship, agent, now, pos, own, target)
     if agent.over then return nil end
-    local foe = self:foeOf(agent, pos, now)
+    local foe = self:foeOf(ship, agent, pos, now)
     local foes, guard, mates = self:strengthNear(ship, pos, own)
     local outnumbered = foes > 1 and foes > mates
     if foe or outnumbered then RaidSystem():drivenOff(ship, foe or guard) end
@@ -587,7 +591,7 @@ end
 
 ---The target a captain keeps. One its owner ordered it to attack is kept while it lives, however far it flies; any
 ---other while it lives, stays within reach and is still an enemy (no peace made, no bounty paid). A raider's prey
----stays prey, until it has paid the raider's realm for protection.
+---stays prey, until it has paid the raider's realm for protection. None keeps one that a cloak hides from it.
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param from Position Where its reach is reckoned from
@@ -606,7 +610,7 @@ function CombatAgentSystem:keptTarget(ship, agent, from, own)
         end
     end
     if raids and PirateRealmSystem:spares(own, target) then return nil end
-    return target
+    return not CloakedTargets.hidesFrom(target, ship) and target or nil
 end
 
 ---What a captain without a target flies: beside its ward, in its wing, or its patrol.

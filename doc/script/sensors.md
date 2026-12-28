@@ -111,8 +111,12 @@ What a ship or a station gives off is what its [modules](fitting.md) do.
 - **its heat**: its hull [glows](#how-a-hull-glows) with what its modules give off;
 - **the light it reflects** of every star, by how far off the star is, as
   natural bodies do (`StarLight`). So far out in a system you have to come
-  closer to identify a ship by sight. A cloak that works hides it;
+  closer to identify a ship by sight;
 - what its sensor shouts while it scans.
+
+A [cloak](fitting.md#cloaks) that runs silences one stretch of what the modules, the glow and the light add up to:
+which one, its design says. One that hides the place of a scan and a pulse (10^9) also leaves only a tenth of their
+echo (`cloakReflects`). What the ship's own sensor shouts still shows.
 
 What a ship does, as others read it, comes from its modules too: cloaked while a
 cloak works, firing while a capacitor recharges (so after a boost too), thrusting while an engine works

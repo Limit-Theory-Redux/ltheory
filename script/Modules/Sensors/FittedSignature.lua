@@ -5,17 +5,20 @@
 --   now, from the reactor or from the capacitor, in its own shape (`ModuleSpectra`);
 -- - the glow of its hull, by the heat they give off (`ShipHeat`, `HullGlow`);
 -- - what its sensor shouts while it scans;
--- - the light its hull reflects, of each star by how far off it is.
+-- - the light its hull reflects, of each star by how far off it is;
+-- - less what its cloaks hide of all that (`CloakMask`).
 --
 -- `update` looks at what the modules do now, and only adds up again when a part
 -- has changed by enough to matter (`STEP`).
 
 local ShipHeat = require("Modules.Fitting.ShipHeat")
 local BodySpectra = require("Modules.Sensors.BodySpectra")
+local CloakMask = require("Modules.Sensors.CloakMask")
 local HullGlow = require("Modules.Sensors.HullGlow")
 local ModuleSpectra = require("Modules.Sensors.ModuleSpectra")
 local PlaceholderSpectra = require("Modules.Sensors.PlaceholderSpectra")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
+local SensorSurroundings = require("Modules.Sensors.SensorSurroundings")
 local Spectrum = require("Modules.Sensors.Spectrum")
 
 -- How far a part's strength moves, as a share of it, before the spectrum follows: far less than a sensor
@@ -33,6 +36,8 @@ local THRUST_LEVEL = 0.1
 ---@field private strengths number[] How much of each
 ---@field private count integer How many parts there are now
 ---@field private changed boolean Whether a part has changed since the last sum
+---@field private hidden CloakStretch[] What its cloaks hide of the axis
+---@field private hides integer How many of its parts they hide: the first ones, all but what its sensor shouts
 ---@overload fun(slots: SlotsComponent, production: ProductionComponent|nil): FittedSignature
 local FittedSignature = Class("FittedSignature", function(self, slots, production)
     self.slots = slots
@@ -40,6 +45,7 @@ local FittedSignature = Class("FittedSignature", function(self, slots, productio
     self.production = production
     self.shapes, self.parts, self.strengths = {}, {}, {}
     self.count, self.changed = 0, false
+    self.hidden, self.hides = {}, 0
 end)
 
 ---Counts one part in: `strength` of a shape.
@@ -135,14 +141,25 @@ function FittedSignature:addGlow(object, heat, elapsed)
     self:part(HullGlow.shape(object.hot), HullGlow.strength(object.hot, radius))
 end
 
----Counts in the light the hull reflects; a cloak hides it.
+---Counts in the light the hull reflects.
 ---@param object SensorObject
 ---@param lights BodyLight[]
 function FittedSignature:addLight(object, lights)
-    local reflects = object.activity == "cloak" and 0 or SensorKinds[object.kind].reflects
+    local reflects = SensorKinds[object.kind].reflects
     for _, light in ipairs(lights) do
         self:part(Spectrum.thermal(light.kelvin), BodySpectra.strength(object.radius or 0, reflects * light.flux))
     end
+end
+
+---Takes in what the cloaks hide now of the parts counted so far, and whether that muffles the echo of a scan or
+---a pulse.
+---@param object SensorObject
+function FittedSignature:addCloaks(object)
+    local hidden = CloakMask.of(self.slots)
+    self.hides = self.count
+    object.muffled = CloakMask.covers(hidden, SensorSurroundings.ping)
+    if CloakMask.same(hidden, self.hidden) then return end
+    self.hidden, self.changed = hidden, true
 end
 
 ---What a ship does, to who looks on, by what its modules do.
@@ -168,21 +185,25 @@ function FittedSignature:update(object, lights, elapsed)
     object.mw = mw + lineMw
     if object.kind == "ship" then object.activity = activityOf(levels) end
     self:addGlow(object, ShipHeat.of(self.slots) + lineHeat, elapsed)
+    self:addLight(object, lights)
+    self:addCloaks(object)
+    -- Sent out on purpose, so no cloak hides it.
     if (object.shout or 0) > 0 then
         self:part(PlaceholderSpectra.POWER, PlaceholderSpectra.powerStrength(object.shout))
     end
-    self:addLight(object, lights)
     if not self.changed and self.count == before then return false end
     self:addUp(object)
     return true
 end
 
----Adds the parts up into the object's spectrum.
+---Adds the parts up into the object's spectrum, and silences what the cloaks hide.
 ---@param object SensorObject
 function FittedSignature:addUp(object)
     local row = object.spectrum or Spectrum.new()
     Spectrum.clear(row)
-    for i = 1, self.count do Spectrum.add(row, self.parts[i], self.strengths[i]) end
+    for i = 1, self.hides do Spectrum.add(row, self.parts[i], self.strengths[i]) end
+    CloakMask.hide(row, self.hidden)
+    for i = self.hides + 1, self.count do Spectrum.add(row, self.parts[i], self.strengths[i]) end
     object.spectrum, self.changed = row, false
 end
 
