@@ -8,6 +8,8 @@
 ---@field firstTo number The share of its health each module gets back before any is made whole
 ---@field rangeM number How far a ship's repair modules reach to its owner's other ships, hull to hull
 ---@field everyS number Seconds between two turns of a ship's repair modules
+---@field foldShare number How much of a module's health they give a ship's modules, as a share, before the ship is
+---folded again. One that works again or is mended as far as it should be counts at once.
 
 ---@class ModuleDamageDefinition
 ---@field share number The share of its modules a ship has lost with the whole of its hull. A hit takes it from the
@@ -37,6 +39,7 @@ local ModuleDamageDefs = {
         firstTo = 0.5,
         rangeM = 5000,
         everyS = 1,
+        foldShare = 0.05,
     },
 }
 

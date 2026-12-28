@@ -3,6 +3,7 @@
 -- - They mend its worn modules at their design's rate and full power, and stop drawing it once all is whole. The
 --   hull is left as it is.
 -- - The order: each module to half its health first, then all of them whole, both times by their types; armor last.
+-- - Its ship is given what that comes to in steps: at once when a module works again or is whole, and never far behind.
 -- - One that is worn mends slower, one that is broken or off not at all, also when a virtual ship has it. Short of
 --   power it mends as much slower, and while the shield's recharge takes all there is, nothing.
 -- - With its own ship whole it mends the player's others close by, the most worn first, a broken repair module too.
@@ -46,7 +47,7 @@ RepairModuleTest.autostartScenario = scenario
 RepairModuleTest.autostartSeed = 1
 
 local MendingOrder, ShipFit = Fitting.MendingOrder, Fitting.ShipFit
-local ShipModule, ShipPower = Fitting.ShipModule, Fitting.ShipPower
+local ShipModule, ShipPower, StatFold = Fitting.ShipModule, Fitting.ShipPower, Fitting.StatFold
 local RepairSystem, PowerSystem = Fitting.Systems.Repair, Fitting.Systems.ShipPower
 local RepairWork = Fitting.Components.RepairWork
 local TYPE = "repair-module"
@@ -237,6 +238,32 @@ function RepairModuleTest:testWhole()
     self:check(isWhole(ship) and hullIsLeft(ship), "in the end all is whole but the hull")
     self:check(not ship:get(RepairWork).working and power:stateOf(id) == "idle"
         and near(power:drawOf(id), module.power.idle), "and it idles again (%g MW)", power:drawOf(id))
+end
+
+---The ship isn't folded for each turn's mending, but what it has is never far behind its modules' health.
+function RepairModuleTest:testFolds()
+    local ship = self.destroyer
+    renew(ship)
+    local slots, engine, engines = slotsOf(ship), wear(ship, "engine", 0), 0
+    for _, slot in ipairs(slots:getSlots()) do engines = engines + (slot.type == "engine" and 1 or 0) end
+    local last, folds, turns, behind = slots:getStats(), 0, 0, 0
+    look()
+    run(Defs.everyS)
+    self:check(ShipModule.condition(engine) > 0 and slots:getStats() ~= last,
+        "an engine that works again counts at once")
+    while ShipModule.condition(engine) < 1 and turns < 2000 do
+        last = slots:getStats()
+        run(Defs.everyS)
+        turns, folds = turns + 1, folds + (slots:getStats() ~= last and 1 or 0)
+        behind = math.max(behind, StatFold.of(slots).thrust - slots:getStats().thrust)
+    end
+    local most = Defs.foldShare * engine.stats.thrust / engines
+    self:check(behind > 0 and behind <= most * 1.001, "its ship's thrust is at most %.1f%% of it behind (%.1f%%)",
+        100 * Defs.foldShare, 100 * Defs.foldShare * behind / most)
+    -- One for each step, and one each for the half and the whole.
+    self:check(folds > 0 and folds <= 1 / Defs.foldShare + 2, "%d turns mend it with %d folds", turns, folds)
+    self:check(near(slots:getStats().thrust, slots:getBuilt().thrust), "and once it is whole all of it counts")
+    renew(ship)
 end
 
 function RepairModuleTest:testStates()
@@ -434,7 +461,7 @@ function RepairModuleTest:logRates()
         local slots = ShipGenerator:slotsOf(5791, Enums.ShipType.Fighter, { hull = hull, loadout = kindName,
             generation = HullStyles.generationOf(style, kind.style or kindName),
             scale = Config.game.shipHulls.scale[hull] })
-        local sum, rate = 0, Fitting.StatFold.of(slots).repair or 0
+        local sum, rate = 0, StatFold.of(slots).repair or 0
         for _, slot in ipairs(slots:getSlots()) do
             local module = slots:getModule(slot.id)
             if module then sum = sum + module.health.max end
@@ -473,6 +500,7 @@ function RepairModuleTest:run()
     self:testInGame()
     self:testOrder()
     self:testWhole()
+    self:testFolds()
     self:testStates()
     self:testShortage()
     self:testOthers()

@@ -45,19 +45,21 @@ end
 ---@param slots SlotsComponent
 ---@param points number
 ---@return number left What they had no need of
+---@return number mended What they got, each as a share of its whole health, added up
+---@return boolean reached Whether one works again that was broken, or got as far as it was to be mended
 function MendingOrder.spend(slots, points)
+    local mended, reached = 0, false
     while points > 0 do
         local module, upTo = MendingOrder.next(slots)
-        if not module then return points end
+        if not module then break end
         local health = module.health
         local lacks = health.max * upTo - health.current
-        if points < lacks then
-            health.current = health.current + points
-            return 0
-        end
-        health.current, points = health.max * upTo, points - lacks
+        local gets = math.min(points, lacks)
+        reached = reached or gets == lacks or health.current <= 0
+        health.current = gets == lacks and health.max * upTo or health.current + gets
+        mended, points = mended + gets / health.max, points - gets
     end
-    return 0
+    return points, mended, reached
 end
 
 return MendingOrder

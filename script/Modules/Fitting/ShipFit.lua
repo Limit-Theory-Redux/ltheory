@@ -19,6 +19,7 @@ local MendingOrder = require("Modules.Fitting.MendingOrder")
 local ShipModule = require("Modules.Fitting.ShipModule")
 local ShipPower = require("Modules.Fitting.ShipPower")
 local StatFold = require("Modules.Fitting.StatFold")
+local ModuleDamageDefs = require("Shared.Definitions.ModuleDamageDefs")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
@@ -294,15 +295,18 @@ function ShipFit.repairModules(ship, share, most)
 end
 
 ---Gives the ship's modules `points` of health, one after the other in the order repair modules mend in
----(`MendingOrder`), broken ones too. Its hull and armor are left as they are.
+---(`MendingOrder`), broken ones too. Its hull and armor are left as they are. The ship has what that comes to once
+---it is worth a new fold (`ModuleDamageDefs.repair.foldShare`): a second's mending rarely is.
 ---@param ship Entity
 ---@param points number
 ---@return number left What its modules had no need of
 function ShipFit.mendModules(ship, points)
     local slots = slotsOf(ship)
     if not slots then return points end
-    local left = MendingOrder.spend(slots, points)
-    if left < points then ShipFit.refresh(ship) end
+    local left, mended, reached = MendingOrder.spend(slots, points)
+    if reached or mended > 0 and slots:addMended(mended) >= ModuleDamageDefs.repair.foldShare then
+        ShipFit.refresh(ship)
+    end
     return left
 end
 

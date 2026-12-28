@@ -252,11 +252,11 @@ in the catalogue: it is built as the first mining laser there, with its own make
 `ShipFit.try(ship, id, module)` works out what such a change would come to, power included, on a copy of the
 ship's slots: the ship stays as it is.
 
-Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
-frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
-its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now. An
-autopilot already under way starts its order over when a flight limit has moved by more than 2% and stays
-there, or rises by much ([navigation](nav/navigation.md)).
+Each of them folds the ship again, `mendModules` once it is [worth it](#repair-modules), as does a change of the
+power its modules get, so nothing is worked out per frame. Only what changed since the last fold is written, so
+a number set by hand (a test's shield) stays until its own modules change. A shield or a capacitor that changes
+keeps its charge, up to what it holds now. An autopilot already under way starts its order over when a flight
+limit has moved by more than 2% and stays there, or rises by much ([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
@@ -292,6 +292,10 @@ alone, and returns the health the modules got back and what they have when whole
   broke off, or rests at a raider's camp (`CombatTacticsSystem:patch`). The ship goes back in once its hull is well
   enough, so its modules may have less than 80% by then. A ship that never breaks off patches nothing.
 - A **[repair module](#repair-modules)** mends one after the other, slowly, at any time in flight.
+
+On a ship that has both, the crew and the repair module add up. While the crew patches, it does nearly all of the
+work: it gives every module 3% a second, the repair module far less in all, and to one at a time. What only the repair
+module does is mend past 80%, mend while the ship fights, and mend armor.
 
 Where a ship goes, its modules' health goes with it: into a save (below), through a gate with its convoy
 (`ShipFit.wearOf` and `setWear`), and to its wreck when it is destroyed (`WreckComponent:getModules`: each
@@ -329,6 +333,10 @@ flying; then the capacitor, the sensor array and the computer; then the rest. Of
 
 Each ship that has one has its turn every `everyS`, spread over the steps (`Stagger`): it mends what its modules
 earned since the last one and looks whether there is more to do. Ships without a repair module cost nothing.
+
+A mended ship isn't folded each turn, as a turn gives a module little. What the ship has follows once its modules got
+back 5% of a module's health together (`foldShare`), whoever mended it, and at once when a broken module works again or
+one is mended to its half or its whole. So it is never more than that behind, and has it all once a module is done.
 
 ## A ship's modules in a save
 
