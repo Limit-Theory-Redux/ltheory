@@ -227,9 +227,13 @@ function SoundTest:checkBattleMusic()
     self:listen()
     -- The engine plays it, at no volume, and the time is the test's.
     local engine, musicVolume = self.engineAudio, audio.musicVolume
-    audio.manager.playIn = function(_, ...) return engine:playIn(...) end
-    audio.musicVolume, MusicPlayer.share = 0, 1
     local fight, music = FightSound(), BattleMusic()
+    local strikes = 0
+    audio.manager.playIn = function(_, ...)
+        if select(2, ...) == music:soundOf(music.piece.name, "Strike", true) then strikes = strikes + 1 end
+        return engine:playIn(...)
+    end
+    audio.musicVolume, MusicPlayer.share = 0, 1
     local time = 0
     music.position = function() time = time + STEP return time end
     ---The piece and its band, as one word.
@@ -253,19 +257,21 @@ function SoundTest:checkBattleMusic()
     wait(5, 20, config.near[2] + 1000, 1)
     self:check(music.playing == nil, "a battle far off has no music")
     wait(10, 4, config.near[1], 1)
-    self:check(music:leads() and music.fighters.count == 2, "near a small one two instruments play")
+    self:check(music:leads() and music.fighters.count == 3, "near a small one three parts play")
     self:check(MusicPlayer.share < 0.5, "and the soundtrack steps back")
     wait(25, 24, 0, 1)
     self:check(music.fighters.count == #music.fighters.names and music.warners.count == 0,
         "in a large one all of the band does")
     local first, piece = band(), music.piece
     wait(15, 24, 0, 0.2)
+    self:check(strikes == 1, "one strike opens the piece")
     self:check(music.warners.count == 1, "with a hull that gives way one joins who warns")
     changes = 0
     wait(60, function(t) return t % 8 < 4 and 16 or 7 end, 0, 1)
     self:check(changes <= 4, "a fight that comes in waves doesn't make them come and go: " .. changes)
     wait(40, 0, 0, 1)
     self:check(music.playing == nil and MusicPlayer.share == 1, "after the fight the soundtrack is back")
+    self:check(strikes == 2, "and one closed the piece")
     wait(8, 12, 0, 1)
     self:check(music.playing ~= nil and band() == first, "it flares up again: the same battle, the same band")
     wait(40 + config.lull, 0, 0, 1)

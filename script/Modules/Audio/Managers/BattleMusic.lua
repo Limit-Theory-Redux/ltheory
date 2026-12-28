@@ -8,7 +8,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---player: the hotter, the more join, always in the band's own order, and the last to join is the first to leave.
 ---Nobody comes and goes all the time: they change at the start of a bar and one by one, an instrument stays for some
 ---bars, and leaves only once it has cooled down well below where it joined. In between only the loudness of all
----follows the fight. The soundtrack steps back for the band, and goes on where it was once the band is silent.
+---follows the fight. A strike opens the piece and another closes it. The soundtrack steps back for the band, and goes
+---on where it was once the band is silent.
 ---
 ---The parts of a piece are files of the same length, written to fit each other whoever plays. They are started together
 ---and go round and round, so who joins is in time. Which there are and when they join: `Config.audio.mix.battle`.
@@ -42,11 +43,12 @@ local EARLY = 0.08
 ---@private
 ---@param piece string
 ---@param part string
+---@param once? boolean Whether it is played once instead of round and round
 ---@return Sound|false
-function BattleMusic:soundOf(piece, part)
+function BattleMusic:soundOf(piece, part, once)
     local path = Config.audio.mix.battle.path:format(piece, part)
     if self.sounds[path] == nil then
-        self.sounds[path] = io.exists(path) and Sound.Load(path, true) or false
+        self.sounds[path] = io.exists(path) and Sound.Load(path, not once) or false
         if not self.sounds[path] then Log.Warn("BattleMusic: no part at %s", path) end
     end
     return self.sounds[path]
@@ -60,15 +62,14 @@ function BattleMusic:roll(low, high)
 end
 
 ---@private
----Draws who of the piece plays for the heat or the danger, in the order they stand in.
----@param who { always: string[], some: string[], least: integer }
+---Draws who of the piece plays for the heat or the danger, in the order they stand in: all, or all but one.
+---@param who { names: string[], spare: string[] } The parts, and those a battle may be without
 ---@return { names: string[], count: integer, bars: integer[] }
 function BattleMusic:draw(who)
-    local names, left = {}, {}
-    for _, name in ipairs(who.always) do names[#names + 1] = name end
-    for i, name in ipairs(who.some) do left[i] = name end
-    for _ = 1, #left - self:roll(who.least, #left) do table.remove(left, self:roll(1, #left)) end
-    for _, name in ipairs(left) do names[#names + 1] = name end
+    local without, names = who.spare[self:roll(0, #who.spare)], {}
+    for _, name in ipairs(who.names) do
+        if name ~= without then names[#names + 1] = name end
+    end
     return { names = names, count = 0, bars = {} }
 end
 
@@ -78,7 +79,7 @@ end
 function BattleMusic:compose()
     local config, others = Config.audio.mix.battle, {}
     for _, piece in ipairs(config.pieces) do
-        local there = self:soundOf(piece.name, config.heat.who.always[1])
+        local there = self:soundOf(piece.name, config.heat.who.names[1])
         if there and piece ~= self.piece then others[#others + 1] = piece end
     end
     if #others == 0 then return false end
@@ -140,7 +141,9 @@ function BattleMusic:update(dt, fierce, foes, hull, ear)
     local bar = math.floor((self:position() + EARLY) / self.piece.bar)
     if bar ~= self.bar then
         self.bar, self.count = bar, self.count + 1
+        local before = self.fighters.count
         self:change(self.fighters, config.heat.joins, self.heat)
+        if self.fighters.count == 1 and before ~= 1 then self:strike(before == 0 and "opens" or "closes") end
         -- Without a fight there is nothing to warn of.
         self:change(self.warners, config.danger.joins, self.fighters.count > 0 and self.danger or 0)
     end
@@ -199,6 +202,16 @@ function BattleMusic:change(part, joins, value)
             if count > 1 then bars[count - 1] = math.max(bars[count - 1], self.count - config.stay + config.apart) end
         end
     end
+end
+
+---@private
+---@param why "opens"|"closes"
+function BattleMusic:strike(why)
+    local config = Config.audio.mix.battle
+    local sound = self:soundOf(self.piece.name, "Strike", true)
+    if not sound then return end
+    local volume = MusicPlayer:fullVolume() * 10 ^ ((config.gain + config.strike[why]) / 20)
+    GameState.audio.manager:playIn(MixGroup.Music, sound, volume, 0)
 end
 
 ---@private
