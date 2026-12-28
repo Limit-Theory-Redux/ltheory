@@ -13,6 +13,8 @@
 ---   - the backdrop alone (no depth: space) keeps 0 EV however dark it is;
 ---   - without a planet's ground in view, or with a small disc of one, a dark surface (a rock in space) is brightened
 ---     by spaceEvMax at most;
+---   - with the config's strength the exposure goes only that share of the way in space, groundStrength of it over a
+---     planet's ground (the other phases run at 1), and none with the player's setting at 0;
 ---   - the exposure adapts faster toward a brighter scene than toward a darker one (the time to go most
 ---     of the way, 1 - 1/e, is about tauBright and tauDark);
 ---   - the scene's compensation adds its EV;
@@ -62,6 +64,10 @@ local function phases()
         { name = 'rock', lum = -4, surface = true, ground = false, frames = 30, reset = true },
         { name = 'rock and planet', lum = -4, surface = true, ground = 0.15, frames = 30, reset = true },
         { name = 'lit rock', lum = 3, surface = true, ground = false, frames = 30, reset = true },
+        -- The bright rock at the config's own strength, over ground too, and with the player's setting at 0
+        { name = 'calm rock', lum = 3, surface = true, ground = false, calm = 1, frames = 30, reset = true },
+        { name = 'calm ground', lum = 3, surface = true, calm = 1, frames = 30, reset = true },
+        { name = 'steady', lum = 3, surface = true, calm = 0, frames = 30, reset = true },
         -- The upper half backdrop SPLIT_SKY EV over the key, the lower half a surface SPLIT_GROUND EV under it
         { name = 'split', split = true, frames = 60, reset = true },
     }
@@ -69,6 +75,7 @@ end
 
 function AutoExposure:onInit()
     cfg = Config.render.postFx.autoExposure
+    self.strength, self.groundStrength = cfg.strength, cfg.groundStrength
     self.rc = RenderCoreSystem
     self.phases = phases()
     self.phase, self.phaseFrame = 1, 0
@@ -121,6 +128,9 @@ function AutoExposure:onRender()
     if not ph then return end
     self.phaseFrame = self.phaseFrame + 1
 
+    cfg.strength = ph.calm and self.strength or 1
+    cfg.groundStrength = ph.calm and self.groundStrength or 1
+    GameState.render.autoExposure = ph.calm or 1
     local rc = self.rc
     local scene = rc.buffers[Enums.BufferName.buffer0]
     local depth = rc.buffers[Enums.BufferName.zBufferL]
@@ -198,6 +208,9 @@ function AutoExposure:eventLoop()
         { 'a rock in space stops at spaceEvMax', near(r.rock.ev, cfg.spaceEvMax, 0.05) },
         { 'a planet far behind it changes nothing', near(r['rock and planet'].ev, cfg.spaceEvMax, 0.05) },
         { 'a bright one is darkened as ever', near(r['lit rock'].ev, -3, 0.1) },
+        { 'space follows by strength', near(r['calm rock'].ev, -3 * self.strength, 0.1) },
+        { 'ground follows by groundStrength', near(r['calm ground'].ev, -3 * self.groundStrength, 0.1) },
+        { 'the setting at 0 keeps it steady', near(r.steady.ev, 0, 0.02) },
         { 'adapts to bright in about tauBright', near(r.bright.settle, cfg.tauBright, 0.3 * cfg.tauBright + 0.1) },
         { 'adapts to dark in about tauDark', near(r.neutral.settle, cfg.tauDark, 0.3 * cfg.tauDark + 0.1) },
     }
