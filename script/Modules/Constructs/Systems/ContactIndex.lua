@@ -163,6 +163,10 @@ function ContactIndex:refreshMembers()
     end
     if same then return end
     local members, n = self.members, 0
+    local _, _, rigidBodies = Registry:arraysOf(PhysicsComponents.RigidBody)
+    local _, _, virtuals = Registry:arraysOf(VirtualBody)
+    local _, _, fieldBodies = Registry:arraysOf(PhysicsComponents.FieldBody)
+    local _, _, healths = Registry:arraysOf(CoreComponents.Health)
     for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
         n = n + 1
         local member = members[n]
@@ -171,8 +175,9 @@ function ContactIndex:refreshMembers()
             members[n] = member
         end
         member.entity, member.targetable = entity, targetable
-        member.rigidBody, member.virtual = entity:get(PhysicsComponents.RigidBody), entity:get(VirtualBody)
-        member.fieldBody, member.health = entity:get(PhysicsComponents.FieldBody), entity:get(CoreComponents.Health)
+        local id = entity.id
+        member.rigidBody, member.virtual = rigidBodies[id], virtuals[id]
+        member.fieldBody, member.health = fieldBodies[id], healths[id]
     end
     for i = n + 1, self.memberCount do members[i] = nil end
     self.memberCount = n

@@ -19,10 +19,6 @@ local DrawBlock
 local entityPos = Position()
 
 local function getEntityPosition(entity)
-    if not entity or (entity.isValid and not entity:isValid()) then
-        return nil
-    end
-
     local rigidBodyComponent = entity:get(Physics.RigidBody)
     local rigidBody = rigidBodyComponent and rigidBodyComponent:getRigidBody()
     if rigidBody and rigidBody.getPos then

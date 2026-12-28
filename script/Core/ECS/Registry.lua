@@ -71,14 +71,16 @@ function Entity:add(component)
     return (Registry.Instance:add(self, component))
 end
 
+---Its component of a type, nil without one. An entity destroyed has none left in any store, so asking for one also
+---tells whether it still exists.
 ---@generic T
 ---@param componentType T
 ---@return T|nil
 function Entity:get(componentType)
-    if not self:isValid() then
-        return nil
-    end
-    return (Registry.Instance:get(self, componentType))
+    -- JIT note: thousands of these run each frame, so the store is read here, with no calls in between.
+    local storage = Registry.Instance.components[componentType]
+    if not storage then return nil end
+    return storage.sparse[self.id]
 end
 
 ---@generic T
@@ -498,6 +500,35 @@ local function nextOfType(state)
     if id ~= nil then return state.registry:handleOf(id), comp end
 end
 
+-- JIT note: the loop over the other types in `nextOfTypes` breaks off the compiled code of the loop it is called from,
+-- so two types and three have a function of their own.
+local function nextOfTwo(state)
+    local sparse, second = state.sparse, state.second
+    local id, comp = next(sparse, state.id)
+    while id ~= nil do
+        local b = second[id]
+        if b ~= nil then
+            state.id = id
+            return state.registry:handleOf(id), comp, b
+        end
+        id, comp = next(sparse, id)
+    end
+end
+
+local function nextOfThree(state)
+    local sparse, second, third = state.sparse, state.second, state.third
+    local id, comp = next(sparse, state.id)
+    while id ~= nil do
+        local b = second[id]
+        local c = b ~= nil and third[id] or nil
+        if c ~= nil then
+            state.id = id
+            return state.registry:handleOf(id), comp, b, c
+        end
+        id, comp = next(sparse, id)
+    end
+end
+
 local function nextOfTypes(state)
     local sparse, others, found, n = state.sparse, state.others, state.found, state.n
     while true do
@@ -514,8 +545,6 @@ local function nextOfTypes(state)
             found[i] = c
         end
         if hasAll then
-            if n == 1 then return state.registry:handleOf(id), comp, found[1] end
-            if n == 2 then return state.registry:handleOf(id), comp, found[1], found[2] end
             return state.registry:handleOf(id), comp, table.unpack(found, 1, n)
         end
     end
@@ -532,6 +561,13 @@ function Registry:iterEntities(...)
     -- One type: its entities, in its storage's order (no coroutine).
     if count == 1 then return nextOfType, { registry = self, sparse = sparse, id = nil } end
     -- More: the entities of the first type that have all the others too.
+    if count <= 3 then
+        local _, secondType, thirdType = ...
+        local b, c = self.components[secondType], count == 3 and self.components[thirdType] or nil
+        if not b or count == 3 and not c then return nothing end
+        return c and nextOfThree or nextOfTwo,
+            { registry = self, sparse = sparse, id = nil, second = b.sparse, third = c and c.sparse }
+    end
     local others = {}
     for i = 2, count do
         local store = self.components[(select(i, ...))]
