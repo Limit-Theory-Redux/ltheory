@@ -65,7 +65,7 @@ along while its drive is a match for the wing's, and otherwise flies after it wi
    held on its slot. It builds up speed as the slowest ship's drive does and is no faster than that one
    (`TravelDriveComponent:getPace`). The drive's bar on the HUD tells the player when a wingmate sets the speed.
 4. **Stop.** They drop out with the leader, before a station too, wherever their own drives would stop. Their
-   arrival pushes ships near them aside, but not each other.
+   arrival nudges ships near them aside, but not each other.
 
 Hits that empty the leader's drive stop the wing. Hits that empty another ship's drop out that ship alone: it falls
 behind and flies after the wing with its own drive.
