@@ -1,5 +1,5 @@
---- The look of the menu's widgets: the questions and dialogs over its pages, the HUD's settings and its
---- editor, and the pause menu's Debug screen. (The pages themselves are `Components/MainMenu/Pages`.) The
+--- The look of the menu's widgets: the questions and dialogs over its pages, the HUD's editor, and the
+--- pause menu's Debug screen. (The pages themselves are `Components/MainMenu/Pages`.) The
 --- colours are the docked screens' (`Docked/Style`).
 ---
 --- Sizes are design pixels on a 2000 x 1125 screen, scaled to the window by HmGui
