@@ -464,9 +464,25 @@ the meter darkens for it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the
 `LTHEORY_EXPOSURE_AB_LOCAL=1` only the local exposure), `LTHEORY_LOCAL_EXPOSURE=0|1` sets the local exposure off
 or on for a run.
 
+## Backends and shader compilers
+
+Windows runs on Vulkan where the driver offers it, else on DX12. For DX12, wgpu turns the shaders into HLSL, which a
+compiler of Microsoft's compiles at every start (the pipeline cache on disk is Vulkan's only):
+
+- **DXC**, the current one, is what the game needs. wgpu loads `dxcompiler.dll` from the folder of `ltr.exe`.
+  `./build.sh --dxc` puts Microsoft's release of it in `bin`, as CI and releases do (`add_dxc` in `utils.sh` has the
+  version). To run from `target`, copy it to `ltr.exe` there.
+- **FXC**, the old one that comes with Windows, is wgpu's fallback. It rejects some of the game's shaders and takes
+  minutes over the planets' ones.
+
+The log names the compiler in use with `RUST_LOG=wgpu_hal::dx12=debug`.
+
+A pipeline that cannot be made, for instance because the device's compiler rejects its shader, is logged with the
+shader's name, and its draws are skipped until the shader is reloaded (`VariantBuild::create`).
+
 ## Debugging
 
-- `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the
+- `LTHEORY_WGPU_FATAL=1` makes the first wgpu error panic (the
   validation scripts set it); otherwise errors are logged.
   A draw whose shader has a uniform block that nothing bound (a pass that forgot
   `setMaterial`) reads zeros: it is logged once, and panics under the same switch.

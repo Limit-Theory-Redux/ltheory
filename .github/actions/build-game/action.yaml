@@ -50,7 +50,7 @@ runs:
       shell: bash
       env:
         PHX_VERSION: ${{ inputs.engine-version }}
-      run: ./build.sh --run-tests --licenses
+      run: ./build.sh --run-tests --licenses --dxc
     - name: Check the generated Lua bindings are committed
       if: steps.engine.outputs.cache-hit != 'true' && inputs.platform == 'linux'
       shell: bash
