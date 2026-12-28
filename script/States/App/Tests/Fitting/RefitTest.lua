@@ -80,7 +80,8 @@ local BIG = {
     { "cargo", "cargo-xl-light", "hold", 1 }, { "cargo", "cargo-xl", "hold", 1 },
     { "dronebay", "dronebay-xl", "drones", 1 }, { "dronebay", "dronebay-xl-quick", "rebuildS", -1 },
     { "free", "mining-m", "ore", 1 }, { "free", "mining-l", "ore", 1 },
-    { "armor", "armor-xl" }, { "repair", "repair-xl" }, { "heatsink", "heatsink-xl" }, { "comms", "comms-xl" },
+    { "heatsink", "heatsink-xl", "cooling", 1 }, { "heatsink", "heatsink-xl-quick", "recharge", 1 },
+    { "armor", "armor-xl" }, { "repair", "repair-xl" }, { "comms", "comms-xl" },
 }
 
 -- The running game's test ships, by kind.
@@ -151,6 +152,7 @@ local function numbersOf(ship)
         mass = flight.mass, boost = flight.boostGain, turning = flight.torqueYaw, speed = flight.maxSpeed,
         shield = defense:getMaxShield(), regen = defense:getShieldRegen(),
         charge = stats.charge, recharge = stats.recharge, sensitivity = dials.sensitivity, scanTime = dials.scanTime,
+        cooling = stats.cooling,
         hold = ship:get(Economy.Inventory):getCapacity(), drones = bay.capacity, rebuildS = bay.rebuildS,
         ore = laser and laser:getRate() * laser:getCount() or 0,
     }
