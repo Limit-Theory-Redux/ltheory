@@ -21,8 +21,8 @@ local function SensorSystem() return require("Modules.Sensors.Systems.SensorSyst
 ---A contact goes when no linked ship has heard it for `holdS` seconds, and at once when the last ship that hears
 ---it is out of reach.
 ---
----The ships listen in turn, each once every `listenS` seconds, to the nearest things round them only, so that a fleet
----costs about as much a second as a sensor or two. The links are looked at every `linkS` seconds.
+---The ships listen in turn, each once every `listenS` seconds, to the nearest things round them only: what this costs
+---grows with the fleet, and little with how much is round it. The links are looked at every `linkS` seconds.
 ---Design: doc/script/sensors.md
 ---@class FleetContacts
 ---@overload fun(self: FleetContacts): FleetContacts class internal
