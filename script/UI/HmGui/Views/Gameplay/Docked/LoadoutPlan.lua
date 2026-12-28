@@ -74,6 +74,7 @@ local MEASURES = {
     { label = "Shield regen", of = function(s) return s.shieldRegen end, text = with("/s") },
     { label = "Weapon charge", of = function(s) return s.charge end, text = LoadoutLook.number, needs = hasPool },
     { label = "Recharge", of = function(s) return s.recharge end, text = with("/s"), needs = hasPool },
+    { label = "Cooling", of = function(s) return s.cooling end, text = with("/s") },
     { label = "Hold", of = function(s) return s.hold end, text = tonnes },
     { label = "Sensitivity", of = function(s) return s.sensor.sensitivity end, text = LoadoutLook.number },
     { label = "Resolution", of = function(s) return s.sensor.resolution end, text = with("°"), fewer = true },

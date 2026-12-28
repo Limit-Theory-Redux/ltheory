@@ -187,12 +187,26 @@ louder there. A small ship at work is heard by its glow, a big one, whose hum is
 | Fighter, by its glow | 8 km | 20 km | 25 km |
 | Frigate, by its glow | 14 km | 27 km | 33 km |
 | Frigate, by all of it | 22 km | 34 km | 40 km |
-| Battleship, by its glow | 27 km | 69 km | 88 km |
-| Dreadnought, by its glow | 30 km | 70 km | 88 km |
+| Battleship, by its glow | 24 km | 68 km | 87 km |
+| Dreadnought, by its glow | 25 km | 68 km | 87 km |
 | Dreadnought, by all of it | 74 km | 138 km | 167 km |
 
 A dreadnought gives off more heat than a battleship, from a hull of twice the size: it runs cooler, and its glow
 carries as far.
+
+A [heat sink](power.md#heat-sinks) takes heat off what the modules give off, so the hull glows less, and the hum
+stays as it is. That makes a small ship, which is heard by its glow, heard from less far. A bigger one is heard from
+as far as before: it only looks cooler, on the radar and in the map's heat view. With a sink of its own size added:
+
+| Heard by a frigate's sensor | at rest | flying flat out | boosting |
+|---|---|---|---|
+| Fighter, by its glow | not at all | 15 km | 21 km |
+| Fighter, by all of it: without the sink | 9 km | 20 km | 25 km |
+| Fighter, by all of it: with it | 9 km | 18 km | 21 km |
+| Frigate, by its glow | not at all | 21 km | 28 km |
+| Frigate, by all of it: with it or without | 22 km | 34 km | 40 km |
+| Battleship, by its glow | not at all | 47 km | 71 km |
+| Dreadnought, by its glow | not at all | 52 km | 75 km |
 
 With a star behind it a ship's glow is lost in the glare, and its hum is what is left. A sensor that is deaf
 from 10¹² to 10¹⁴ hears no glow at all.
@@ -676,8 +690,9 @@ cargo run -p ltr -- Fitting/ModuleSpectraTest
 ```
 
 `Fitting/ShipHeatTest` checks, in a bare world without a game, that a ship at work glows more and further up
-the axis than one at rest, a bigger hull less than a small one with the same heat, and that a ship flies,
-recharges and draws power the same however hot it runs. It logs how far off each kind is heard by its glow:
+the axis than one at rest, a bigger hull less than a small one with the same heat, that a ship flies,
+recharges and draws power the same however hot it runs, and that a heat sink cools a ship by its health without
+silencing it. It logs how far off each kind is heard, by its glow and by all of it, also with a sink of its size:
 
 ```sh
 cargo run -p ltr -- Fitting/ShipHeatTest

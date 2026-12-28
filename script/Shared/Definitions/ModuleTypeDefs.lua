@@ -125,12 +125,11 @@ local ModuleTypes = {
     },
     ["heat-sink"] = {
         name = "Heat sink",
-        about = "Soaks up heat and sheds it, so the ship can work hard for longer and glows less.",
-        without = "only the hull sheds heat, so a ship working hard overheats sooner.",
-        planned = true,
+        about = "Carries off heat, so the hull glows less on sensors, and helps its capacitor recharge faster.",
+        without = "the hull glows with all the heat its modules give off.",
         stats = {
-            capacity = { kind = "number", about = "Heat it holds" },
-            cooling = { kind = "number", about = "Heat it sheds a second" },
+            cooling = { kind = "number", about = "Heat it takes off what the ship's modules give off, a second" },
+            rechargeGain = { kind = "number", about = "What it adds to the capacitors' recharge, as a share of it" },
         },
     },
     ["cargo-pod"] = {

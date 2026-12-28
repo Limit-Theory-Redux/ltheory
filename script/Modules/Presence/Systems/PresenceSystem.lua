@@ -79,10 +79,14 @@ function PresenceSystem:update(dt)
     self.virtualDt = (self.virtualDt or 0) + dt
     local virtualDt = self.virtualDt
     if check then self.virtualDt = 0 end
-    for entity, presence in Registry:view(PresenceComponents.Presence) do
-        local virtual = entity:get(PresenceComponents.VirtualBody)
-        local body = virtual and self.bodies[entity.id]
-        if virtual and (body or check) then
+    local presences, count = Registry:arraysOf(PresenceComponents.Presence)
+    local _, _, virtuals = Registry:arraysOf(PresenceComponents.VirtualBody)
+    for i = 1, count do
+        local presence = presences[i]
+        local id = presence.entityId
+        local body = self.bodies[id]
+        local virtual = (body or check) and virtuals[id]
+        if virtual then
             local step = body and dt or virtualDt
             if body and presence.drive == "physical" then
                 local p = body:getPos()
@@ -101,7 +105,7 @@ function PresenceSystem:update(dt)
                 end
             end
             if check then
-                local p = virtual.position
+                local entity, p = Registry:handleOf(id), virtual.position
                 local d = Sight.distance(entity, p, eye)
                 if not presence.materialized and d <= inRange then
                     entering = entering or {}

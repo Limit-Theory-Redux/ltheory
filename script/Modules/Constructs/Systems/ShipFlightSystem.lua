@@ -57,15 +57,16 @@ end
 --- throttle, or all they can under the travel drive, which they push; the thrusters by the hardest of the
 --- ways they push at once.
 ---@param shipEntity Entity
+---@param driving boolean Whether its travel drive is active
 ---@param forward number -1 to 1
 ---@param aside number The strafe and lift asked for, the harder one, 0 to 1
 ---@param turn number The share of its torque the ship turns with, 0 to 1
 ---@param boost number 0 to 1
 ---@param stored boolean Whether the ship's capacitor feeds the boost
-local function reportWork(shipEntity, forward, aside, turn, boost, stored)
+local function reportWork(shipEntity, driving, forward, aside, turn, boost, stored)
     local power = ShipPower.of(shipEntity)
     if not power then return end
-    power:ask("engine", isDriveActive(shipEntity) and 1 or math.max(forward, 0))
+    power:ask("engine", driving and 1 or math.max(forward, 0))
     power:ask("maneuvering-thrusters", math.max(-forward, aside, turn))
     power:askBoost(boost * math.abs(forward), stored)
 end
@@ -131,7 +132,7 @@ end
 ---@param rb RigidBody
 ---@param dt number Seconds in the step
 local function actuate(shipEntity, input, rb, dt)
-    local profile = FlightProfileComponent.ProfileOf(shipEntity)
+    local profile, driving = FlightProfileComponent.ProfileOf(shipEntity), isDriveActive(shipEntity)
 
     local pitch = clampAxis(input:getPitch(), 1)
     local yaw   = clampAxis(input:getYaw(), 1)
@@ -140,7 +141,7 @@ local function actuate(shipEntity, input, rb, dt)
     local forward, right, up, boost, share, stored = 0, 0, 0, 0, 1, false
 
     -- The drive provides the forward force: no thrust or boost on top of it.
-    if not isDriveActive(shipEntity) then
+    if not driving then
         forward = clampAxis(input:getThrustForward(), 1)
         right   = clampAxis(input:getThrustRight(), 1)
         up      = clampAxis(input:getThrustUp(), 1)
@@ -163,12 +164,12 @@ local function actuate(shipEntity, input, rb, dt)
     end
 
     local turn, easing = math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)), 0
-    local gain = input:getTurnGain() or torqueGain(shipEntity)
-    if (pitch == 0 or yaw == 0 or roll == 0) and not isDriveActive(shipEntity) then
+    local gain = input:getTurnGain() or driving and DRIVE_STEER_GAIN or 1.0
+    if (pitch == 0 or yaw == 0 or roll == 0) and not driving then
         easing = easeOut(rb, profile, pitch, yaw, roll)
     end
-    reportWork(shipEntity, forward, math.max(math.abs(right), math.abs(up)), math.max(turn * gain, easing), boost,
-        stored)
+    reportWork(shipEntity, driving, forward, math.max(math.abs(right), math.abs(up)), math.max(turn * gain, easing),
+        boost, stored)
     if turn > 1e-6 then
         local torque = scratchTorque
         torque.x, torque.y, torque.z = pitch * profile.torquePitch * gain, -yaw * profile.torqueYaw * gain,

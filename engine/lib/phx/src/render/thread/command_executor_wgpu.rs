@@ -157,7 +157,7 @@ pub struct WgpuCommandExecutor {
     // === Caches ===
     group_layouts: HashMap<GroupLayoutKey, Arc<GroupLayout>>,
     next_layout_id: u32,
-    variants: HashMap<VariantKey, wgpu::RenderPipeline>,
+    variants: HashMap<VariantKey, Option<wgpu::RenderPipeline>>,
     /// Pipelines made ahead of their first draw (`PassCmd::WarmPipeline`), and the threads that make
     /// them (made with the first warming).
     pending_variants: HashMap<VariantKey, Arc<warm::WarmSlot>>,
@@ -828,7 +828,7 @@ mod tests {
         Some(WgpuCommandExecutor::with_device(device, queue))
     }
 
-    fn create_shader(ex: &mut WgpuCommandExecutor, id: u64, vs: &str, fs: &str) {
+    pub(super) fn create_shader(ex: &mut WgpuCommandExecutor, id: u64, vs: &str, fs: &str) {
         let (tx, rx) = crossbeam::channel::unbounded();
         ex.execute(RenderCommand::CreateShader {
             id: ResourceId(id),

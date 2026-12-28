@@ -131,10 +131,11 @@ local function render(_, blendMode)
     local plumes = Config.render.enginePlume
     plumeList:reset()
     flareList:reset()
-    -- A ship asleep (`DormantShipSystem`) has no flight controls and shows none; the view is a plain
-    -- walk of the ships (no coroutine or table per ship).
-    for ship, data in Registry:view(Constructs.ShipData) do
-        local meta = ship:get(Constructs.ControlInput) and data:getGenerationMetadata()
+    -- A ship asleep (`DormantShipSystem`) has no flight controls and shows none.
+    local count, ships, shipData, inputs = Registry:listOf(Constructs.ShipData, Constructs.ControlInput)
+    for i = 1, count do
+        local ship = ships[i]
+        local meta = shipData[i]:getGenerationMetadata()
         local exhausts = meta and meta.exhausts
         local rbc = exhausts and #exhausts > 0 and not ship:get(Salvage.Burnt) and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
@@ -148,8 +149,7 @@ local function render(_, blendMode)
             if largestRadius(meta) * scale / math.max(distance, 1e-9) < MIN_ANGULAR_SIZE then body = nil end
         end
         if body then
-            local input = ship:get(Constructs.ControlInput)
-            local power, boost = system:burnOf(ship, input, now)
+            local power, boost = system:burnOf(ship, inputs[i], now)
             local size, light, tail = plumes.length, plumes.light, plumes.tail
             local lengthNow = size.idle + (size.full - size.idle) * power + (size.boost - size.full) * boost
             local bright = light.idle + (light.full - light.idle) * power + (light.boost - light.full) * boost

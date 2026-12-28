@@ -329,24 +329,27 @@ return function(MapView)
 
     ---The developer tools' rows for the selection (`DevTools`): teleporting next to a body or ship, or
     ---to a discovery mark's place, and for a gate (one selected, or the one to a selected system)
-    ---teleporting in front of it and jumping through it. They have no key.
+    ---teleporting in front of it and jumping through it. They have no key, and are greyed while they can't be done.
     ---@param items table The menu's rows, added to
     ---@param entity Entity|nil `pilotTarget()`
     function MapView:devMenuItems(items, entity)
-        local point = self:pilotPoint()
+        local point, off = self:pilotPoint(), DevTools:blocker()
+        ---@param label string
+        ---@param action fun()
+        local function row(label, action) items[#items + 1] = { "Dev: " .. label, action, off = off } end
         if entity and entity:get(TravelComponents.Gate) then
-            items[#items + 1] = { "Dev: Teleport to the gate", function() DevTools:teleportToGate(entity) end }
-            items[#items + 1] = { "Dev: Jump through the gate", function() DevTools:jumpThrough(entity) end }
+            row("Teleport to the gate", function() DevTools:teleportToGate(entity) end)
+            row("Jump through the gate", function() DevTools:jumpThrough(entity) end)
         elseif entity and entity.id ~= (self.playerShip and self.playerShip.id) then
-            items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportTo(entity) end }
+            row("Teleport here", function() DevTools:teleportTo(entity) end)
         elseif point then
-            items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportToPoint(point) end }
+            row("Teleport here", function() DevTools:teleportToPoint(point) end)
         end
         -- Any other galaxy system: there at once, without a gate.
         local s = self.selected
         if s and s.system and s.system ~= self.here then
             local id = s.system
-            items[#items + 1] = { "Dev: Jump there (no gate)", function() DevTools:jumpTo(id) end }
+            row("Jump there (no gate)", function() DevTools:jumpTo(id) end)
         end
     end
 

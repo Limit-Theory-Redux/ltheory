@@ -100,7 +100,8 @@ fn workers() -> usize {
 enum WarmState {
     Queued(Box<VariantBuild>),
     Building,
-    Done(wgpu::RenderPipeline),
+    /// `None`: it could not be made (`VariantBuild::create`).
+    Done(Option<wgpu::RenderPipeline>),
 }
 
 /// A pipeline on its way: queued, being made, or made.
@@ -111,7 +112,7 @@ pub(super) struct WarmSlot {
 
 impl WarmSlot {
     /// The pipeline: as made, or made here if no thread has begun it, or waited for.
-    pub fn take(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+    pub fn take(&self, device: &wgpu::Device) -> Option<wgpu::RenderPipeline> {
         let mut state = self.state.lock().expect("warm slot");
         loop {
             match std::mem::replace(&mut *state, WarmState::Building) {

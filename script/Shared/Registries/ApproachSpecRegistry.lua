@@ -29,7 +29,7 @@ end
 ---@return ApproachSpec
 function ApproachSpecRegistry:get(id)
     local definition = self._definitions[id]
-    assert(definition, "unknown approach spec: " .. tostring(id))
+    if not definition then error("unknown approach spec: " .. tostring(id)) end
     return definition
 end
 

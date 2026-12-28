@@ -20,9 +20,10 @@ local DEFAULT_VELOCITY_RESPONSE = 0.75
 local DEFAULT_ACCELERATION_RESPONSE = 0.35
 local DEFAULT_PREDICTION_HORIZON = 8.0
 -- The intercept solver's result (`Intercept.Solve`): time, point, next warm time.
-local interceptOut = require("ffi").new("double[5]")
+local ffi = require("ffi")
+local interceptOut = ffi.new("double[5]")
 -- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
-local stepOut = require("ffi").new("double[10]")
+local stepOut = ffi.new("double[10]")
 
 -- One battery's entry for the engine, when it is tracked on its own (`WeaponTrackingSystem:update`).
 local alone = GunRows.batteries(1)
@@ -266,6 +267,14 @@ local function filterKeyOf(config)
         config.filterKey = key
     end
     return key
+end
+
+---What a contact without an entity's key goes by in its battery's tracks: a body's address, a mark itself.
+---@param target RigidBody|FieldMark
+---@return number|table
+local function bodyKeyOf(target)
+    if rawtype(target) ~= "cdata" then return target end
+    return tonumber(ffi.cast("intptr_t", target))
 end
 
 ---The weapons' clock, a frame on (`WeaponCombatSystem:update`, once a frame): the shared contact
@@ -626,7 +635,7 @@ function WeaponTrackingSystem:prepare(state, dt, entry)
             -- A contact with an entity (`contactTrackKeys`) has the track every battery shares.
             local key = trackKeys and trackKeys[target]
             local track = key and self:contactTrack(target, key, config)
-                or self:updateContactTrack(state, target, tostring(target), dt, config)
+                or self:updateContactTrack(state, target, bodyKeyOf(target), dt, config)
             tracks[i] = track
             -- (A missile in flight, `FieldMark`, has no body for the engine: `update` aims at it.)
             if not FieldMark.is(target) then
