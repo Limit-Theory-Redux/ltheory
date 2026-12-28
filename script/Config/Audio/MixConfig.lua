@@ -26,6 +26,53 @@ Config.audio.mix = {
         fight = { dip = 6, down = 0.3, hold = 5, back = 4 },
     },
 
+    -- The music of a battle: it goes by the heat, how many ships shoot around the ear. One within the first of `near`
+    -- metres counts whole, one past the second not at all, and the player being hit for `struck` ships, each for
+    -- `remember` seconds. Heat and danger rise and fall over `rise` and `fall` seconds.
+    battle = {
+        path = "./res/sound/system/audio/battle/LTR_Battle_%s_%s.ogg", -- the piece and the part
+        -- Every file is some whole bars of its piece, `bar` seconds each. The blow in a strike comes as late in its
+        -- file as a bar is begun early.
+        pieces = {
+            { name = "Siege", bar = 4007040 / 48000 / 24 },   -- slow and crushing
+            { name = "Hunt", bar = 3590656 / 48000 / 24 },    -- rolling, three to the beat
+            { name = "Machine", bar = 3106560 / 48000 / 24 }, -- heavy and mechanical, with iron
+            { name = "March", bar = 3637888 / 48000 / 24 },   -- a heavy step
+            { name = "Seven", bar = 3193728 / 48000 / 32 },   -- seven to the bar, restless
+            { name = "Forge", bar = 3214976 / 48000 / 24 },   -- mechanical and darker
+            { name = "Stalk", bar = 4126592 / 48000 / 24 },   -- three to the beat, the slowest
+        },
+        -- How many seconds a part takes to come in and to go.
+        parts = {
+            Ground = { comes = 0.6, goes = 4 },   -- the great war drums that carry it
+            Drive = { comes = 0.4, goes = 1.5 },  -- a second row of drums
+            Bass = { comes = 0.5, goes = 3 },
+            Motion = { comes = 0.8, goes = 2.5 }, -- a low figure that runs on
+            Chords = { comes = 1, goes = 3 },
+            Tune = { comes = 0.1, goes = 2.5 },
+            Crown = { comes = 0.1, goes = 2.5 },  -- heavy blasts and a second voice
+            Danger = { comes = 1, goes = 3 },     -- a heart, and a voice that leans in
+        },
+        -- Who plays in a battle, one of the `spare` left out by chance, and the heat at which the first, the second and
+        -- so on joins.
+        heat = { joins = { 1.2, 1.7, 2.4, 4.6, 6.5, 10.5, 15 },
+            who = { names = { "Ground", "Drive", "Bass", "Motion", "Chords", "Tune", "Crown" },
+                spare = { "Motion", "Chords" } } },
+        -- How loud the strike is that opens a piece and the one that closes it, in dB.
+        strike = { opens = -1, closes = -2 },
+        -- Danger, from 0 to 1, rises from the first to the second share of the hull left, and from the first to the
+        -- second number of foes for each on the player's side, once there are this many foes.
+        danger = { joins = { 0.4 }, who = { names = { "Danger" }, spare = {} },
+            hull = { 0.6, 0.2 }, odds = { 1.5, 3.5 }, foes = 3 },
+        -- One leaves below this share of what it joined at, after it stayed for `stay` bars; at least `apart` bars lie
+        -- between two that join. All stop after `calm` seconds without anybody, and a fight within `lull` seconds after
+        -- that is still the same battle, unless it is more than `away` metres off.
+        leaves = 0.6, stay = 4, apart = 1, calm = 6, lull = 60, away = 30000,
+        near = { 4000, 14000 }, struck = 3, remember = 4, rise = 3.5, fall = 3,
+        -- How loud all are, and how much quieter when it is only warm, in dB.
+        gain = -4.5, swell = 5,
+    },
+
     -- What the ear is in: how open the world around is, how loud the cabin hums and the engine is, and the room
     -- shots are heard in (its size from 0, a cabin, to 1, a hall without end).
     cockpit = { world = 2500, engine = 9000, hum = 3, ship = 0, room = { gain = -9, size = 0.35 } },
@@ -67,9 +114,15 @@ Config.audio.mix = {
         reach = { sm = 300, m = 700, l = 1500, xl = 3000 },
         -- Between the shots of a loop at most this passes before it counts as stopped.
         gap = 0.22,
-        others = -3,
-        -- Damage above this many points makes a shot louder, three dB for each doubling, up to `most`.
-        damage = 20, most = 4,
+        -- The player's own are in front of everything: louder, and the world steps back by `under` dB while they
+        -- fire or are hit (`front`).
+        own = 5, others = -5,
+        -- Of others' guns with a lasting sound the loudest this many are heard; of single shots of a kind this many
+        -- at once, each for about as long as it sounds, so that no kind takes the places of the others.
+        most = { loops = 6, Laser = 4, Autocannon = 1, Railgun = 2, Ion = 2, Undock = 1 },
+        seconds = { Laser = 0.6, Autocannon = 0.45, Railgun = 3.4, Ion = 0.7, Undock = 1.5 },
+        -- Damage above this many points makes a shot louder, three dB for each doubling, up to `louder`.
+        damage = 20, louder = 7,
         kinds = {
             [Type.Autocannon]        = { sound = "Autocannon", loop = "AutocannonBurst" },
             [Type.LaserBolt]         = { sound = "Laser", loop = "LaserBurst" },
@@ -84,6 +137,10 @@ Config.audio.mix = {
         },
         -- Weapons not named above: by what they fire.
         beam = { loop = "Beam", pitch = 0.76, gain = -3 },
+        -- A beam shorter than `lasts` is a shot, and what it fires in one go is one.
+        pulse = { sound = "Laser", pitch = 1.06, gain = 1, lasts = 0.5, together = 0.18 },
+        -- What a beam that got no lasting sound is heard as.
+        instead = "Laser",
         projectile = { sound = "Laser" },
         -- A guided one leaves its rail with a clang and a hiss.
         missile = { sound = "Undock", pitch = 1.35, gain = -3 },
@@ -94,7 +151,9 @@ Config.audio.mix = {
         together = 0.11,
         -- A hit of this many points is played as it is; each doubling is three dB more or less, within `range`.
         damage = 15, range = { -9, 3 },
-        others = -5, reach = 600,
+        own = 5, others = -7, reach = 600,
+        -- As the guns' `most` and `seconds`.
+        most = { ShieldHit = 2, HullHit = 2 }, seconds = 0.6,
         -- A beam's contact goes on until none has been told for this long.
         contact = { gain = -2, last = 0.35 },
         -- A blow this large a share of the hull's strength dulls the ears.
@@ -103,17 +162,23 @@ Config.audio.mix = {
 
     -- By size, the radius of the fireball: the first that is large enough.
     blasts = {
-        { size = 180, sound = "BlastSmall" },
-        { size = 700, sound = "BlastMedium", gain = 1 },
-        { size = 2200, sound = "BlastLarge", gain = 3 },
-        { size = math.huge, sound = "BlastHuge", gain = 4 },
+        -- `hush`: how far others' guns and hits step back for it up close, in dB; they return over `back`.
+        { size = 180, sound = "BlastSmall", gain = -2 },
+        { size = 700, sound = "BlastMedium", gain = 1, hush = 3 },
+        { size = 2200, sound = "BlastLarge", gain = 5, hush = 7 },
+        { size = math.huge, sound = "BlastHuge", gain = 8, hush = 10 },
+        back = 1.8,
         -- At full strength up to this many of its radii, within `reach`.
         radii = 3, reach = { 300, 20000 },
+        most = 2, seconds = 2.4,
         -- What blows out of a hull before its end.
         breach = -5,
         -- Nearer than this many of its radii it dulls the ears.
         stun = 2,
     },
+
+    -- While the player shoots or is hit the world steps back, and comes back once that is over.
+    front = { under = -5, down = 0.05, hold = 0.35, back = 0.7 },
 
     -- Dulled ears: all but what is closest closes to `muffle`, stays so for `hold`, and opens again over `back`.
     stun = { muffle = 650, down = 0.04, hold = 0.35, back = 1.6 },
