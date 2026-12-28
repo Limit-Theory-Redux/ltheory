@@ -109,7 +109,7 @@ function PlayerAssets:rebuild()
             hull = hullOf(row.ship), distance = distanceTo(row.ship), armed = kind.armed == true,
             miner = kind.miningLaser == true, projectId = row.projectId, command = row.command, state = row.state,
             item = row.item,
-            hold = row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
+            hold = row.cargoCapacity and row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
         }
     end
     for station in Registry:view(ConstructsComponents.SpaceStation) do
