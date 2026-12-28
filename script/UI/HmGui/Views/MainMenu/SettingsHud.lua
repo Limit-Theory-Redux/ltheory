@@ -137,8 +137,9 @@ local pageRow = {
 ------------------------------------------------------------------------------
 -- Modes and elements
 
--- The widths of an element's news and of its choices of when it shows.
-local NEWS_W, SHOWS_W = 320, 300
+-- The widths of an element's news and of its choices of when it shows. Three joined buttons draw
+-- 9 px wider than their widths add up to, which the caption over them takes in.
+local NEWS_W, SHOWS_W, SHOWS_EDGE = 320, 300, 9
 
 -- The HUD feeds' events, as an element's news says them
 local NEWS_WORDS = {
@@ -276,7 +277,7 @@ local modeRows = {
         kind = "section", label = "Elements",
         columns = function()
             local mode = HudProfile.mode(hudMode())
-            return { { "NEWS", NEWS_W }, { "IN " .. string.upper(mode and mode.name or ""), SHOWS_W } }
+            return { { "NEWS", NEWS_W }, { "IN " .. string.upper(mode and mode.name or ""), SHOWS_W + SHOWS_EDGE } }
         end,
     },
 }

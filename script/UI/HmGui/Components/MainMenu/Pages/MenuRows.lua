@@ -416,8 +416,6 @@ local function cut(text, width, size, ink, face)
     Gui:endContainer()
 end
 
-MenuRows.cut = cut
-
 ---@param row MenuRow
 ---@param height number
 local function section(row, height)

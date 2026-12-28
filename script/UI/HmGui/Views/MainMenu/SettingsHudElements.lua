@@ -10,7 +10,6 @@
 
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
-local MenuRows = require("UI.HmGui.Components.MainMenu.Pages.MenuRows")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudMods = require("UI.HmGui.Components.Hud.HudMods")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
@@ -232,9 +231,9 @@ local noMods = {
 ---@type MenuRow
 local folderRow = {
     kind = "button", label = "Mods folder", title = "Reload",
-    cells = { { text = function() return HudMods.folder end, width = 720, face = "FiraMono", size = 12 } },
+    cells = { { text = function() return HudMods.folder() end, width = 720, face = "FiraMono", size = 12 } },
     help = function()
-        return "Reload reads the mods folder again: new mods, and changed or fixed files.\n\n" .. HudMods.folder
+        return "Reload reads the mods folder again: new mods, and changed or fixed files.\n\n" .. HudMods.folder()
     end,
     run = function() HudMods.load() end,
 }
