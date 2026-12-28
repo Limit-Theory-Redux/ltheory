@@ -137,7 +137,7 @@ local function actuate(shipEntity, input, rb, dt)
     local yaw   = clampAxis(input:getYaw(), 1)
     local roll  = clampAxis(input:getRoll(), 1)
     local rot   = rb:getRot(scratchRot)
-    local forward, right, up, boost, stored = 0, 0, 0, 0, false
+    local forward, right, up, boost, share, stored = 0, 0, 0, 0, 1, false
 
     -- The drive provides the forward force: no thrust or boost on top of it.
     if not isDriveActive(shipEntity) then
@@ -149,10 +149,10 @@ local function actuate(shipEntity, input, rb, dt)
         -- The engines push ahead, the thrusters astern.
         if math.abs(forward) > NO_THRUST then
             if boost > 0 then
-                boost, stored = BoostCharge.feed(shipEntity, boost, math.abs(forward), profile.boostGain, dt)
+                share, stored = BoostCharge.feed(shipEntity, boost, math.abs(forward), profile.boostGain, dt)
             end
             local thrust = forward > 0 and profile.thrustForward or profile.thrustReverse
-            push(rb, rot:getForward(scratchForward), forward * thrust * (1.0 + profile.boostGain * boost))
+            push(rb, rot:getForward(scratchForward), forward * thrust * (1.0 + profile.boostGain * boost * share))
         end
         if math.abs(right) > NO_THRUST then
             push(rb, rot:getRight(scratchRight), right * profile.thrustRight)

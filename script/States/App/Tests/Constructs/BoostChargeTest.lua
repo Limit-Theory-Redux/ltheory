@@ -5,12 +5,13 @@ without drawing.
 - Full boost runs every kind's full pool dry in the same time, whatever its size; less throttle takes less, and
   engines that add more thrust take more. The pool doesn't recharge meanwhile, and does at its full rate once
   boost is let go.
-- Once the pool is empty, boost fades out, and its sound with it, and starts again when a part of the pool is
-  back, not before.
+- Once the pool is empty the reactor feeds the boost, without a gap: the ship never slows, and is as hot and as
+  loud as before. The pool stays empty until boost is let go.
 - Boost that the pool feeds is no load on the reactor, and a shortage doesn't cut it; the ship still gives off the
-  heat of it and is louder for it.
-- Guns and boost draw on one pool: firing while it boosts, a ship runs dry sooner; one that ran it dry can't fire;
-  one that fired it empty can't boost.
+  heat of it and is louder for it. A boost that the reactor feeds goes out with a shortage, and its sound with it,
+  until a part of the pool is back.
+- Guns and boost draw on one pool: firing while it boosts, a ship runs dry sooner; one that ran it dry can't fire
+  while it boosts on; one that fired it empty boosts on its reactor.
 - A ship without a capacitor, or with a broken one, boosts on its reactor.
 - The HUD's gauge has news while a ship boosts, without a shot.
 
@@ -55,6 +56,8 @@ local SLACK_S = 0.05
 local LIMIT_S = 40
 -- How long the guns fire to count their shots, and how long they rest before, in seconds.
 local FIRE_S, REST_S = 20, 3
+-- How long a ship boosts on after its pool ran dry, in seconds.
+local ON_S = 10
 
 function BoostChargeTest:check(ok, what, ...)
     if ok then
@@ -147,12 +150,11 @@ function BoostChargeTest:flyFor(ship, work, seconds)
     self:fly(ship, work, function(t) return t >= seconds - STEP_S / 2 end)
 end
 
----Fills a ship's pool to a share of its size, with no boost on it.
+---Fills a ship's pool to a share of its size.
 ---@param ship BoostTestShip
 ---@param share number 0 to 1
 local function fill(ship, share)
     for _, bank in ipairs(ship.capacitor:getBanks()) do bank.charge = share * bank.maxCharge end
-    ship.capacitor.boostDry, ship.capacitor.boostShare = false, 0
 end
 
 ---The share of its pool a ship has.
@@ -160,9 +162,20 @@ end
 ---@return number 0 to 1
 local function charged(ship) return ship.capacitor:getChargeShare() end
 
----Whether a ship's boost fell off in its last step.
+---Whether a ship's boost ran on its reactor in its last step, and not on its pool.
+---@param ship BoostTestShip
+local function onReactor(ship)
+    ---@diagnostic disable-next-line: invisible
+    return ship.power.boost > 0
+end
+
+---Whether a ship got less boost than it asked for in its last step.
 ---@param ship BoostTestShip
 local function falters(ship) return BoostCharge.shareOf(ship.entity) < 1 end
+
+---@param ship BoostTestShip
+---@return number
+local function speedOf(ship) return ship.body:getVelocity():length() end
 
 ---How strong the boost of a ship sounds, were it the player's.
 ---@param ship BoostTestShip
@@ -201,28 +214,45 @@ function BoostChargeTest:checkKinds()
     end
 end
 
+---Boosts on after the pool ran dry, for `ON_S`.
+---@param ship BoostTestShip
+---@return number slowed The most it lost of its speed on the way
+---@return number least The least share of its boost it got from its reactor
+---@return number most The most its pool held, 0 to 1
+function BoostChargeTest:boostOn(ship)
+    local fastest, slowed, least, most = speedOf(ship), 0, 1, 0
+    self:fly(ship, { boost = 1 }, function(t)
+        local speed = speedOf(ship)
+        fastest, slowed = math.max(fastest, speed), math.max(slowed, fastest - speed)
+        least = math.min(least, onReactor(ship) and BoostCharge.shareOf(ship.entity) or 0)
+        most = math.max(most, charged(ship))
+        return t >= ON_S
+    end)
+    return slowed, least, most
+end
+
 ---@param name string
 ---@param ship BoostTestShip
 function BoostChargeTest:checkKind(name, ship)
     local gain = Constructs.FlightProfile.ProfileOf(ship.entity).boostGain
     if not ship.capacitor then
-        local seconds = self:fly(ship, { boost = 1 }, function() return falters(ship) end)
-        self:check(seconds == math.huge and ship.power:boostSupply() == 1, "%s boosts on its reactor: for %.1f s", name,
-            seconds)
+        local seconds = self:fly(ship, { boost = 1 }, function() return falters(ship) or not onReactor(ship) end)
+        self:check(seconds == math.huge, "%s boosts on its reactor: for %.1f s", name, seconds)
         Log.Info("BoostChargeTest: KIND %-13s no pool, boosts on its reactor", name)
         self:remove(ship)
         return
     end
     local _, size = ship.capacitor:getPool()
-    local lasts = self:fly(ship, { boost = 1 }, function() return falters(ship) end)
+    local lasts = self:fly(ship, { boost = 1 }, function() return onReactor(ship) end)
     self:check(near(lasts, Boost.poolS / gain, SLACK_S), "%s boosts %.1f s on a full pool: %.2f", name,
         Boost.poolS / gain, lasts)
-    local restarts = self:fly(ship, { boost = 1 }, function() return not falters(ship) end)
-    fill(ship, 0)
+    local slowed, least, most = self:boostOn(ship)
+    self:check(slowed < 0.01 and least == 1 and most == 0, "%s boosts on: %.3f slower, %.2f of its boost, %.3f in its "
+        .. "pool", name, slowed, least, most)
     local full = self:fly(ship, {}, function() return charged(ship) >= 1 end)
-    self:check(restarts < math.huge and full < math.huge, "%s gets its pool back", name)
-    Log.Info("BoostChargeTest: KIND %-13s pool %5.1f, boosts %.1f s, starts again after %.1f s, full after %.1f s",
-        name, size, lasts, restarts, full)
+    self:check(full < math.huge, "%s gets its pool back", name)
+    Log.Info("BoostChargeTest: KIND %-13s pool %5.1f, boosts %.1f s on it, full again after %.1f s", name, size, lasts,
+        full)
     self:checkGuns(name, ship)
     self:remove(ship)
 end
@@ -236,11 +266,11 @@ function BoostChargeTest:checkGuns(name, ship)
     self:rest(ship)
     local boosting = self:shotsIn(ship, 1, FIRE_S)
     self:rest(ship)
-    local lasts = self:fly(ship, { boost = 1, fire = true }, function() return falters(ship) end)
+    local lasts = self:fly(ship, { boost = 1, fire = true }, function() return onReactor(ship) end)
     self:check(alone > 0 and boosting <= alone, "%s has no more shots for boosting: %d, %d without", name, boosting,
         alone)
-    Log.Info("BoostChargeTest: GUNS %-13s %4d shots in %d s, down to %.2f of the pool; %4d with boost held, which "
-        .. "lasts %.1f s", name, alone, FIRE_S, lowest, boosting, lasts)
+    Log.Info("BoostChargeTest: GUNS %-13s %4d shots in %d s, down to %.2f of the pool; %4d with boost held, on "
+        .. "the pool for %.1f s", name, alone, FIRE_S, lowest, boosting, lasts)
 end
 
 function BoostChargeTest:checkDrain()
@@ -269,45 +299,33 @@ function BoostChargeTest:checkDrain()
     for _, engine in ipairs(modulesOf(ship, "engine")) do engine.stats.boost = 1.8 end
     ShipFit.refresh(ship.entity)
     fill(ship, 1)
-    local lasts = self:fly(ship, { boost = 1 }, function() return falters(ship) end)
+    local lasts = self:fly(ship, { boost = 1 }, function() return onReactor(ship) end)
     self:check(near(lasts, Boost.poolS / 1.8, SLACK_S), "a boost of 1.8 lasts %.2f s: %.2f", Boost.poolS / 1.8, lasts)
     self:remove(ship)
 end
 
-function BoostChargeTest:checkFade()
+---What feeds a boost that goes on past the end of the pool.
+function BoostChargeTest:checkTakeover()
     local ship = self:build("Fighter")
     fill(ship, 0.02)
-    self:fly(ship, { boost = 1 }, function() return falters(ship) end)
-    local last, falls, most, off = BoostCharge.shareOf(ship.entity), true, 0, 0
-    local fades = self:fly(ship, { boost = 1 }, function()
-        local share = BoostCharge.shareOf(ship.entity)
-        falls, most, last = falls and share < last, math.max(most, last - share), share
-        off = math.max(off, math.abs(heard(ship) - share))
-        return share == 0
-    end)
-    self:check(falls and near(fades, Boost.fadeS, SLACK_S) and most <= STEP_S / Boost.fadeS + 1e-9,
-        "boost fades out bit by bit: over %.2f s, at most %.3f a step", fades, most)
-    self:check(off < 1e-6 and heard(ship) == 0, "its sound fades with it, down to nothing: %.3f off", off)
-    self:check(charged(ship) <= 0.05, "with the pool empty until then: %.3f", charged(ship))
-    local left = 0
-    self:fly(ship, { boost = 1 }, function()
-        if not falters(ship) then return true end
-        left = charged(ship)
-    end)
-    self:check(left >= Boost.restartAt - 0.02 and left < Boost.restartAt + 0.02,
-        "it starts again once a quarter is back: at %.3f", left)
-
-    -- Let go while it is dry, it still waits for that quarter.
-    fill(ship, 0)
     self:flyFor(ship, { boost = 1 }, 0.1)
-    self:flyFor(ship, {}, 0.1)
-    self:flyFor(ship, { boost = 1 }, 0.05)
-    self:check(charged(ship) > 0 and BoostCharge.shareOf(ship.entity) == 0,
-        "pressed again too soon it does nothing: %.3f", charged(ship))
-    -- A pool that something else drew down isn't dry: boost takes what is left.
-    fill(ship, 0.1)
-    self:flyFor(ship, { boost = 1 }, 0.1)
-    self:check(not falters(ship), "with a tenth left it still starts")
+    self:check(not onReactor(ship), "a pool that is nearly empty still feeds it")
+    local use, load = ship.power:getUse(), ship.power:getLoad()
+    self:fly(ship, { boost = 1 }, function() return onReactor(ship) end)
+    self:check(charged(ship) == 0, "the reactor takes over once the pool is empty: %.3f", charged(ship))
+    self:check(ship.power:getLoad() > load + 1 and ship.power:getUse() >= use - 1e-6,
+        "it draws on the reactor from then on (%.2f MW, %.2f before), as hard at work: %.2f MW, %.2f before",
+        ship.power:getLoad(), load, ship.power:getUse(), use)
+    local slowed, least, most = self:boostOn(ship)
+    self:check(slowed < 0.01 and least == 1 and heard(ship) == 1,
+        "nothing of it shows: %.3f slower, %.2f of its boost, %.2f heard", slowed, least, heard(ship))
+    self:check(most == 0, "the pool stays empty meanwhile: %.3f", most)
+    -- Let go for a moment, the pool has something again, and the next boost draws on it.
+    self:flyFor(ship, {}, 0.5)
+    local back = charged(ship)
+    self:flyFor(ship, { boost = 1 }, 0.5)
+    self:check(back > 0 and not onReactor(ship) and near(charged(ship), back - 0.5 / Boost.poolS, 1e-3),
+        "pressed again it takes from the pool: %.3f left of %.3f", charged(ship), back)
     self:remove(ship)
 end
 
@@ -318,14 +336,24 @@ local function workOf(ship)
     return { load = ship.power:getLoad(), use = HullSignatures.drawOf(ship.entity), heat = ShipHeat.of(slots) }
 end
 
+---Damages a whole ship's reactor until it gives `output`.
+---@param ship BoostTestShip
+---@param output number MW
+function BoostChargeTest:weaken(ship, output)
+    for _, reactor in ipairs(modulesOf(ship, "reactor")) do
+        reactor.health.current = reactor.health.max * output / reactor.stats.output
+    end
+    ShipFit.refresh(ship.entity)
+end
+
 function BoostChargeTest:checkPower()
     local ship = self:build("Fighter")
     self:flyFor(ship, {}, 0.5)
     local flying = workOf(ship)
-    local speed = ship.body:getVelocity():length()
+    local speed = speedOf(ship)
     self:flyFor(ship, { boost = 1 }, 0.5)
     local boosting = workOf(ship)
-    self:check(ship.body:getVelocity():length() > speed, "it speeds up")
+    self:check(speedOf(ship) > speed, "it speeds up")
     self:check(near(boosting.load, flying.load), "boost on the pool draws no reactor power: %.2f MW, %.2f without",
         boosting.load, flying.load)
     self:check(boosting.use > flying.use * 1.2, "the ship is louder for it: %.2f MW at work, %.2f without",
@@ -333,14 +361,27 @@ function BoostChargeTest:checkPower()
     self:check(boosting.heat > flying.heat * 1.1, "and hotter: %.2f, %.2f without", boosting.heat, flying.heat)
 
     -- With a reactor that no longer covers what its engines ask for, the pool still feeds a whole boost.
-    local share = 0.9 * flying.load / ship.power:getOutput()
-    for _, reactor in ipairs(modulesOf(ship, "reactor")) do reactor.health.current = share * reactor.health.max end
-    ShipFit.refresh(ship.entity)
+    self:weaken(ship, 0.9 * flying.load)
     self:flyFor(ship, { boost = 1 }, 0.5)
     local gain = Constructs.FlightProfile.ProfileOf(ship.entity).boostGain
-    self:check(ship.power:getAsked() > ship.power:getOutput() and near(gain, 1) and not falters(ship),
+    self:check(ship.power:getAsked() > ship.power:getOutput() and near(gain, 1) and not onReactor(ship),
         "short of power (%.1f of %.1f MW) it boosts as before: %.2f", ship.power:getAsked(), ship.power:getOutput(),
         gain)
+    -- Once the pool is empty, a reactor that has too little left for boost cuts it out, and the pool gets that.
+    self:weaken(ship, flying.load + 1)
+    fill(ship, 0)
+    self:flyFor(ship, { boost = 1 }, 0.5)
+    self:check(onReactor(ship) and BoostCharge.shareOf(ship.entity) == 0 and heard(ship) == 0 and charged(ship) > 0,
+        "on a reactor that is short boost goes out, and its sound: %.2f of it, %.2f heard, %.3f in the pool",
+        BoostCharge.shareOf(ship.entity), heard(ship), charged(ship))
+    self:fly(ship, { boost = 1 }, function() return not falters(ship) end)
+    self:check(near(charged(ship), Boost.restartAt, 0.02) and not onReactor(ship) and heard(ship) == 1,
+        "it goes on once a quarter of the pool is back: at %.3f", charged(ship))
+    self:fly(ship, { boost = 1 }, function() return falters(ship) end)
+    self:flyFor(ship, {}, 0.1)
+    self:flyFor(ship, { boost = 1 }, 0.05)
+    self:check(charged(ship) < Boost.restartAt and not falters(ship),
+        "pressed again it goes on what is there: %.3f", charged(ship))
     self:remove(ship)
 end
 
@@ -380,22 +421,17 @@ function BoostChargeTest:checkShared()
     local shots, lowest = self:shotsIn(ship, 0, 2)
     self:check(shots > 0 and lowest < 1, "its guns fire from the pool: %d shots, down to %.2f", shots, lowest)
     self:rest(ship)
-    local dry = self:fly(ship, { boost = 1, fire = true }, function() return falters(ship) end)
+    local dry = self:fly(ship, { boost = 1, fire = true }, function() return onReactor(ship) end)
     self:check(dry < Boost.poolS - 0.5, "one that fires runs dry sooner: after %.2f s", dry)
 
-    -- While boost fades out the pool stays empty.
-    self:rest(ship)
-    local ready = self:shotsIn(ship, 1, Boost.fadeS / 2)
+    -- Boosting on, it has nothing to fire on, until it lets go.
     self:rest(ship)
     fill(ship, 0)
-    ship.capacitor.boostShare = 1
-    shots = self:shotsIn(ship, 1, Boost.fadeS / 2)
-    self:check(ready > 0 and shots == 0, "with the pool dry its guns are still: %d shots, %d with a full one", shots,
-        ready)
-    -- Fired empty, there is nothing to boost on until a quarter is back.
-    fill(ship, 0)
-    self:flyFor(ship, { boost = 1 }, STEP_S)
-    self:check(BoostCharge.shareOf(ship.entity) == 0 and ship.capacitor.boostDry, "a pool fired empty feeds no boost")
+    local still = self:shotsIn(ship, 1, 2)
+    self:check(still == 0 and onReactor(ship) and not falters(ship),
+        "with the pool dry its guns are still, and it boosts on its reactor: %d shots", still)
+    shots = self:shotsIn(ship, 0, 2)
+    self:check(shots > 0, "let go, they fire again: %d shots", shots)
     self:remove(ship)
 end
 
@@ -406,7 +442,7 @@ function BoostChargeTest:checkWithout()
     for _, capacitor in ipairs(modulesOf(ship, "capacitor")) do capacitor.health.current = 0 end
     ShipFit.refresh(ship.entity)
     self:flyFor(ship, { boost = 1 }, Boost.poolS + 2)
-    self:check(BoostCharge.shareOf(ship.entity) == 1 and heard(ship) == 1,
+    self:check(onReactor(ship) and not falters(ship) and heard(ship) == 1,
         "with a broken capacitor it goes on boosting, and is heard to")
     self:check(ship.power:getLoad() > flying + 1, "on its reactor: %.2f MW, %.2f flying", ship.power:getLoad(), flying)
     self:remove(ship)
@@ -439,7 +475,7 @@ function BoostChargeTest:onInit()
     CameraManager:registerCamera("BoostChargeTest", CameraEntity())
     CameraManager:setActiveCamera("BoostChargeTest")
     self:checkDrain()
-    self:checkFade()
+    self:checkTakeover()
     self:checkPower()
     self:checkShared()
     self:checkWithout()

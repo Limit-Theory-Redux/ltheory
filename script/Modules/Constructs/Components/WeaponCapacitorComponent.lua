@@ -23,8 +23,6 @@ end
 
 ---The charge a ship's weapons fire from and its boost feeds on (`BoostCharge`), in one bank or several.
 ---@class WeaponCapacitorComponent: Component
----@field boostShare number The share of the boost asked for that it feeds now, 0 to 1
----@field boostDry boolean Whether boost ran it empty and waits for it to recharge
 ---@field private heldS number Seconds that boost drew on it since it last recharged
 ---@overload fun(config?: table): WeaponCapacitorComponent
 local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component, function(self, config)
@@ -73,7 +71,7 @@ local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component,
         table.insert(self.banks, bank)
     end
     self.policies = config.policies or {}
-    self.boostShare, self.boostDry, self.heldS = 0, false, 0
+    self.heldS = 0
 end)
 
 ---Makes its first bank hold `maxCharge` and regain `chargeRate` a second. It keeps its charge, up to
@@ -125,14 +123,12 @@ end
 ---@return boolean Whether something held it since it last recharged
 function WeaponCapacitorComponent:isHeld() return self.heldS > 0 end
 
----How long it recharges out of the last `dt`: the time nothing held it. A boost that fades out is over once
----it does.
+---How long it recharges out of the last `dt`: the time nothing held it.
 ---@param dt number seconds
 ---@return number seconds
 function WeaponCapacitorComponent:rechargeTime(dt)
     local seconds = math.max(0, dt - self.heldS)
     self.heldS = 0
-    if seconds > 0 then self.boostShare = 0 end
     return seconds
 end
 

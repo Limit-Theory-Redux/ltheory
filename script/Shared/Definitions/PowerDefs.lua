@@ -8,15 +8,14 @@
 ---@class PowerGroupDefinition
 ---@field name string
 ---@field takes string[] The module types (`ModuleTypeDefs`) fed in it
----@field boost boolean|nil What the engines draw for a boost that no capacitor feeds, past their own full
----power, is fed in it
+---@field boost boolean|nil What the engines draw for a boost that the capacitor doesn't feed, past their own
+---full power, is fed in it
 ---@field cutsOut boolean|nil It gets all it asks for or nothing, rather than a part
 
 ---@class BoostChargeDefinition
 ---@field poolS number Seconds of full boost a full capacitor feeds, for engines that add their own thrust once
 ---over (a boost of 1); one of 2 empties it in half the time
----@field fadeS number Seconds boost takes to fade out once the capacitor is empty
----@field restartAt number The share of a full capacitor that boost waits for after it ran it empty
+---@field restartAt number The share of a full capacitor that boost waits for on a reactor too short to feed it
 
 ---@class PowerDefinition
 ---@field groups table<string, PowerGroupDefinition>
@@ -50,7 +49,7 @@ local Power = {
     recoverS = 2,
     step = 0.05,
 
-    boost = { poolS = 8, fadeS = 0.5, restartAt = 0.25 },
+    boost = { poolS = 8, restartAt = 0.25 },
 }
 
 return Power

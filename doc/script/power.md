@@ -33,26 +33,29 @@ each of a hull's engines draws its part of it.
 
 ## Boost
 
-Boost feeds on the ship's capacitor, the one pool of charge that its weapons fire from too (`BoostCharge`,
-called by `ShipFlightSystem:update(dt)`). So a ship that boosts away has less left to shoot with, and one that
-shoots has less to run on. Shooting costs more of the boost than boost costs of the shots: the pool regains more a
-second than the guns take, but not while boost holds it.
+Boost feeds on the ship's capacitor first, the one pool of charge that its weapons fire from too, and on its
+reactor once that is empty (`BoostCharge`, called by `ShipFlightSystem:update(dt)`). So boost doesn't run
+out, but a ship that boosts away has less left to shoot with, and nothing once its pool is empty, until it lets go.
 
-- **What it takes** is a share of the full pool a second, so it lasts as long on every hull: `poolS` seconds at
-  full throttle with nothing fired, for engines that add their own thrust once more (a boost of 1). It goes with
-  the throttle and with how much thrust boost adds: a boost of 1.8 runs the pool dry 1.8 times as fast.
-- **Meanwhile the pool doesn't recharge**, and its capacitors draw their idle power.
-- **Once it is empty** boost fades out over `fadeS`. It starts again when `restartAt` of the pool is back, so it
-  doesn't stutter on what trickles in. While the key stays down the ship flies at full throttle in between.
-- **The reactor has no part in it**: boost on the pool is no load, and no shortage cuts it. The engines do work
-  harder, so the ship is hotter and louder for it, as `useOf` and `getUse` say.
+- **What it takes from the pool** is a share of the full pool a second, so it lasts as long on every hull: `poolS`
+  seconds at full throttle with nothing fired, for engines that add their own thrust once more (a boost of 1). It
+  goes with the throttle and with how much thrust boost adds: a boost of 1.8 runs the pool dry 1.8 times as fast.
+- **The reactor has no part in it** as long as the pool feeds the boost: it is no load, and no shortage cuts it.
+- **Once the pool is empty** the reactor takes over in the same step, so the ship doesn't slow.
+- **The pool doesn't recharge while the ship boosts**, whatever feeds that, and its capacitors draw their idle
+  power. It does once boost is let go, or cut out by a shortage.
+- **On the reactor** boost draws as many times an engine's working power as it adds thrust, on top: a boost of 1
+  draws as much again. It comes late in the order of [the budget](#the-budget), so a reactor that has more
+  important work than it can feed cuts it out, and the plume, the sound and the speed effects with it. It goes on
+  once `restartAt` of the pool is back, or the shortage is over; or at once, on what the pool has, when boost is
+  let go and pressed again.
+- **The engines work as hard** whatever feeds them, so the ship is as hot and as loud, as `useOf` and `getUse` say.
 
-The numbers are `PowerDefs.boost`. It costs any ship the same that asks for boost in its `ControlInput`; today
-only the player does. `WeaponCapacitorComponent:getChargeShare()` says how full the pool is.
+The numbers are `PowerDefs.boost`. It costs any ship the same that asks for boost in its `ControlInput`; today only
+the player does. `WeaponCapacitorComponent:getChargeShare()` says how full the pool is.
 
-A ship without a pool boosts on its reactor instead, for as long as that feeds it: one that carries no weapons,
-or whose capacitor is broken, off or taken out. That draws as many times an engine's working power as it adds
-thrust, on top: a boost of 1 draws as much again. It comes late in the order of [the budget](#the-budget).
+A ship without a pool boosts on its reactor from the start: one that carries no weapons, or whose capacitor is
+broken, off or taken out.
 
 ## Heat
 
@@ -95,7 +98,7 @@ left doesn't cover the work asked for, the groups of modules are fed in order:
 3. shields: shield generator, cloak
 4. engines
 5. utility: drone bay, mining laser, repair module
-6. the afterburner: what boost draws on a ship without a capacitor to feed it
+6. the afterburner: what boost draws when no capacitor feeds it
 7. capacitor recharge
 
 The first groups get all they ask for, the one the power runs out at gets a part, and those after it
@@ -160,5 +163,5 @@ shortages aren't. A module fitted in a slot is on, whatever the one before it wa
   loadout draws.
 - `Fitting/ShipHeatTest` checks the heat modules give off, and logs how hot each default loadout runs.
 - The HUD's capacitor gauge shows the pool, and comes up while a ship boosts ([HUD elements](hud-elements.md)).
-- `Constructs/BoostChargeTest` checks what boost takes from the pool, and logs how long each ship kind boosts
-  on a full one.
+- `Constructs/BoostChargeTest` checks what boost takes from the pool and how the reactor takes over, and logs how
+  long each ship kind boosts on a full one.

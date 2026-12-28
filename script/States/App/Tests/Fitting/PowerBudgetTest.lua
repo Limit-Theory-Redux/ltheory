@@ -34,6 +34,7 @@ local Economy = require("Modules.Economy.Components")
 local Fitting = require("Modules.Fitting")
 local Sensors = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
+local BoostCharge = require("Modules.Constructs.Managers.BoostCharge")
 local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
 local ShipFlightSystem = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
@@ -202,10 +203,10 @@ function PowerBudgetTest:checkKind(name, kindName, style)
     destroy(ship)
 end
 
----What of its stats the ship has, as shares of `full`.
+---What of its stats the ship has, as shares of `full`, and of its boost.
 local function sharesOf(ship, full)
     local stats = slotsOf(ship):getStats()
-    return { recharge = stats.recharge / full.recharge, boost = stats.boost / full.boost,
+    return { recharge = stats.recharge / full.recharge, boost = BoostCharge.shareOf(ship),
         thrust = stats.thrust / full.thrust, regen = stats.shieldRegen / full.shieldRegen,
         yaw = stats.yaw / full.yaw, sensor = stats.sensor.power / full.sensor.power }
 end
@@ -236,7 +237,6 @@ function PowerBudgetTest:checkShedding(style)
     self:checkShed(ship, full, "and its capacitor", work, { recharge = { 0.1, 0.9 } })
     work.boost = 1
     self:checkShed(ship, full, "and boosting", work, { recharge = { 0.1, 0.9 }, boost = { 0, 0 } })
-    self:check(profileOf(ship).boostGain == 0, "its boost is out")
     work["maneuvering-thrusters"] = 1
     self:checkShed(ship, full, "and turning", work, { recharge = { 0, 0 }, boost = { 0, 0 }, thrust = { 0.5, 0.95 } })
     self:check(profileOf(ship).thrustForward < classOf(ship).thrustForward
@@ -357,7 +357,7 @@ function PowerBudgetTest:checkOwnOrder(style)
     local built = slotsOf(ship):getBuilt()
     fly(ship, { engine = 1, boost = 1, capacitor = 1, ["sensor-array"] = 1, ["maneuvering-thrusters"] = 1 }, 0.3)
     local stats, power = slotsOf(ship):getStats(), ShipPower.of(ship)
-    self:check(power:isShort() and stats.recharge == built.recharge and stats.boost == 0,
+    self:check(power:isShort() and stats.recharge == built.recharge and BoostCharge.shareOf(ship) == 0,
         "a design of its own order feeds its capacitor first")
     destroy(ship)
 end
@@ -387,7 +387,7 @@ function PowerBudgetTest:checkLeaving(style)
     local power, generator = ShipPower.of(ship), (slotOf(ship, "shield-generator"))
     fly(ship, { engine = 1, boost = 1, capacitor = 1, ["sensor-array"] = 1, ["shield-generator"] = 1,
         ["maneuvering-thrusters"] = 1, ["drone-bay"] = 1 }, 0.3)
-    self:check(power:isShort() and slotsOf(ship):getStats().boost == 0, "a frigate at full work is short")
+    self:check(power:isShort() and BoostCharge.shareOf(ship) == 0, "a frigate at full work is short")
     ShipFit.switch(ship, generator, false)
     ShipFit.switch(ship, generator, true)
     self:check(PowerSystem.flying[ship.id] ~= nil and power:stateOf(generator) == "resetting", "one that flies")

@@ -11,7 +11,7 @@ Every ship flies from one data path: whoever steers it writes a `ControlInputCom
 | `thrustForward`, `thrustRight`, `thrustUp` | `ControlAxis`, [-1, 1] | Fraction of the ship's profile thrust along its axes |
 | `pitch`, `yaw`, `roll` | `ControlAxis`, [-1, 1] | Fraction of the ship's profile torque about its axes |
 | `turnGain` | (0, 1], or nil | The share of the torque the turning axes were worked out for (`ShipFlightSystem:turnGain`), so the travel drive's start or stop doesn't jolt a turn; nil is the share the ship has as they act |
-| `boost` | [0, 1] | Forward thrust is multiplied by `1 + boostGain·boost` (the flight profile's: twice the thrust and the top speed at full boost), as far as the ship's capacitor feeds it ([Power](power.md#boost)) |
+| `boost` | [0, 1] | Forward thrust is multiplied by `1 + boostGain·boost` (the flight profile's: twice the thrust and the top speed at full boost). The ship's capacitor feeds it, then its reactor ([Power](power.md#boost)) |
 | `driveRequest` | `Enums.TravelDriveRequest` | `Engage` or `Disengage` the travel drive; `None` when nothing is pending |
 | `driveSpeedCap` | multiplier ≥ 1, or nil | Highest drive multiplier the ship asks for; nil is no cap |
 | `driveThrottle` | (0, 1], or nil | The pilot's share of the drive's speed on a log scale: the drive approaches its cap raised to this power; nil is full |
@@ -99,7 +99,7 @@ it has.
 - **Holding it.** With linear drag, thrust `share` settles the ship at `share` of its top speed. The thrust is that of the ship's forward speed (relative to its gravity well's body) plus the gap to the set speed over `setSpeedResponseS`, within what the engines give; this brakes with reverse thrust when the ship is faster. Only the player's input changes: `ShipFlightSystem` and AI ships are as they are.
 - **Changing it.** W and S (the left stick) move the set speed while held, by the ship's own acceleration away from zero and twice that towards it, so a ship at full thrust does not run past it. While a key is held the thrust is never weaker than the key asks, so the ship answers as fast as in Hold to thrust. The set speed stops at zero on the way through, the ship braking to rest, until the key is let go. A stick within `setSpeedDeadZone` of rest moves nothing.
 - **Stop.** The backquote key sets it to zero; a gamepad's stick stops at zero by itself.
-- **Boost** adds full thrust in the set speed's direction (forward at zero) and leaves the set speed, so the ship eases back to it once boost is let go. Held with nothing left to [feed it](power.md#boost), it still flies at full thrust, so at its top speed. Strafing stays on held keys.
+- **Boost** adds full thrust in the set speed's direction (forward at zero) and leaves the set speed, so the ship eases back to it once boost is let go. Strafing stays on held keys.
 - **The travel drive** ignores thrust while it is active; the keys still move the set speed, which the ship takes up again when the drive is off.
 - **Kept and lost.** It stays across camera modes and while the map is open. It is zero in a new or loaded game, after a change of ship, and once anything else has had the controls (the autopilot, a docking). Taking the controls from the autopilot by key starts it at the ship's speed, and so does coming out of a gate, up to the ship's top speed. A destroyed ship holds no speed.
 - **On the HUD** the speed tape has a mark at it, amber with "REV" when it is backwards.

@@ -116,6 +116,9 @@ function ShipPower:askBoost(level, stored)
     self.boost, self.changed = fromReactor, true
 end
 
+---@return boolean Whether a boost was last asked of the reactor, also when it is too short to feed it
+function ShipPower:asksBoost() return self.boost > 0 end
+
 ---How hard the modules of a type are asked to work.
 ---@param moduleType string
 ---@return number 0 to 1
@@ -357,6 +360,10 @@ end
 ---The share the ship gets of the boost it asks of its reactor.
 ---@return number
 function ShipPower:boostSupply() return self.supply[self.tables.boostGroup] end
+
+---The share the ship gets of the boost it last asked for: all of it when its capacitor feeds it.
+---@return number
+function ShipPower:boostShare() return self.storedBoost > 0 and 1 or self:boostSupply() end
 
 ---What the reactors can give now.
 ---@return number MW
