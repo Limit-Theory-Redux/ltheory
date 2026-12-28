@@ -41,6 +41,7 @@ local StatFold = {}
 ---@field lasers integer Mining lasers that work
 ---@field laserModel string|nil The first one's model
 ---@field laserSupply number How fast they recharge, as a share, by the power they get
+---@field repair number|nil Health its repair modules restore a second, by the power they get; nil while none runs
 
 -- Stats that add up over the modules: module type -> its stat -> the fold's.
 local SUMS = {
@@ -147,6 +148,8 @@ local function addOther(stats, work, arrays)
     elseif module.type == "mining-laser" then
         stats.lasers, stats.laserModel = stats.lasers + 1, stats.laserModel or module.stats.model
         stats.laserSupply = work.supply
+    elseif module.type == "repair-module" then
+        stats.repair = (stats.repair or 0) + module.stats.rate * work.condition * work.supply
     end
 end
 

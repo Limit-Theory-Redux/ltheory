@@ -23,8 +23,9 @@ run the modules say how hard (`ShipPower.report`), each time they run:
 | computers | 1 while a scan is on | `SensorSystem` |
 | drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
 | mining lasers | 1 while they fire or refill | `MiningSystem` |
+| repair modules | 1 while they have something to mend, on their ship or one close by | `RepairSystem` |
 
-The last level told holds until the next one. A ship's comms relays, cloaks and repair modules do nothing yet, so
+The last level told holds until the next one. A ship's comms relays and cloaks do nothing yet, so
 they draw their idle power; armor, heat sinks and cargo pods draw none.
 
 **Engines draw as they push.** An engine's thrust is what the ship gets with one in every engine slot, so
@@ -102,8 +103,8 @@ left doesn't cover the work asked for, the groups of modules are fed in order:
 7. capacitor recharge
 
 The first groups get all they ask for, the one the power runs out at gets a part, and those after it
-nothing. So the weapons recharge slower first; then boost cuts out, whole; then lost drones are built and
-mining lasers refill slower; then the engines weaken, and with them the top speed; and then the shield
+nothing. So the weapons recharge slower first; then boost cuts out, whole; then lost drones are built, damage is
+mended and mining lasers refill slower; then the engines weaken, and with them the top speed; and then the shield
 recharges slower. A reactor too weak for the idle draws leaves modules offline, from the last group on.
 
 `PowerDefs` has the groups, the order and the timing, and `PowerOrders` checks them when the first ship is
@@ -132,7 +133,7 @@ system balances: it says what the station draws. `ShipPowerSystem` balances it b
 simulation step, for the ships that fly, and folds the ship again when what a module can do has changed
 (`ShipFit.refresh`). `StatFold` counts a module that doesn't run as giving nothing, and of a module short
 of power only what its power does: a shield's recharge but not what it holds, a capacitor's recharge, an
-engine's thrust, thrusters' thrust and turning, a sensor's active power, a scan's speed.
+engine's thrust, thrusters' thrust and turning, a sensor's active power, a scan's speed, a repair module's rate.
 
 Balancing a ship whose modules ask for what they did costs next to nothing, and folding only happens on a
 change. A ship that leaves the scene ([Presence](presence.md)) is left as it flies on, its engines at full
