@@ -26,7 +26,7 @@ SettingsHudElements.ROW_HEIGHT = 56
 
 local PREVIEW_W, PREVIEW_H = 66, 46
 -- An element's name and the line under it, its kind, its modes and its switch.
-local NAME_W, KIND_W, MODES_W, SWITCH_W = 560, 130, 250, 133
+local NAME_W, KIND_W, MODES_W, SWITCH_W = 560, 130, 250, 132
 local BUILT_IN_SHOWN = 4 -- the game's own elements listed before "N more"
 
 local K = HudPanelKit

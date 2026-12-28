@@ -137,9 +137,9 @@ local pageRow = {
 ------------------------------------------------------------------------------
 -- Modes and elements
 
--- The widths of an element's news and of its choices of when it shows. Three joined buttons draw
--- 9 px wider than their widths add up to, which the caption over them takes in.
-local NEWS_W, SHOWS_W, SHOWS_EDGE = 320, 300, 9
+-- The widths of an element's news and of its choices of when it shows. A joined button draws 2 px
+-- wider than asked (its border), which the caption over the three takes in.
+local NEWS_W, SHOWS_W, SHOWS_EDGE = 320, 300, 6
 
 -- The HUD feeds' events, as an element's news says them
 local NEWS_WORDS = {

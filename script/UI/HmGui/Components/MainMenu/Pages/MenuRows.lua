@@ -186,7 +186,7 @@ end
 local function toggle(row)
     if not usable(row) then
         -- (as wide as the two joined buttons draw, so what stands before it stays in line)
-        Style.cell(row.get() and "On" or "Off", 133, 14, C.Ink3, F.Medium, AlignHorizontal.Center, 28)
+        Style.cell(row.get() and "On" or "Off", 132, 14, C.Ink3, F.Medium, AlignHorizontal.Center, 28)
         return
     end
     local on = Style.segmented(ONOFF, row.get() and true or false, 64, 28)
