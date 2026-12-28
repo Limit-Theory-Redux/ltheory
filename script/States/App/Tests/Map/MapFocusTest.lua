@@ -609,10 +609,12 @@ end)
 for _, camera in ipairs({ "3d", "tactical" }) do
     add(function(self, n)
         if n == 1 then GameMenu.show("command") end
-        if n < 5 then return end
         local map = self:map()
-        map:setCameraMode(camera)
+        if n == 5 then map:setCameraMode(camera) end
+        -- Tactical first flies to the close look: framed after that.
+        if n < 20 then return end
         frame(map)
+        map.camera.focus[1] = map.camera.focus[1] + map.sysRadius * 0.2
         return self:check(map.modeSet == "command", "%s: Command shows", camera) or self:finish()
     end)
     settle()
@@ -624,6 +626,7 @@ for _, camera in ipairs({ "3d", "tactical" }) do
             return self:finish()
         end
         cursor = { x = x, y = y }
+        self:check(not map:isFocusedOn(map.selected.entry), "%s: the view is not focused on it", camera)
         self.point = { map:pointUnder(x, y) }
         return true
     end)
@@ -643,13 +646,20 @@ for _, camera in ipairs({ "3d", "tactical" }) do
         if n == 1 then
             cursor = { x = map.camera.w * 0.62, y = map.camera.h * 0.4 }
             self.distBefore = map.camera.dist
+            self:check(map:isFocusedOn(map.selected.entry), "%s: flown to it, the view is focused on it", camera)
         end
-        if n <= 6 * WHEEL_FRAMES and n % WHEEL_FRAMES == 0 then wheel = n <= 3 * WHEEL_FRAMES and -1 or 1 end
+        if n <= 6 * WHEEL_FRAMES then
+            if n % WHEEL_FRAMES == 0 then wheel = n <= 3 * WHEEL_FRAMES and -1 or 1 end
+            -- The ship flies on meanwhile.
+            local body = self.playerShip:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
+            local p = body:getPos()
+            body:setPos(Position(p.x + 0.01 * map.camera.dist / map.sysScale, p.y, p.z))
+        end
         if n == 3 * WHEEL_FRAMES then self.farthest = map.camera.distTarget end
         if n < 6 * WHEEL_FRAMES + 60 then return end
         local x, y = at(map, map.selected.entry)
         local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
-        self:check(self.farthest > self.distBefore and off < 3, "%s: focused, the wheel keeps the ship in the middle (%.2f px off)",
+        self:check(self.farthest > self.distBefore and off < 3, "%s: focused, the wheel keeps the ship in the middle as it flies (%.2f px off)",
             camera, off)
         return true
     end)

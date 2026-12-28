@@ -14,8 +14,9 @@
 -- How far off the point under the cursor may be, in the camera's distances, to be taken from the plane:
 -- nearer or farther (a grazing look at it), the point is as far as the focus.
 local NEAR_PLANE, FAR_PLANE = 0.25, 4
--- A followed thing this near the middle, in the camera's distances, is what the view is focused on.
-local FOCUSED = 0.03
+-- A followed thing this near the middle, in the camera's distances (a pixel or two on the screen), is what the view is
+-- focused on.
+local FOCUSED = 0.002
 
 return function(MapView)
     local same, posOf = MapView.same, MapView.posOf
@@ -192,7 +193,14 @@ return function(MapView)
         if not (e and f and same(f.entity, e.entity)) then return false end
         local a = cam.anchor
         if a and a.pull and a.entry and same(a.entry.entity, e.entity) then return true end
-        local x, y, z = self:toMap(posOf(e))
+        -- Where it was when the focus last moved along with it (`trackFocus`): a fast ship is past that by now.
+        local was = self.followAt
+        local x, y, z
+        if was and e.entity and was.id == e.entity.id then
+            x, y, z = was[1], was[2], was[3]
+        else
+            x, y, z = self:toMap(posOf(e))
+        end
         local at, near = cam.focus, cam.dist * FOCUSED
         return (x - at[1]) ^ 2 + (y - at[2]) ^ 2 + (z - at[3]) ^ 2 <= near * near
     end
