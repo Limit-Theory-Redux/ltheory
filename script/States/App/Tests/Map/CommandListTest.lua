@@ -667,6 +667,8 @@ function CommandListTest:onInput(data)
     for k in pairs(tapped) do tapped[k] = nil end
     if not ok then error(err, 0) end
     if self.done or not self.playerShip or self.historyTimelapse then return end
+    -- A loading screen draws thousands of frames a second: they don't count against a step.
+    if self.loadJob and not self.loadJob.done then return end
     self.frames = (self.frames or 0) + 1
     self.stepFrames = (self.stepFrames or 0) + 1
     if self.frames < 60 or self.stepFrames < STEP_FRAMES then return end
