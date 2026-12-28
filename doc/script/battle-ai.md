@@ -9,7 +9,8 @@ A ship on a fighting job (`CombatAgentSystem`) picks a hostile (spread over the 
 doctrine, `CombatTacticsSystem` flies it. Every 0.35 s (the ships staggered) the doctrine's
 behaviour tree picks a maneuver, flown as a Seek order through the maneuver's point. Armed small
 hulls dogfight, free dogfighters form wings of up to four, bombers make runs on larger ships, and
-armed medium and larger hulls hold range as gunships. A captain's traits and morale shift how each
+armed medium and larger hulls hold range as gunships. What a doctrine asks for is measured in what the ship can do (below), and a ship
+boosts out of trouble and back into reach on what its capacitor can spare. A captain's traits and morale shift how each
 fights, and a ship that broke off patches its hull and modules out of fire and comes back. A ship's turrets aim
 and fire on their own, on the captain's target first (`WeaponCombatSystem`). Phases 1–5 below are built;
 the Capital and Evader doctrines, choosing a doctrine by weapon role, and running the tactics on a
@@ -19,9 +20,9 @@ worker are still open.
 
 | Layer | Decides | How often | Where |
 |---|---|---|---|
-| Strategy | fight or not, whom (target spread), retreat | every 2 s | `CombatAgentSystem` (captain) |
+| Strategy | fight or not, whom ([targets](#targets)), retreat | every 2 s | `CombatAgentSystem` (captain) |
 | Tactics | the maneuver now (attack run, extend, evade, hold range...) | every 0.25–0.5 s, staggered | `CombatTacticsSystem` |
-| Maneuver | where to fly and where to point the nose | when the maneuver changes or its point is spent | a Seek order through a point, with a facing, its point moved in place (`Nav.retarget`); the nose on the course (`Nav.setNoseOnCourse`) and the doctrine's combat speed (`Nav.setMaxSpeed`) |
+| Maneuver | where to fly and where to point the nose | when the maneuver changes or its point is spent | a Seek order through a point, with a facing, its point moved in place (`Nav.retarget`); the nose on the course (`Nav.setNoseOnCourse`) and the speed it is flown at (`Nav.setMaxSpeed`, `Nav.setBoost`) |
 | Guns | aim and fire, on the captain's target first | every frame | `WeaponCombatSystem` |
 
 The tactics layer never steers: it gives navigation a point and a facing, and changes them when the
@@ -42,7 +43,60 @@ dogfights, a medium or larger one fights as a gunship, and an unarmed ship has n
 | Dogfighter | armed small hulls | attack runs through a point past the target, overshoot and extend, turn back for the next run, the tactical maneuvers below; jink when hit; break off when its hull is low |
 | Wingman | a dogfighter flying in a lead's wing | covers its lead (goes for an enemy on the lead's tail), brackets the lead's target from the other side while the lead makes its run, else holds its slot beside and behind the lead |
 | Bomber | ship kinds with a bomber's doctrine | stand off, line up on a large target, run in straight to release range, egress straight out past it, come round for another pass; prefers large targets |
-| Gunship | armed medium and larger hulls | holds a range from the target (`holdM`, between `holdMinM` and `holdMaxM`) at a slow combat speed, turning in when too far and backing off when too near; never closes like a fighter. It circles with its nose on the target, or with its side to it when more of its guns bear that way |
+| Gunship | armed medium and larger hulls | holds a range from the target, a share of its guns' reach (`holdReach`, between `holdMin` and `holdMax` of it), turning in when too far and backing off when too near; never closes like a fighter. It circles with its nose on the target, or with its side to it when more of its guns bear that way |
+
+### Measures
+
+A doctrine and its maneuvers say how far and how long in what the ship that flies them can do, so one doctrine suits a
+fighter and a corvette, and a change of the flight profiles needs none of the doctrines. `FightFit` turns them into
+metres and seconds for a ship, from its `FlightProfile` and its guns, when its fight starts and now and then after.
+
+| Measure | Unit | Comes from |
+|---|---|---|
+| Speeds (`speedShare`, `passSpeedShare`) | the ship's top speed | `maxSpeed` |
+| Distances (`runR`, `breakR`, `standoffR`...) | turning radii: of its tightest turn at its combat speed | speed over `pilotTurnRate` |
+| Times (`evadeT`, `minManeuverT`, a maneuver's `turns`) | half turns: how long it takes to come about | 180° at `pilotTurnRate`, and half of `turnBuildS` and `turnEaseS` |
+| A gunship's range (`holdReach`) | how far its guns reach | the battery's `longestRange` |
+
+All distances to a target are from hull to hull, so a run ends as far from a cruiser's side as from a fighter's; a wide
+hull ends it a little farther out still, and the way out is bent to clear it. For guns that reach 30 km:
+
+| Ship | Fights at | Turning radius | Half turn | Its runs, or its range |
+|---|---|---|---|---|
+| Fighter | 170 m/s | 0.22 km | 4.8 s | run from 0.9 km, break at 0.15 km |
+| Bomber | 180 m/s | 0.23 km | 4.8 s | turn away at 3 km, come back from 5.7 km |
+| Corvette | 145 m/s | 0.38 km | 9.7 s | run from 1.5 km, break at 0.26 km |
+| Frigate | 102 m/s | 0.39 km | 14 s | hold 9 km (5 to 16) |
+| Destroyer | 85 m/s | 0.49 km | 21 s | the same |
+| Cruiser | 68 m/s | 0.65 km | 34 s | the same |
+| Battleship | 51 m/s | 0.97 km | 66 s | the same |
+| Dreadnought | 43 m/s | 1.2 km | 97 s | the same |
+
+A maneuver is kept for at least `minManeuverT`, so a heavy ship stays with what it does for as long as it takes to do
+it. A jink aims well aside for long enough to get there: a fighter ends one about 170 m off its path, turned by 80°. A
+bomber is back for its next run in about 35 s.
+
+A ship fights a little below its top speed, where it turns tighter. It uses all of it to break off, and to catch up
+with a target farther than `farR`. A wingman flies at its lead's speed once it is in its slot, faster to get there.
+
+### Boost
+
+A ship boosts (`CombatTacticsSystem:tendBoost`) on what its capacitor holds, the pool its weapons fire from too
+([Power](power.md#boost)):
+
+- **to get away**: breaking off, extending or egressing after a run, a break turn or a Split-S with an enemy on its
+  tail;
+- **to close a long gap**: when what it flies to is farther than `boostR`, or a gunship's target far outside its range.
+
+Its captain keeps a **reserve** for the guns: about half of the pool, more with caution, less with aggression. Breaking
+off it may use more of that, closing a gap less. It starts to boost with a bit more than the reserve and stops at it. An
+experienced captain (by the wars, patrols, raids and bounties of their career) waits until the nose has come round, as
+boost only pushes ahead; a rookie boosts at once and wastes part of it on a wider turn.
+
+Boost ends with the maneuver that had use for it, with the fight (`release`, also when the ship goes virtual), and when
+somebody else takes the controls ([ControlOwnerSystem](flight.md)); the tactics never touch the boost of a ship that
+orders don't fly. A ship without a capacitor doesn't boost: its reactor would have to feed that. The player's own boost
+follows none of this.
 
 Which way a gunship circles comes from its guns (`GunBearing`): each gun but the light ones counts with its damage
 a second for the lines of fire its arc and its own hull leave clear, ahead and to the side the target will be on.
@@ -53,10 +107,30 @@ Planned: a Capital doctrine for large hulls (long range, staying with its escort
 Evader doctrine for unarmed ships (fleeing to a friendly station or patrol), and choosing by the
 weapons' roles (`MountRole`) rather than the size alone.
 
+## Targets
+
+`CombatAgentSystem:chooseEnemy` takes the hostile that *seems* nearest among those within `guardRange`: its distance,
+times
+
+- how many others engage it already (`crowding`), so a group spreads over the enemy;
+- the captain's own lean;
+- a quarter for the sizes its doctrine prefers (a bomber's large ships);
+- down to about half for one nearly finished, by the hull, armor and shield it has left;
+- half for one that hit the ship, or the ward it escorts, within the last seconds (`BattleSystem:hasHit`);
+- up to three times for one the ship's guns do little to: light guns that couldn't bring it down in reasonable time
+  don't count (`CombatPower.canKill`), and part of the shots pass a narrow hull (`CombatPower.hitOn`).
+
+All of it is what a pilot sees of a contact; whom a hostile is about to go for isn't known.
+
+A ship in a fight looks again every `lookAgainS`, and at once when its target is destroyed. It goes for another only
+when that one seems clearly nearer (`switchAt`), so it doesn't jump between two much alike. A target it was ordered on,
+a raider's prey, an attacker it defends itself against and a wingman's (its lead's) aren't reconsidered, and neither is
+any by a ship that breaks off.
+
 ## Tactical maneuvers
 
 Named maneuvers (`ManeuverDefs`), each a few legs: a point in the ship's own axes where the leg
-starts (right, up, forward, scaled to a distance) or the target, a duration, and whether the nose
+starts (right, up, forward) or the target, how many of the ship's half turns it lasts, and whether the nose
 stays on the target. A maneuver runs to its end once picked (only a retreat cuts in) and flies as a
 Seek order, at speed:
 
@@ -95,6 +169,10 @@ selector
 - A maneuver sets its nav order once and retargets it (`Nav.retarget`) when its point is spent,
   instead of cancelling and ordering again (each new order plans).
 - The blackboard reads what is already there (the target record, the body, health); no queries.
+- A doctrine's measures for a ship are worked out once a fight and every few seconds, into a table it keeps.
+- A ship in a fight looks at the enemies in range once in `lookAgainS`; only those near enough to be chosen are
+  weighed, and its guns are added up twice a minute at most.
+- A ship that starts or stops boosting gets a new agent in the navigation world, as with any change of its thrust.
 - Trees are shared; per ship only a few numbers. Later the tactics can run on a worker like the
   captains' job choice (`JobPlanner`), since they only read a snapshot.
 
@@ -122,5 +200,12 @@ selector
 5. **Built.** People are born with traits (`TraitDefs`: aggression, caution, discipline). A captain's
    traits and morale shift the doctrine: aggressive captains start runs from wider angles and stay in
    longer, cautious ones jink sooner and break off earlier, low morale breaks off earlier still, an
-   undisciplined wingman leaves its slot to hunt. A crew whose ship destroyed another has a Victory
+   undisciplined wingman leaves its slot to hunt. Caution and aggression also set how much charge is kept for the guns. A crew whose ship destroyed another has a Victory
    (morale up); being attacked wears morale down, so long fights thin out.
+
+## Tests
+
+- `Factions/FightFitTest`: what every doctrine comes to for the flight profiles in the game.
+- `Factions/CombatBoostTest`: a fighter that breaks off boosts away and stops at its reserve; who ends its boost.
+- `Factions/TargetChoiceTest`: whom a ship goes for, and when it leaves a target for another.
+- `Testbeds/Battle` and `Testbeds/WarshipDuels`: whole fights, to watch and to measure.

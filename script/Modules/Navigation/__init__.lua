@@ -4,6 +4,7 @@
 
 local Registry            = require("Core.ECS.Registry")
 local Entity              = require("Core.ECS.Entity")
+local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local ControlOwnerSystem  = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local Components          = require("Modules.Navigation.Components")
@@ -62,6 +63,18 @@ function Nav.setMaxSpeed(ship, speed)
     if agent and worldEntity then
         NavSpeedCaps.limit(worldEntity:get(Components.NavWorld):getNav(), agent:getSlot(), speed)
     end
+end
+
+---Has a ship that orders fly boost, from 0 to 1, until it is set again. Whoever else has the ship's controls keeps
+---its boost as it is, and it is over when they change hands (`ControlOwnerSystem`). The ship's agent is made anew for
+---the thrust it has then, in the next step (`NavAgents.outdated`).
+---@param ship Entity
+---@param level number
+function Nav.setBoost(ship, level)
+    local input = ship:get(ConstructComponents.ControlInput)
+    if not input or input:getBoost() == level then return end
+    if ControlOwnerSystem:ownerOf(ship) ~= Enums.ControlOwner.Orders then return end
+    input:setBoost(level)
 end
 
 ---Makes a ship's nose hold its course at all times (`true`), as an aircraft flies, so it carves its

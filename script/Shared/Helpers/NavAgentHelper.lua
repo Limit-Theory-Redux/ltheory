@@ -23,8 +23,17 @@ local AXIS_PITCH, AXIS_YAW, AXIS_ROLL = tonumber(NavAxis.Pitch), tonumber(NavAxi
 local AXIS_FORWARD, AXIS_RIGHT, AXIS_UP =
     tonumber(NavAxis.ThrustForward), tonumber(NavAxis.ThrustRight), tonumber(NavAxis.ThrustUp)
 
+---The boost a ship is flown with now, 0 to 1; 0 for one without controls.
+---@param shipEntity Entity
+---@return number
+function NavAgentHelper.boostOf(shipEntity)
+    local input = shipEntity:get(ConstructComponents.ControlInput)
+    return input and input:getBoost() or 0
+end
+
 ---Register the ship's body as an agent of `nav`, with the drags, thrusts and torques of its flight
----profile. The body must stay in the `NavWorld`'s physics world while the `NavWorld` steps.
+---profile, the thrust along the nose with what its boost adds: the agent's top speed is what its thrust gives. The
+---body must stay in the `NavWorld`'s physics world while the `NavWorld` steps.
 ---@param nav NavWorld
 ---@param shipEntity Entity
 ---@param rb RigidBody
@@ -34,7 +43,8 @@ function NavAgentHelper.addShip(nav, shipEntity, rb)
     return nav:addAgent(
         rb,
         profile.linearDrag, profile.angularDrag,
-        FlightProfileHelper.steeredThrust(profile), profile.thrustRight, profile.thrustUp,
+        FlightProfileHelper.steeredThrust(profile) * (1 + profile.boostGain * NavAgentHelper.boostOf(shipEntity)),
+        profile.thrustRight, profile.thrustUp,
         profile.torquePitch, profile.torqueYaw, profile.torqueRoll
     )
 end
@@ -208,7 +218,7 @@ end
 ---pitch and yaw have the full axes: it steers with a share of the torque, and the corners of a plan's
 ---drive run count on a nose that turns at once. The roll takes no part in that and keeps its limits.
 ---The forward axis is the share of the engines' or the thrusters' own thrust that gives the force the agent
----means (`FlightProfileHelper.steeredThrust`).
+---means (`FlightProfileHelper.steeredThrust`); boost adds to that thrust as it did to the agent's (`addShip`).
 ---@param axes ffi.cdata* The `copyAxes` buffer: `NavWorld.AxisCount()` doubles per agent
 ---@param agent integer The agent's id
 ---@param shipEntity Entity
