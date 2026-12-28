@@ -123,13 +123,22 @@ vec3 nebulaLightTint(vec3 toStar, float strength) {
 
 // The depth a quarter-res texel centred at `uvc` is computed for: one
 // full-res depth pixel (fogDepthPixel of the depth texture's size), read the
-// same way by the pass that makes it (light/ssao) and the ones that upsample it. (The samplers are read in the
+// same way by the pass that makes it (light/ssao) and the ones that upsample it. A texel of an even scale has its
+// centre on the corner of four of them: a quarter of a pixel further on, rounding can't have the passes read different
+// ones (a texel of a hull taken for one of the sky beside it). (The samplers are read in the
 // shaders themselves: the engine's sampler rewrite runs before macros expand,
 // and naga takes no sampler parameters.)
 ivec2 fogDepthPixel(vec2 uvc, ivec2 size) {
-  return clamp(ivec2(uvc * vec2(size)), ivec2(0), size - 1);
+  return clamp(ivec2(uvc * vec2(size) + 0.25), ivec2(0), size - 1);
 }
 float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
+
+// The nebulae's detail before the backdrop along V (light/fog_detail) with the backdrop's own terms. `sky` is
+// light/fog_integrate's outSky there: the backdrop is the nebula itself, so the nebula's colour the haze added comes off
+// again, and only what is not haze hides it.
+vec4 fogBackdropDetail(vec4 detail, vec2 sky, vec3 V) {
+  return vec4(detail.rgb - spaceFogColor(V) * sky.x, detail.a * sky.y);
+}
 
 // The star's light the medium scatters toward the eye, per unit of the medium
 // it crosses, looking along V with the star toward L: Henyey-Greenstein,

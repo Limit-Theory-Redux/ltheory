@@ -1776,11 +1776,10 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. The nebulae's and storms' detail with the backdrop's terms for the composite (the grid is
-    -- filled before the lighting pass)
+    -- 4. The nebulae's and storms' detail for the composite (the grid is filled before the lighting pass)
     local detail
     if fogOn then
-        detail = self:fogDetail(depth, sky, eye)
+        detail = self:fogDetail(depth, eye)
     else
         detail = self.buffers[Enums.BufferName.dsBuffer0]
         self:clearTarget('Fog.detail', detail, 0, 0, 0, 1) -- no detail, everything seen through
@@ -1789,7 +1788,7 @@ function RenderCoreSystem:deferredLighting()
     end
 
     -- What lies in front of the backdrop, for what draws the backdrop anew over the lit picture (`addOverLit`)
-    self.litDetail = detail
+    self.litDetail, self.litSky = detail, sky or self:noFogSky()
 
     -- 5. Composite: the light passes' radiance, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
@@ -1801,7 +1800,8 @@ function RenderCoreSystem:deferredLighting()
         albedoView, Samplers.LinearClamp,         -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
         lightingView, Samplers.LinearClamp,       -- texLighting
-        detail:mipView(0), Samplers.LinearClamp)  -- texDetail
+        detail:mipView(0), Samplers.LinearClamp,  -- texDetail
+        self.litSky:mipView(0), Samplers.LinearClamp)  -- texSky
     -- The planets and moons, which the haze veils less than other things
     packOccluders(pass:alloc(compShader:blockType('Params')), star and star.occluders)
     pass:drawFullscreen()
@@ -2035,7 +2035,7 @@ function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
 end
 
 --- A 1x1 grid that holds no fog (nothing scattered, everything seen through), bound while the
---- fog is off or not yet filled this frame; it also stands in for the backdrop's (`fogGrid`).
+--- fog is off or not yet filled this frame.
 ---@return Tex2D
 function RenderCoreSystem:noFogGrid()
     if not self.noFog then
@@ -2043,6 +2043,16 @@ function RenderCoreSystem:noFogGrid()
         self.noFog:clear(0, 0, 0, 1)
     end
     return self.noFog
+end
+
+--- What stands in for the backdrop's atlas (`fogGrid`) while the fog is off: no haze, everything seen through.
+---@return Tex2D
+function RenderCoreSystem:noFogSky()
+    if not self.clearSky then
+        self.clearSky = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        self.clearSky:clear(0, 1, 0, 1)
+    end
+    return self.clearSky
 end
 
 --- The froxel atlases (include/fog_grid: a slice per tile), made for the grid's size across the
@@ -2241,16 +2251,14 @@ function RenderCoreSystem:fogDetailTargets()
 end
 
 --- The nebulae's and the storms' detail at the fog quality's resolution (light/fog_detail): what the
---- froxel grid can't hold of them (their filaments, rims, lanes and fronts), with the backdrop's
---- terms from the grid's `sky` atlas, for the composite. Each frame marches at another depth
---- in each step; light/fog_detail_resolve blends it with the frame before (reprojected, kept to
+--- froxel grid can't hold of them (their filaments, rims, lanes and fronts), for the composite. Each
+--- frame marches at another depth in each step; light/fog_detail_resolve blends it with the frame before (reprojected, kept to
 --- what this frame's neighbourhood holds), so a still view converges to a smooth one. Returns
 --- the resolved detail.
 ---@param depth any the linear depth view
----@param sky Tex2D light/fog_integrate's outSky
 ---@param eye Position
 ---@return Tex2D
-function RenderCoreSystem:fogDetail(depth, sky, eye)
+function RenderCoreSystem:fogDetail(depth, eye)
     local targets = self:fogDetailTargets()
     targets.frame = targets.frame + 1
     local current = targets.march
@@ -2270,7 +2278,6 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
         depth, Samplers.LinearClamp,                         -- texDepth
-        sky:mipView(0), Samplers.LinearClamp,                -- texSky
         self.fogNoiseTex:view(), Samplers.LinearMipRepeat,   -- fogNoise
         dust:view(), Samplers.LinearMipClamp,                -- dustDensity
         dustLight:view(), Samplers.LinearClamp)              -- dustLight
