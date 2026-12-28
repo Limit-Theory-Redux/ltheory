@@ -287,7 +287,7 @@ there:
 - **The system**: a body, station, field or zone shows once located; until surveyed it carries its
   kind for a name ("Planet") and no owner. A heard thing is a fuzz ring round its search area and a
   cross, a located signal a diamond, both with their distance (`DiscoveryRenderSystem.drawMarks`,
-  drawn after the mission marks). Ships show only within contact range of the player's ship.
+  drawn after the mission marks). Ships show only within contact range of a ship of the player's.
 - **The panels**: an uncharted system's panel says so and gives its distance; a located thing's
   panel says how well it is known and that flying close surveys it. The title line counts what the
   last scan found against what is known.
