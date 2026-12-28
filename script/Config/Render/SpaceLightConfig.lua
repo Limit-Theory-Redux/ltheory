@@ -35,10 +35,37 @@ Config.render.spaceLight = {
             low    = { grid = 96, halfRate = true, detail = 0, detailScale = 4 },
         },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
+        glow         = 1,                    -- how brightly the star lights the haze round it
         cellScale    = km(60000),            -- per cell of the haze's noise (its finer octaves: halves of it)
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
         detailHistory = 0.9,                 -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
+    },
+    -- How the star lights the sky's gas, on the way to the screen (include/space_fog `spaceSkyLit`): bright banks
+    -- beside near-black lanes, bright round the star and dim on the far side of the sky
+    sky = {
+        contrast   = 1,     -- the default of Settings > Graphics > Nebula contrast (0-2; 0: as the sky is baked)
+        relief     = 1.7,   -- how far apart its bright and dark parts are drawn (a power on them)
+        darkest    = 0.03,  -- the darkest part, times its own light
+        brightest  = 0.2,   -- the most light any part has: it eases there, so gas round the star never blows out
+        colour     = 0.25,  -- how much deeper the bright parts' colour is
+        all        = 1.4,   -- its light all over
+        star       = 1.0,   -- how much more there is round the star..
+        starFall   = 5,     -- ..and how fast it falls off with the angle
+        starColour = 0.75,  -- how much of the star's own colour the gas has close round it
+    },
+    -- What blasts, fires and engines light of the haze round them (light/haze_glow)
+    hazeGlow = {
+        gain    = 1,        -- all of it: the default of Settings > Graphics > Light in the haze (0-2)
+        lights  = 0.012,    -- how strong round a point light (a blast's, a fire's, a muzzle's); 0 none
+        engines = 0.05,     -- and behind a ship's engines
+        reach   = 1.1,      -- how far a point light lights the haze, times its own reach
+        core    = 0.16,     -- its bright middle, as a share of that
+        least   = 0.03,     -- the smallest one drawn: its reach over its distance
+        most    = 32,       -- of either kind, at a time
+        cell    = 16,       -- the size of the noise's cells the haze is torn by (its finer ones: halves of it)
+        plume   = 5,        -- how far an engine lights it, in lengths of its plume
+        burn    = 0.10,     -- how bright, at full thrust
     },
     -- The sky's light on each kind of surface (light/global), by the material a surface writes:
     -- Diffuse (rock), Metal (bare metal: hulls' scratches, plain metal), Ice, Paint (a hull's coat).
@@ -138,6 +165,17 @@ Config.render.spaceLight = {
         shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
+    },
+    -- The dust between the rocks of dense fields: torn clouds the star shines through, with clear lanes between
+    gravelDust = {
+        depth    = 1.3,       -- its optical depth from a field's middle to its edge (0: none)
+        cell     = 0.5,       -- the size of its clouds, in the field's reach
+        torn     = 3.2,       -- how much it varies: 0 an even mist, higher thicker clouds and clearer lanes
+        scatter  = 1.9,       -- how much of the star's light it scatters
+        ambient  = 0.12,      -- how much of the sky's light it scatters
+        tint     = 0.35,      -- how much of the nebula's colour the star's light has in it (0: the star's own)
+        phaseMax = 1.6,       -- the most it brightens toward the star (x its mean): it never blows out
+        reach    = km(2.0e4), -- drawn from as far as this from a field's edge
     },
     -- The dust of every planet's ring seen from afar (light/fog_detail): each ring's band, laid
     -- out as its rocks are, past where the shadows' dust round the eye (`shadows.shaftDust`)

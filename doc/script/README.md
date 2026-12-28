@@ -14,6 +14,7 @@
 1. [Stars: types, bodies and looks](stars.md)
 1. [Galaxy: star systems, links and clusters](galaxy.md)
 1. [History: a universe's past, and its present](history.md)
+1. [Names: how everything is named](names.md)
 1. [Strategy: the live history](strategy.md)
 1. [Leaders, officers and careers](careers.md)
 1. Navigation (`nav/`)

@@ -88,11 +88,14 @@ function AccordsTest:speaks(model)
     self:check(answer.answer ~= "yes" or Voice.answer(model, pair[2], answer):find("gift"), "a gift is called one")
 end
 
----A leader's answer to the player, whose faction is put in another's place.
+---A leader's answer to the player, whose faction is put in another's place: one the leader does not fear, as no
+---realm fears the player's (`Standing.fear`).
 function AccordsTest:alike(model)
     local pair
     for _, p in ipairs(pairsOf(model)) do
-        if not pair and Standing.tie(model, p[1], p[2]) == "peace" then pair = p end
+        if not pair and Standing.tie(model, p[1], p[2]) == "peace" and Standing.fear(model, p[2]) ~= p[1] then
+            pair = p
+        end
     end
     local deal = Weigh.plain(pair[1], pair[2], "trade")
     local _, before = Weigh.signs(model, deal, pair[2])

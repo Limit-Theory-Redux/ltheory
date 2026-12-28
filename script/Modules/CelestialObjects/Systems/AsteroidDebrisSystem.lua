@@ -351,7 +351,9 @@ function AsteroidDebrisSystem:onPreRender(e)
         local profile = ship:get(Constructs.FlightProfile)
         if body and profile then
             local fadeIn, most = cfg.motes.fadeIn, profile:getProfile().maxSpeed
-            debris.moteShare = smoothstep(fadeIn[1] * most, fadeIn[2] * most, ShipFlightSystem:getSpeed(ship))
+            local rest = cfg.motes.rest
+            debris.moteShare = rest
+                + (1 - rest) * smoothstep(fadeIn[1] * most, fadeIn[2] * most, ShipFlightSystem:getSpeed(ship))
         end
     end
 

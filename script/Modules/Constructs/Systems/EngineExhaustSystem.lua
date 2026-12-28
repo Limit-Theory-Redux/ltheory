@@ -8,6 +8,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local InstanceList = require("Render.InstanceList")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local HullCut = require("Shared.Rendering.HullCut")
 
 ---Engine plumes: every ship whose hull generator marked its nozzles' exhausts (in its generator
@@ -35,11 +36,7 @@ local EngineExhaustSystem = Class("EngineExhaustSystem", function(self)
     self:registerEvents()
 end)
 
--- A plume's length in nozzle radii without thrust, at full thrust and at full boost; its half width at the
--- nozzle in nozzle radii.
-local LENGTH_IDLE, LENGTH_FULL, LENGTH_BOOST = 1.5, 26, 48
--- Its brightness likewise (shares of the brightest).
-local BRIGHT_IDLE, BRIGHT_FULL, BRIGHT_BOOST = 0.03, 0.7, 1
+-- A plume's half width at the nozzle in nozzle radii (its length and brightness: Config.render.enginePlume).
 -- The least the engines burn while the travel drive carries the ship, which takes no thrust.
 local DRIVE_POWER = 0.14
 -- Seconds the flame takes to follow the controls: it catches faster than it dies down.
@@ -129,6 +126,7 @@ local function render(_, blendMode)
     end
     local eye = CameraManager:getEye()
     local now = system.time
+    local plumes = Config.render.enginePlume
     plumeList:reset()
     flareList:reset()
     -- A ship asleep (`DormantShipSystem`) has no flight controls and shows none; the view is a plain
@@ -150,13 +148,15 @@ local function render(_, blendMode)
         if body then
             local input = ship:get(Constructs.ControlInput)
             local power, boost = system:burnOf(ship, input, now)
-            local lengthNow = LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * power + (LENGTH_BOOST - LENGTH_FULL) * boost
-            local bright = BRIGHT_IDLE + (BRIGHT_FULL - BRIGHT_IDLE) * power + (BRIGHT_BOOST - BRIGHT_FULL) * boost
+            local size, light, tail = plumes.length, plumes.light, plumes.tail
+            local lengthNow = size.idle + (size.full - size.idle) * power + (size.boost - size.full) * boost
+            local bright = light.idle + (light.full - light.idle) * power + (light.boost - light.full) * boost
             local plume = meta.plume or DEFAULT_PLUME
             local lengthScale, widthScale = plume.length or 1, plume.width or 1
             -- Behind the eye, with its longest plume and its flares.
             local reach = largestRadius(meta) * scale
-                * (lengthNow * lengthScale * (1 + (OPENING[plume.type] or 0.2) * widthScale) + 2 * FLARE_STREAK)
+                * (lengthNow * lengthScale * math.max(1, tail.length) * (1 + (OPENING[plume.type] or 0.2) * widthScale)
+                    + 2 * FLARE_STREAK)
             if CameraManager:isBehind(dx, dy, dz, 1.5 * body:getBoundingRadius() + reach) then goto continue end
             local rot = body:getRot(shipRot)
             rot:mulV(AFT, back)
@@ -178,6 +178,8 @@ local function render(_, blendMode)
             local plane = cut and HullCut.distance(cut, eye) or 0
             -- How fast a plume nears the plane that cuts the ship.
             local nears = cut and -(back.x * cut.normal.x + back.y * cut.normal.y + back.z * cut.normal.z) or 0
+            -- One glow in the haze behind all its nozzles, at the middle of them
+            local glowX, glowY, glowZ, glowOf, longest = 0, 0, 0, 0, 0
             for _, e in ipairs(exhausts) do
                 local radius = e.radius * scale
                 local angular = radius / math.max(distance, 1e-9)
@@ -195,6 +197,9 @@ local function render(_, blendMode)
                     local nozzle = radius * NOZZLE_WIDTH
                     local width = nozzle + length * (OPENING[plume.type] or 0.2) * widthScale
                     local x, y, z = dx + o.x, dy + o.y, dz + o.z
+                    local out = 0.4 * length
+                    glowX, glowY, glowZ = glowX + x + out * back.x, glowY + y + out * back.y, glowZ + z + out * back.z
+                    glowOf, longest = glowOf + 1, math.max(longest, length)
                     -- vertex/billboard/plume: the nozzle and type, the way out and length, the look.
                     local m, tint = plumeList:add()
                     m[0], m[1], m[2], m[3] = x, y, z, plume.type
@@ -204,6 +209,17 @@ local function render(_, blendMode)
                     m[11] = math.min(MAX_SAMPLES, math.ceil(MIN_SAMPLES + span * 12))
                     m[12], m[13] = nozzle / width, boost
                     tint[0], tint[1], tint[2] = red, green, blue
+                    -- What the gas leaves far behind: a thin, faint trail
+                    if tail.light > 0 and nears <= 0 and power > 0.1 and angular >= 3 * MIN_ANGULAR_SIZE then
+                        local long = length * tail.length
+                        m, tint = plumeList:add()
+                        m[0], m[1], m[2], m[3] = x, y, z, Enums.PlumeType.Ion
+                        m[4], m[5], m[6], m[7] = back.x, back.y, back.z, long
+                        local wide = nozzle * tail.width
+                        m[8], m[9], m[10] = wide, shipSeed, bright * tail.light
+                        m[11], m[12], m[13] = MIN_SAMPLES, 1, 0
+                        tint[0], tint[1], tint[2] = red, green, blue
+                    end
                     local shown = flare * math.min(1, angular / FLARE_ANGULAR_SIZE - 1)
                     if shown > 0.02 then
                         -- vertex/billboard/engine_flare: the nozzle and glow, the streak and brightness.
@@ -213,6 +229,12 @@ local function render(_, blendMode)
                         fTint[0], fTint[1], fTint[2] = red, green, blue
                     end
                 end
+            end
+            local glow = Config.render.spaceLight.hazeGlow
+            if glowOf > 0 and power > 0.02 and longest * glow.plume > glow.least * distance then
+                local strength = glow.burn * bright * power * math.sqrt(glowOf)
+                RenderCoreSystem:addHazeLight(glowX / glowOf, glowY / glowOf, glowZ / glowOf, longest * glow.plume,
+                    red * strength, green * strength, blue * strength)
             end
         end
         ::continue::

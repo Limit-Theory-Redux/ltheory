@@ -20,7 +20,7 @@ SaveSchema.component(Components.NamedFor, {
 local MODEL_FIELDS = {
     "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "legends", "fights",
     "nextFactionId", "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
-    "homeFleets", "accords", "truces", "ways", "wayVersion", "spread",
+    "homeFleets", "accords", "truces", "ways", "wayVersion", "spread", "naming",
 }
 
 SaveGame.section {
@@ -56,6 +56,7 @@ SaveGame.section {
         for _, k in ipairs(MODEL_FIELDS) do
             if saved[k] ~= nil then model[k] = saved[k] end
         end
+        model.naming = saved.naming
         if not (saved.rng and model.rng:setState(saved.rng)) then ctx:warn("history: bad generator state") end
         for _, faction in pairs(model.factions) do
             if rawtype(faction.culture) == "table" then setmetatable(faction.culture, NameCulture) end

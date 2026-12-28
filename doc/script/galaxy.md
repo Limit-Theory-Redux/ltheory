@@ -108,7 +108,8 @@ stage that draws more leaves the others as they were):
 5. **Systems.** Each system's ruleset and seed, and the start system (the most habitable one with
    at least two links).
 6. **Names.** Each cluster's people name things their own way, drifted from the galaxy's
-   (`NameCulture`), so a cluster's systems sound alike; names are unique.
+   ([`NameCulture`](names.md)), so a cluster's systems sound alike; names are unique. Each system also gets
+   names for its worlds (`worlds`).
 
 Each stage draws from its own seed. Nothing that draws depends on table order (LuaJIT's string
 hashing differs between runs), so a seed gives the same galaxy in every run; the testbed logs the

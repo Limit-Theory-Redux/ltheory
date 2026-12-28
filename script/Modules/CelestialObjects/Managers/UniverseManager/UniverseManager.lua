@@ -139,7 +139,7 @@ function UniverseManager:createGalaxySystem(graph, id)
     known.galaxyPosition = { x = system.x, y = system.y, z = system.z }
     known.galaxySystem = id
     -- Its bodies are named after it (`BodyNames`).
-    known.systemName = system.name
+    known.systemName, known.worldNames = system.name, system.worlds and { table.unpack(system.worlds) } or nil
     return self:createUniverse(ruleset, system.seed, known)
 end
 
@@ -650,6 +650,8 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         end
     end
 
+    -- A world people would live on may have a name of its own; its moons are named after that.
+    context:set("planetName", BodyNames.own(context:get("planetName"), planetType, context:get("worldNames")))
     planet:get(NameComponent):setName(context:get("planetName"))
     local moonCount = RuleEvaluator.evaluate(pRNG, cfg.moons.count, context) or 0
     for m = 1, moonCount do

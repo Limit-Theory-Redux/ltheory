@@ -68,8 +68,4 @@ float stormFine(int k, vec3 u, float across) {
 // stopped sooner (stormShade), so its lumps have dark sides and yet let the eye in among them.
 float stormSigma(int k, float d) { return STORM_CLEAR * stormLook[k].y * d / stormPos[k].w; }
 
-// How much of a storm's light the haze between it and the eye leaves, `t` away: no more is veiled
-// than of a surface there.
-float stormThroughHaze(float t) { return max(exp(-spaceFogDensity * t), 1.0 - spaceFogMax); }
-
 #endif

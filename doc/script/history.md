@@ -628,7 +628,7 @@ galaxy's start system, the history's system of the same id; without a galaxy, th
 developed system stands in.
 
 - **Factions:** each faction present in the system becomes one of its factions, with the history's
-  name and the live kind its polity reads as (a Throne a kingdom, a Syndicate a trading guild).
+  name and the live kind its polity reads as (a Throne a kingdom, a Syndicate a trading guild; [names](names.md)).
   A system no faction holds is settled by the factions of its nearest held systems, each with a
   foothold. The independents stay as planned.
 - **Raiders:** as many marauders as the system's piracy calls for (`Lawlessness.pirates`), none in a quiet

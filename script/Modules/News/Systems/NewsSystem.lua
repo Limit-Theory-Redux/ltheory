@@ -120,7 +120,7 @@ function NewsSystem:hearAt(station)
     local model = live.system and live:model()
     if not model then return {} end
     local realm = model.factions[live:historyFaction(station)]
-    return NewsDesk.list:hear(played(), realm and realm.name)
+    return NewsDesk.list:hear(played(), realm and realm.name, model.naming == nil)
 end
 
 ---Forgets the game's news, and a look or search that is under way.

@@ -14,6 +14,6 @@ void main() {
   float rim = dot(uv, uv);
   float spot = exp(-0.5 * r2) + 0.008 * pow(1.0 + 0.25 * r2, -1.5) * (1.0 - smoothstep(0.5, 1.0, rim));
   // Seen through the haze over the backdrop
-  setAlbedo(starLight * (spot * (1.0 - 0.9 * spaceSkyHaze)));
+  setAlbedo(starLight * (spot));
   setAlpha(1.0);
 }

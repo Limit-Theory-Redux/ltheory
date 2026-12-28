@@ -59,6 +59,13 @@ function NewsListTest:collect(model)
         NewsDesk:look(model, now, self.home)
     end
     self.now = now
+    -- The last war of each two sides: an older one is over, though they may fight again.
+    local lastWar = {}
+    local function sidesOf(item) return model.pairKey(item.sides[1], item.sides[2]) end
+    local function warOf(item) return tonumber(item.key:match("^war:(%d+)")) or 0 end
+    for _, item in ipairs(NewsDesk.list.items) do
+        if item.sides then lastWar[sidesOf(item)] = math.max(lastWar[sidesOf(item)] or 0, warOf(item)) end
+    end
     local keys = {}
     for _, item in ipairs(NewsDesk.list.items) do
         self:check(not keys[item.key], "the story %s is in the list twice", item.key)
@@ -68,7 +75,8 @@ function NewsListTest:collect(model)
         chapters = chapters + #(item.chapters or {})
         if item.chapters and item.key:find("^war:") and item.sheet.event ~= "warDeclared" then followed = followed + 1 end
         if item.sides then
-            self:check((item.open or false) == model:atWar(item.sides[1], item.sides[2]), "%s is open: %s", item.key, tostring(item.open))
+            local isOn = model:atWar(item.sides[1], item.sides[2]) and warOf(item) == lastWar[sidesOf(item)]
+            self:check((item.open or false) == isOn, "%s is open: %s", item.key, tostring(item.open))
         end
     end
     self:check(#NewsDesk.list.items > 0, "no story in %d events", #model.events - before)
@@ -96,7 +104,7 @@ function NewsListTest:dock(model)
         heard, visits = heard + #articles, visits + 1
         for _, article in ipairs(articles) do
             self:check(#article.paras > 0 and not article.head:find("[<>]"), "a story without a text: %s", article.head)
-            self:check(article.side == nil or article.paper:find("Herald"), "%s takes a side", article.paper)
+            self:check(article.side == nil or article.paper:find("^The .+ %u%l+$"), "%s takes a side", article.paper)
         end
     until #articles == 0 or visits > 20
     self:check(heard == due, "%d of %d stories were told", heard, due)

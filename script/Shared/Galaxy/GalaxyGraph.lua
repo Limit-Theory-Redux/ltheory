@@ -6,6 +6,7 @@
 ---@class GalaxySystem
 ---@field id integer
 ---@field name string
+---@field worlds string[]|nil Names for its worlds (`BodyNames.own`); nil in a galaxy saved without
 ---@field x number Position, light years
 ---@field y number
 ---@field z number 0 in a flat galaxy
@@ -219,6 +220,7 @@ function GalaxyGraph:toData()
             id = s.id, name = s.name, x = s.x, y = s.y, z = s.z, cluster = s.cluster, density = s.density, hull = s.hull,
             galacticRadius = s.galacticRadius, region = s.region, habitability = s.habitability,
             danger = s.danger, resources = resources, ruleset = s.ruleset, seed = s.seed, deadEnd = s.deadEnd,
+            worlds = s.worlds and { table.unpack(s.worlds) } or nil,
         }
     end
     data.links = {}

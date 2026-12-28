@@ -47,6 +47,7 @@ of war has no losses and no conquests yet: those are stories of their own.
 3. **The parts** (`details`, `quote`, `background`, `other`, `next`) are clauses. Two short ones about the same realm
    become one sentence, and a realm that opened the sentence before is "It".
 4. **Names** are full once and short after. Two Syndicates, or two people of one family, keep their own names.
+   A realm's paper keeps one title ("The Varn Courier", `NameCulture.paperOf`).
 
 A wording is chosen by when it was last used (`memory`, shared by all articles), the one longest ago first. The
 choices are kept as numbers (`picks`), so a saved article is its sheet and its picks and reads the same again.

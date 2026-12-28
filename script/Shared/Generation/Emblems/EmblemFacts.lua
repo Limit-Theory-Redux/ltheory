@@ -64,8 +64,9 @@ function EmblemFacts.of(model, faction, sky, hue)
     local seed = hash({ model.streamSeed or 1, ":", faction.id })
     return {
         id = faction.id, seed = seed,
-        -- A people's vowels never change, whatever its branches do to its other sounds (`NameCulture`).
-        people = hash({ model.streamSeed or 1, table.concat(culture.nuclei or { "?" }), culture.voice or "" }),
+        -- The same for all who come of one people; an older game's by its vowels, which never change (`NameCulture`).
+        people = hash({ model.streamSeed or 1, culture.people or table.concat(culture.nuclei or { "?" }),
+            culture.voice or "" }),
         kind = faction.player and "Player" or NameCulture.KindOfPolity[culture.polity or ""] or "Kingdom",
         voice = culture.voice or "annals", star = home and sky(home.id) or "G",
         livable = home and home.habitability or 0.5, living = origin[seed % math.max(1, #origin) + 1],

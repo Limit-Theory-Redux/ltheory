@@ -1,3 +1,4 @@
+local Alike = require("Shared.Names.Alike")
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
 local Ways = require("Shared.History.Ways")
@@ -143,6 +144,9 @@ local CivModel = Class("CivModel", function(self, options)
     -- `holdingsByFaction` are kept until it does.
     self.version = 0
     self.cache = {}
+    -- What names its peoples give (`NameCulture`): nil in a game saved with the older tongues, which goes on so.
+    ---@type integer|nil
+    self.naming = 2
 end)
 
 -- A subject's random streams: Lehmer's generator (`x · 48271 mod 2^31 - 1`), exact in doubles, kept
@@ -577,6 +581,15 @@ function CivModel:link(a, b)
     b.links[#b.links + 1] = a.id
 end
 
+---Whether a realm of this galaxy, living or gone, has a name of its own already ("Varn" of the Varn Compact), or one
+---easily taken for it ("Varne").
+---@return fun(stem: string): boolean
+function CivModel:realmNames()
+    local stems = {}
+    for _, faction in pairs(self.factions) do stems[#stems + 1] = (NameCulture.parts(faction.name)) end
+    return function(stem) return Alike.any(stem, stems) end
+end
+
 ---A new faction, from `parent`'s era, research and (drifting) naming culture when it splits off one,
 ---with its founder as its first ruler: a "founder", or for one split off a "rebel" unless `role` says.
 ---@param parent CivFaction|nil
@@ -589,7 +602,7 @@ function CivModel:found(parent, role)
     local rng = parent and self:streamOf(parent) or self.rng
     local culture = NameCulture(rng, parent and parent.culture)
     local faction = {
-        id = id, culture = culture, name = culture:factionName(rng), treasury = 0, fleet = 0,
+        id = id, culture = culture, name = culture:factionName(rng, self:realmNames()), treasury = 0, fleet = 0,
         research = parent and parent.research * 0.5 or 0, era = parent and parent.era or 1,
         aggression = rng:getUniform(), alive = true, brokeYears = 0, founded = self.year,
         wars = 0,

@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Words = require("Shared.Generation.Words")
 local Economy = require("Modules.Economy.Components")
 local CoreEntities = require("Modules.Core.Entities")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -14,10 +13,6 @@ local COLORS = {
     Color(0.3, 0.9, 0.85, 1), Color(1.0, 0.5, 0.65, 1), Color(0.8, 0.8, 0.6, 1),
 }
 local MARAUDER_COLOR = Color(1.0, 0.2, 0.15, 1)
--- The kinds whose name ends with the kind ("Vexa Corporation"); the others start with it ("Kingdom of Vexa").
-local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.TradingGuild] = true,
-    [Enums.FactionType.Empire] = true }
-
 ---Creates factions and their members, and answers who belongs where and who is whose enemy. A
 ---faction is an entity (`FactionEntity`); a player belongs to one through its
 ---`FactionMembershipComponent`; a ship or a station belongs to its owner's faction. Relations are
@@ -83,16 +78,16 @@ function FactionManager:all()
     return list
 end
 
----A faction's name of its kind: "Vexa Corporation", "Kingdom of Vexa".
+---A faction's name of its kind: "Vexa Combine", "Kingdom of Orsa".
 ---@param factionType integer
 ---@param rng RNG
 ---@return string
 function FactionManager:nameFor(factionType, rng)
-    local base = Words.getCoolName(rng)
-    local kind = Enums.FactionTypeNames[factionType]
-    if not kind then return base end
-    if SUFFIXED[factionType] then return base .. " " .. kind end
-    return kind .. " " .. base
+    local NameCulture = require("Shared.History.NameCulture")
+    for kind, value in pairs(Enums.FactionType) do
+        if value == factionType then return NameCulture.nameOfKind(rng, kind) end
+    end
+    return NameCulture(rng):placeName(rng)
 end
 
 ---Makes a faction, with its team and its relations to the factions there are (neutral, or hostile

@@ -59,7 +59,8 @@ function FirstHourTest:checkNames(system)
     for i = 1, 300 do
         local numbered = "Hauler " .. i
         local name = SpawnNames.ship(first, numbered, "Hauler")
-        self:check(name:match("^Hauler %u%a+$") ~= nil and not seen[name], "a hauler says it is one, once: %s", name)
+        self:check(name:match("^Hauler %u[%a' ]+$") ~= nil and not seen[name],
+            "a hauler says it is one, once: %s", name)
         self:check(name == SpawnNames.ship(again, numbered, "Hauler"), "and is called so each time: %s", name)
         seen[name] = true
     end
@@ -67,7 +68,8 @@ function FirstHourTest:checkNames(system)
     local name = SpawnNames.station(first, "Power Plant 1", "Power Plant")
     SpawnNames.give(entity, "Power Plant 1", name)
     local cmp = entity:get(NameComponent)
-    self:check(name:match("^%u%a+ Power Plant$") ~= nil and cmp:getName() == name, "a station has its kind: %s", name)
+    self:check(name:match("^%u[%a' ]+ Power Plant$") ~= nil and cmp:getName() == name,
+        "a station has its kind: %s", name)
     self:check(cmp:getFirstName() == "Power Plant 1", "and its number as its first: %s", cmp:getFirstName())
 end
 

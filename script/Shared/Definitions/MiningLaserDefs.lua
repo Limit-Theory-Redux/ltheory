@@ -14,8 +14,8 @@ local MiningLaser = {
             bodyColor = Color(1.3, 0.6, 0.12, 1.0),
             lightColor = Color(1.6, 0.8, 0.2, 1.0),
             beamWidth = metres(4),
-            lightRadius = metres(40),
-            lightIntensity = 0.15,
+            lightRadius = metres(260),
+            lightIntensity = 0.45,
         },
     },
 }

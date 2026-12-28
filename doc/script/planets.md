@@ -65,8 +65,9 @@ ice line and its liquid water ([climate.md](climate.md)).
 **Names.** A galaxy system's bodies are named after it as they are made (`BodyNames`): its star
 the system's name ("Bropo"; "Bropo A", "Bropo B" with more stars), its planets the system's with
 their number by orbit, nearest the star first ("Bropo I", "Bropo II"), and a planet's moons the
-planet's with a letter ("Bropo I a"). A system without a name (a scenario's own) leaves its bodies
-unnamed, and the UI labels them by their kind.
+planet's with a letter ("Bropo I a"). Worlds people would live on often have a
+name of their own instead (`BodyNames.own`; how often by type is `StandardNames.worlds`), kept with the galaxy. A
+system without a name (a scenario's own) leaves its bodies unnamed, and the UI labels them by their kind.
 
 ## Looks
 

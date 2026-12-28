@@ -1,5 +1,6 @@
 local Causes = require("Shared.News.Causes")
 local Desks = require("Shared.News.Desks")
+local NameCulture = require("Shared.History.NameCulture")
 local Phrases = require("Shared.News.Phrases")
 local Words = require("Shared.News.Words")
 
@@ -48,19 +49,12 @@ local ORDERS = {
 }
 
 local TITLES = {
-    Throne = "monarch",
-    Dominion = "ruler",
-    Hegemony = "ruler",
-    Ascendancy = "ruler",
-    Mandate = "ruler",
-    Directorate = "chief",
-    Syndicate = "chief",
-    Freehold = "chief",
+    Kingdom = "monarch", Empire = "ruler", Corporation = "chief", TradingGuild = "chief", Marauders = "chief",
 }
 
 ---@param realm string
 ---@return string
-local function titleIn(realm) return TITLES[Words.kind(realm)] or "leader" end
+local function titleIn(realm) return TITLES[NameCulture.KindOfPolity[Words.kind(realm)]] or "leader" end
 
 ---A number that follows from its arguments alone.
 local function hash(...)
@@ -213,7 +207,8 @@ end
 ---@return string|nil
 function Writer:opensWith(sentence)
     local name = sentence:match("^(The %u%l+) %l")
-    if name then return name end
+    -- "The Kingdom of Orsa" is a full name.
+    if name then return not sentence:find("^The %u%l+ of %u") and name or nil end
     name = sentence:match("^(%u%l+) %l")
     return name and self.stems[name] and name or nil
 end
@@ -269,7 +264,7 @@ function Writer:meet(facts, depth, known)
                 self.families[value.family] = (self.families[value.family] or 0) + 1
             end
             if depth > 0 then self:meet(value, depth - 1, known) end
-        elseif type(value) == "string" and value:find("^the %u%l+ %u%l+$") then
+        elseif type(value) == "string" and NameCulture.isRealm(value) then
             realm(value)
         end
     end

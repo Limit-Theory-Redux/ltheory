@@ -1,5 +1,5 @@
 local NewsDefs = require("Shared.Definitions.NewsDefs")
-local Words = require("Shared.News.Words")
+local NameCulture = require("Shared.History.NameCulture")
 local Writer = require("Shared.News.Writer")
 
 -- Design: doc/script/news.md ("The list")
@@ -130,11 +130,12 @@ end
 ---Whose paper tells a story at a station: its realm's own when the story is about that realm.
 ---@param sheet NewsSheet
 ---@param realm string|nil The realm the station belongs to
+---@param isOld boolean|nil As `NameCulture.paperOf` has it
 ---@return NewsPaper
-local function paperOf(sheet, realm)
+local function paperOf(sheet, realm, isOld)
     for _, side in ipairs({ "A", "B" }) do
         if realm and sheet[side] and sheet[side].name == realm then
-            return { name = "The " .. Words.stem(realm) .. " Herald", realm = realm }
+            return { name = NameCulture.paperOf(realm, isOld), realm = realm }
         end
     end
     return { name = WIRE }
@@ -144,8 +145,9 @@ end
 ---important first. They are written now, by the station's papers.
 ---@param now number
 ---@param realm string|nil The realm the station belongs to
+---@param isOld boolean|nil Whether the history has the older names
 ---@return NewsArticle[]
-function NewsList:hear(now, realm)
+function NewsList:hear(now, realm, isOld)
     local fresh, score = {}, {}
     for _, item in ipairs(self.items) do
         if not item.paper and item.due <= now then
@@ -160,7 +162,7 @@ function NewsList:hear(now, realm)
     local articles = {}
     for i = 1, math.min(NewsDefs.AtDock, #fresh) do
         local item = fresh[i]
-        local paper = paperOf(item.sheet, realm)
+        local paper = paperOf(item.sheet, realm, isOld)
         local article = Writer.write(item.sheet, paper, self.memory)
         -- One nobody can write about counts as heard, so it is not tried again.
         item.paper, item.heardAt = paper, now

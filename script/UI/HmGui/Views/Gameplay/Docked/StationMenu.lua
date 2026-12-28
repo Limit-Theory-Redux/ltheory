@@ -19,6 +19,7 @@ local DockedScreen = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local UndockWarning = require("UI.HmGui.Views.Gameplay.Docked.UndockWarning")
+local Shade = require("UI.Shade")
 
 local C, F = Style.Color, Style.Font
 
@@ -34,8 +35,8 @@ local WARNING_X = 140
 local SHOW_S, GO_S, GAP_S = 0.6, 0.4, 1.5
 -- What it offers and says of the station is read again this often, and its ships, seconds.
 local READ_S, SHIPS_S = 1, 0.5
--- The shade behind it: how wide, how dark at the screen's edge, and in how many steps it fades.
-local SHADE_W, SHADE, SHADE_STEPS = 900, 0.76, 26
+-- The shade behind it: how wide, and how dark at the screen's edge.
+local SHADE_W, SHADE = 900, 0.76
 -- The column of the facts' labels.
 local LABEL_W = 78
 -- The ships' list: its width and place from the right, a row's height, the most rows before it scrolls,
@@ -127,16 +128,21 @@ local function text(line, size, color, face, alpha)
     Gui:textOutlined(line, Cache.Font(face, size), fade(color, alpha), NO_OUTLINE, Color(0, 0, 0, 0.55 * alpha))
 end
 
----The dark behind a side of the screen, fading out toward the middle: layers of ever less width.
+local leftShade, rightShade ---@type Tex2D|nil, Tex2D|nil
+
+---How dark the shade is `t` of the way from the screen's edge to where it ends, of how dark it is at the edge.
+local function shadeAt(t) return (1 - (1 - SHADE) ^ (1 - t ^ 0.8)) / SHADE end
+
+---The dark behind a side of the screen, fading out toward the middle.
 ---@param side AlignHorizontal
 ---@param width number
 ---@param dark number
 local function drawShade(side, width, dark)
-    local layer = 1 - (1 - dark) ^ (1 / SHADE_STEPS)
-    for i = 1, SHADE_STEPS do
-        Style.rect(width * (i / SHADE_STEPS) ^ 1.25, nil, Color(C.Void.r, C.Void.g, C.Void.b, layer))
-        Gui:setHorizontalAlignment(side)
-    end
+    leftShade = leftShade or Shade.make(shadeAt)
+    rightShade = rightShade or Shade.make(function(t) return shadeAt(1 - t) end)
+    local tex = side == AlignHorizontal.Left and leftShade or rightShade
+    Shade.widget(tex, width, Color(C.Void.r, C.Void.g, C.Void.b, dark))
+    Gui:setHorizontalAlignment(side)
 end
 
 ---What is known of the station: a label and what there is to say, a line each.

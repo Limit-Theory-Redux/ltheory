@@ -15,7 +15,7 @@
 // Drawn at its HDR brightness: bloom and the lens flare carry it, so a small disc burns white and blooms; as
 // it fills the view the exposure adapts to it (`RenderCoreSystem:adaptToStar`), down to where its colour and
 // detail show under the glare. The space haze's glow lies over it as over everything, but the haze does not
-// hide it (`hazeSeen`): it is the light the haze glows with.
+// hide it (`spaceHazeThrough`): it is the light the haze glows with.
 // What is finer than a pixel fades out, with integer hashes (no tiling, no precision patterns).
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
@@ -54,13 +54,6 @@ const float kDeep = 1.9, kTint = 2.0, kTintHot = 1.1, kTintHottest = 0.6;
 
 // How many of its network's cells lie along a radian.
 const float NETWORK = 19.0;
-
-// The share of a pixel at `depth` the space haze leaves seen (`light/composite`): a star always lies where
-// the haze is at its thickest, or past half the far plane, where it only softens the backdrop.
-float hazeSeen(float depth) {
-  if (depth >= 0.5 * farPlane) return 1.0 - spaceSkyHaze;
-  return max(exp(-spaceFogDensity * depth), 1.0 - spaceFogMax);
-}
 
 void main() {
   vec3 N = normalize(normal);
@@ -147,7 +140,7 @@ void main() {
     light *= 1.0 + 0.6 * flares * pow(burst, 6.0);
   }
 
-  setAlbedo(light * glow * kStar / max(hazeSeen(length(pos - eye)), 0.03));
+  setAlbedo(light * glow * kStar / spaceHazeThrough(length(pos - eye)));
   setAlpha(1.0);
   setDepth();
   setNormal(N);

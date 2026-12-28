@@ -1142,8 +1142,9 @@ function SpawnerSystem:spawnAgent(spec)
     local famous = entry and entry.history and require("Modules.History").Flagships:nameFor(entry.history)
     local given, title = spec.name or (famous and famous.name), spec.title or kind.name
     local numbered = given or self:nextName(title)
-    -- Warships, that fly in groups, go by their number.
-    local name = (given or kind.armed) and numbered or SpawnNames.ship(self, numbered, title, spec.owner)
+    -- Small warships, that fly in groups, go by their number.
+    local name = (given or kind.armed and kind.sizeClass ~= "large") and numbered
+        or SpawnNames.ship(self, numbered, title, spec.owner, kind.armed)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
     FrameScheduler:checkpoint()
     local ship = handle.root

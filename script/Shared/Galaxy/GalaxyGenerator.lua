@@ -35,30 +35,47 @@ local MIN_THICKNESS = 0.02
 -- The share of `count` that can go unplaced before it is an error rather than a warning.
 local PLACED_TOLERANCE = 0.9
 
----Names the clusters and systems: each cluster's people name things their own way, drifted from the
----galaxy's (`NameCulture`), so a cluster's systems sound alike. Names are unique in the galaxy.
+---Names the clusters and systems: each cluster's people name things their own way, in a branch of the galaxy's tongue
+---or in one of their own (`NameCulture`), so a cluster's systems sound alike and another's do not. No name is given
+---twice in the galaxy, nor, while others are to be had, one that differs from another's by its vowels alone, or one
+---easily taken for another of its cluster (`Alike`). Each system has some names ready for its worlds
+---(`BodyNames.own`), kept with it, so that a newer generator does not rename them.
 ---@param graph GalaxyGraph
 ---@param rng RNG
 local function nameAll(graph, rng)
     local NameCulture = require("Shared.History.NameCulture")
+    local Alike = require("Shared.Names.Alike")
+    local rules = require("Config.Gen.Rulesets.Names.StandardNames")
     local galaxy = NameCulture(rng)
-    local used = {}
+    local used, sounds = {}, {}
+    local function soundOf(name) return (name:lower():gsub("[aeiouy]+", "a"):gsub("(%a)%1", "%1")) end
+    local neighbours = {}
+    local function isNear(name) return used[name] or sounds[soundOf(name)] or Alike.any(name, neighbours) end
+    local function isTaken(name) return used[name] end
     local function fresh(culture)
-        for _ = 1, 20 do
-            local name = culture:placeName(rng)
-            if not used[name] then
-                used[name] = true
-                return name
-            end
-        end
-        local name = culture:placeName(rng) .. " " .. (#graph.systems + #graph.clusters)
-        used[name] = true
+        local name = culture:systemName(rng, isNear) or culture:systemName(rng, isTaken)
+            or culture:placeName(rng) .. " " .. (#graph.systems + #graph.clusters)
+        used[name], sounds[soundOf(name)] = true, true
+        neighbours[#neighbours + 1] = name
         return name
     end
     for _, c in ipairs(graph.clusters) do
-        local culture = NameCulture(rng, galaxy)
+        local culture = NameCulture(rng, rng:getUniform() < rules.clusterKin and galaxy or nil)
+        neighbours = {}
         c.name = fresh(culture)
         for _, id in ipairs(c.systems) do graph.systems[id].name = fresh(culture) end
+        for _, id in ipairs(c.systems) do
+            local worlds = {}
+            for i = 1, rules.worldNames do
+                worlds[i] = culture:placeName(rng)
+                for _ = 1, 8 do
+                    if not used[worlds[i]] then break end
+                    worlds[i] = culture:placeName(rng)
+                end
+                used[worlds[i]] = true
+            end
+            graph.systems[id].worlds = worlds
+        end
     end
 end
 

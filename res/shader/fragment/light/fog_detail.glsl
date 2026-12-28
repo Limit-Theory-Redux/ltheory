@@ -302,7 +302,7 @@ void main() {
     int n = min(steps + (storm || steps == 0 ? MORE_STEPS : 0), MAX_STEPS);
     // A storm behind the haze shows as faintly as the haze lets it, and so does the grain of a
     // march of few steps: fewer do for it
-    if (storm) n = max(int(ceil(float(n) * sqrt(stormThroughHaze(t0)))), min(n, 4));
+    if (storm) n = max(int(ceil(float(n) * sqrt(spaceHazeThrough(t0)))), min(n, 4));
     bool fromEye = t0 <= 0.0;
     if (t1 > t0 && guideSteps(V, t0, t1 - t0, n, fromEye, storm)) {
       vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
@@ -349,11 +349,11 @@ void main() {
           if (max(base.x + base.y, coarse.x + coarse.y) <= 1e-4) continue;
           if (vis < 0.0) vis = bodyShadow(p);
           float fine = base.x * stormFine(c, u, t * pixel / unit);
-          float shade = stormShade(c, u), veil = stormThroughHaze(t);
-          lf += veil * stormGlow(c, u, fine, base.y, shade, V, lightColor * vis);
+          float shade = stormShade(c, u);
+          lf += stormGlow(c, u, fine, base.y, shade, V, lightColor * vis);
           sf += stormSigma(c, fine) * stormStops;
           if (past) continue;
-          lc += veil * stormGlow(c, u, coarse.x, coarse.y, shade, V, lightColor * vis);
+          lc += stormGlow(c, u, coarse.x, coarse.y, shade, V, lightColor * vis);
           sc += stormSigma(c, coarse.x);
         }
         float env, tSun;
@@ -374,6 +374,10 @@ void main() {
           }
         }
         if (vis < 0.0) continue;
+        // The haze before them veils their light as it veils a surface
+        float veil = spaceHazeThrough(t);
+        lf *= veil;
+        lc *= veil;
         vec3 af = exp(-sf * dt);
         float ac = exp(-sc * dt);
         Sf += Tf * lf * mix((1.0 - af) / max(sf, vec3(1e-12)), vec3(dt), lessThan(sf, vec3(1e-9)));
@@ -385,7 +389,7 @@ void main() {
         Tc *= ac;
       }
       // What stands in front of them hides their detail
-      float hazeT = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
+      float hazeT = spaceHazeThrough(t0);
       float front = clamp(fogAt(at, t0).a / hazeT, 0.0, 1.0);
       dS += (Sf - Sc) * front;
       ratio *= mix(1.0, clamp(Tf.g / max(Tc, 1e-3), 0.0, 4.0), front);
@@ -421,7 +425,7 @@ void main() {
       if (nearGrid) dens *= smoothstep(0.8 * bandReach, 1.5 * bandReach, t);
       if (dens <= 0.0) continue;
       float a = dens * st.y;
-      vec3 l = exp(-tau) * (sun * bodyShadow(p) + ambient) * (1.0 - exp(-a));
+      vec3 l = exp(-tau) * (sun * bodyShadow(p) + ambient) * ((1.0 - exp(-a)) * spaceHazeThrough(t));
       S += l;
       tau += a;
       float w = dot(l, vec3(1.0)) + 1e-30;
@@ -431,7 +435,7 @@ void main() {
     if (tau <= 0.0) continue;
     // At most bandMaxDepth along any ray: edge-on a glowing line, not a wall
     if (tau > bandMaxDepth) S *= (1.0 - exp(-bandMaxDepth)) / (1.0 - exp(-tau));
-    float front = clamp(fogAt(at, t0).a, 0.0, 1.0);
+    float front = clamp(fogAt(at, t0).a / spaceHazeThrough(t0), 0.0, 1.0);
     dS += S * front;
     ratio *= exp(-min(tau, bandMaxDepth));
   }
