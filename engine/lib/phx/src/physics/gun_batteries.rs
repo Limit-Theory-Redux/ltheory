@@ -288,7 +288,7 @@ unsafe fn aim(batteries: &[GunBattery], parallel_min: usize) {
 /// `AimField.PlaceGuns(batteries, count)`: moves the guns of `count` batteries with their ships.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
-pub extern "C" fn Guns_Place(batteries: *mut GunBattery, count: u32) {
+pub unsafe extern "C" fn Guns_Place(batteries: *mut GunBattery, count: u32) {
     // SAFETY: the script fills the array for this call and holds what it points to.
     unsafe { place(items(batteries, count)) }
 }
@@ -296,7 +296,7 @@ pub extern "C" fn Guns_Place(batteries: *mut GunBattery, count: u32) {
 /// `AimField.AimGuns(batteries, count)`: aims the guns of `count` batteries.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
-pub extern "C" fn Guns_Aim(batteries: *mut GunBattery, count: u32) {
+pub unsafe extern "C" fn Guns_Aim(batteries: *mut GunBattery, count: u32) {
     // SAFETY: the script fills the array for this call, holds what it points to, and gives each
     // battery its own field and guns.
     unsafe { aim(items(batteries, count), PARALLEL_MIN) }
@@ -318,7 +318,9 @@ mod tests {
         Quat::from_axis_angle(&axis, within(rng, 3.0) as f32)
     }
 
-    /// Ships with guns and the targets they aim at: the same for the same seed.
+    /// Ships with guns and the targets they aim at: the same for the same seed. The bodies are boxed, as the
+    /// engine makes them: the rows point to them.
+    #[allow(clippy::vec_box)]
     struct Fleet {
         ships: Vec<Box<RigidBody>>,
         bodies: Vec<Vec<Box<RigidBody>>>,

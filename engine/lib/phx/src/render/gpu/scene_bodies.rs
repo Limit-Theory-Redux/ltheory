@@ -335,7 +335,7 @@ impl SceneList {
 /// draw. Commits the materials that changed, so not inside an open pass.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
-pub extern "C" fn SceneList_AddBodies(
+pub unsafe extern "C" fn SceneList_AddBodies(
     list: &mut SceneList,
     r: &mut Renderer,
     bodies: *const SceneBody,
