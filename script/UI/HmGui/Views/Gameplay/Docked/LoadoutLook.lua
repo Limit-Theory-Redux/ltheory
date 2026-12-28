@@ -114,7 +114,7 @@ local STATS = {
     scanTime = { "Scan", "s" }, accuracy = { "Accuracy", "%" }, range = { "Range", "m" }, lasts = { "Lasts", "s" },
     rate = { "Repairs", "/s" }, cooling = { "Cooling", "/s" }, drones = { "Drones" }, rangeM = { "Reach", "m" },
     recharge = { "Recharge", "/s" }, launchS = { "Launch", "s" }, quietS = { "Recall after", "s" },
-    rebuildS = { "Rebuild", "s" },
+    rebuildS = { "Rebuild", "s" }, rechargeGain = { "Faster recharge", "%" },
 }
 
 ---A number for a player: thousands grouped, else up to three significant figures.

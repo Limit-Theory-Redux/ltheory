@@ -310,6 +310,28 @@ local wantedLabel = UIComponent.Container {
     },
 }
 
+-- The developer tools' helps that are on (`DevSwitches.Signs`), at the bottom left above the build number, whose
+-- place and size on the screen don't scale either.
+local DevSwitches = require("Shared.Tools.DevSwitches")
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local SIGN_GROUND = Color(0.16, 0.12, 0.03, 0.75)
+local devSigns = UIComponent.Container {
+    visible = flightHudVisible,
+    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+    childrenAlign = { AlignHorizontal.Left, AlignVertical.Bottom },
+    padding = { 5, 26 },
+    spacing = 6,
+    contents = {
+        UIComponent.RawInput {
+            fn = function()
+                for _, sign in ipairs(DevSwitches.Signs) do
+                    if sign.isOn() then Style.chip(sign.text, Style.Color.Warn, SIGN_GROUND) end
+                end
+            end,
+        },
+    },
+}
+
 -- While a save is under way (`SaveGame.saving`): what it does and how far it is. The world holds
 -- still while it is captured, then the game runs on while the file is written.
 local SaveGame = require("Core.Save.SaveGame")
@@ -407,6 +429,7 @@ InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)
 InGame:addContent(wantedLabel)
+InGame:addContent(devSigns)
 InGame:addContent(pausedText)
 InGame:addContent(switcher)
 InGame:addContent(fleetWheel)

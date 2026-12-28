@@ -682,6 +682,7 @@ return function(LimitTheoryRedux)
     ---@param job table|nil
     function LimitTheoryRedux:enterSystem(systemId, fromId, job)
         SaveGame.beginSystem()
+        require('Modules.Audio.Systems.SoundSystem'):expectSystem()
         self.systemSince = tonumber(Guid.Create())
         self.galaxySystem = systemId
         self.sceneEntities, self.sceneConstructs = {}, {}

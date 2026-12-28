@@ -5,6 +5,8 @@ but a sensor goes by it, without drawing.
 - A module gives off heat in step with the power it works on: a hull's engines together what one does, more with
   boost, nothing when off or broken. A reactor's goes by all of that, as a share of its output.
 - A boost gives off the same heat whether the capacitor feeds it or the reactor.
+- A heat sink takes its cooling off that heat, half of it at half its health and nothing when broken, and never more
+  than there is. One of its hull's size takes a good part of the glow off every ship kind, and silences none.
 - Every ship kind runs cool at rest, hotter flying flat out and hotter still with a boost, never past the top.
 - The glow grows in a straight line with the heat and moves up the axis as it does. A ship at work glows more, and
   further up, than an idle one; a bigger hull less, and lower down, for the same heat. None of it is light.
@@ -14,8 +16,8 @@ but a sensor goes by it, without drawing.
   knows how hot its own ship runs too.
 - Two ships that do the same work, one of them giving off fifty times the heat, fly, recharge and draw power alike.
 
-It logs how hot each ship kind and a station run and how far off a frigate's sensor hears them, and what working
-it out costs.
+It logs how hot each ship kind and a station run and how far off a frigate's sensor hears them, also with a heat sink
+in their free slot, and what working it out costs.
 
 Launch: ltr Fitting/ShipHeatTest
 Logs "ShipHeatTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -117,6 +119,19 @@ local function ask(slots, work)
     power:balance(0)
 end
 
+---Fits the plain heat sink of a hull's size in its free slot.
+---@return ShipModule
+local function fitSink(slots)
+    for _, slot in ipairs(slots:getSlots()) do
+        if slot.type == "free" then
+            local sink = Fitting.ShipModule.create(Fitting.FittingData.get().designs["heatsink-" .. slot.size])
+            slots:setModule(slot.id, sink)
+            return sink
+        end
+    end
+    error("no free slot")
+end
+
 ---@return SensorObject
 local function objectOf(kind, radius)
     return { kind = kind, label = kind, radius = radius, hot = 0, pos = { x = 0, y = 0, z = 25000 } }
@@ -196,6 +211,37 @@ function ShipHeatTest:checkModules()
     slots:getModule(reactorId).health.current = 0
     power:measure()
     self:check(ShipHeat.of(slots) == 0, "nor with a broken reactor: %.2f", ShipHeat.of(slots))
+end
+
+function ShipHeatTest:checkSinks()
+    local slots = slotsOf("Frigate")
+    ask(slots, FLYING)
+    local hot = ShipHeat.of(slots)
+    local sink = fitSink(slots)
+    local cooling = sink.stats.cooling
+    self:check(cooling > 0 and near(ShipHeat.of(slots), hot - cooling), "a heat sink takes its %g off: %.2f of %.2f",
+        cooling, ShipHeat.of(slots), hot)
+    sink.health.current = sink.health.max / 2
+    self:check(near(ShipHeat.of(slots), hot - cooling / 2), "at half its health half of that: %.2f of %.2f",
+        ShipHeat.of(slots), hot)
+    sink.health.current = 0
+    self:check(near(ShipHeat.of(slots), hot), "broken nothing: %.2f of %.2f", ShipHeat.of(slots), hot)
+    sink.health.current, sink.stats.cooling = sink.health.max, 2 * hot
+    self:check(ShipHeat.of(slots) == 0, "and never more than there is: %.2f", ShipHeat.of(slots))
+
+    local listener = SensorModel.newState(SensorModel.hulls.frigate)
+    for _, name in ipairs(kindNames()) do
+        local radius = radiusOf(name)
+        slots = slotsOf(name)
+        local bare = seen(slots, radius, FLYING)
+        fitSink(slots)
+        local cooled = seen(slots, radius, FLYING)
+        self:check(cooled.hot < 0.75 * bare.hot and cooled.hot > 0.1 * bare.hot,
+            "%s glows clearly less with a sink of its size: %.2f, %.2f without", name, cooled.hot, bare.hot)
+        local from, to = SensorModel.ranges(listener, bare).detect, SensorModel.ranges(listener, cooled).detect
+        self:check(to <= from and to > 0.6 * from, "but isn't silent: heard from %.0f km, %.0f without", to / 1000,
+            from / 1000)
+    end
 end
 
 function ShipHeatTest:checkKinds()
@@ -423,17 +469,29 @@ end
 
 -- What is measured and logged -------------------------------------------------------------------------------
 
+---How far off a hull is heard at rest, flying and boosting, as text.
+---@param listener SensorState
+---@param slots SlotsComponent
+---@param radius number
+---@return string
+local function rangesOf(listener, slots, radius)
+    local parts = {}
+    for i, state in ipairs({ { "idle", {} }, { "flying", FLYING }, { "boosting", BOOSTING } }) do
+        local object = seen(slots, radius, state[2])
+        parts[i] = string.format("%s %.1f MW, level %.2f: glow %.0f km, all %.0f km", state[1], object.mw, object.hot,
+            SensorModel.heardAt(HullGlow.strength(object.hot, object.radius)) / 1000,
+            SensorModel.ranges(listener, object).detect / 1000)
+    end
+    return table.concat(parts, "; ")
+end
+
 local function logRanges()
     local listener = SensorModel.newState(SensorModel.hulls.frigate)
     for _, name in ipairs(HEARD) do
-        local slots, parts = slotsOf(name), {}
-        for i, state in ipairs({ { "idle", {} }, { "flying", FLYING }, { "boosting", BOOSTING } }) do
-            local object = seen(slots, radiusOf(name), state[2])
-            parts[i] = string.format("%s %.1f MW: glow %.0f km, all %.0f km", state[1], object.mw,
-                SensorModel.heardAt(HullGlow.strength(object.hot, object.radius)) / 1000,
-                SensorModel.ranges(listener, object).detect / 1000)
-        end
-        Log.Info("ShipHeatTest: HEARD %-11s %s", name, table.concat(parts, "; "))
+        local slots, radius = slotsOf(name), radiusOf(name)
+        Log.Info("ShipHeatTest: HEARD %-11s %s", name, rangesOf(listener, slots, radius))
+        local sink = fitSink(slots)
+        Log.Info("ShipHeatTest: HEARD %-11s %s", "  " .. sink.blueprint, rangesOf(listener, slots, radius))
     end
 end
 
@@ -460,6 +518,7 @@ end
 function ShipHeatTest:onInit()
     self.passed, self.failures = 0, {}
     self:checkModules()
+    self:checkSinks()
     self:checkKinds()
     self:checkGlow()
     self:checkDelay()

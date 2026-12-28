@@ -847,6 +847,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     -- What is made from here to `markGenerated` is the world the seed gives: a save keys it instead
     -- of storing it (`SaveKeys`).
     SaveGame.begin()
+    require('Modules.Audio.Systems.SoundSystem'):expectSystem()
     self.sceneEntities = {}
     self.sceneConstructs = {}
     self.historyTimelapse = nil

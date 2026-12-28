@@ -69,12 +69,35 @@ as hot as one that the reactor does. A station's production gives it off by what
 (`ProductionModuleDefs`).
 
 ```lua
-ShipHeat.of(slots)            -- what the modules in a hull's slots give off now
+ShipHeat.of(slots)            -- what the modules in a hull's slots give off now, less what its heat sinks carry off
 ```
 
 Nothing on board stores heat or goes by it: a ship can't overheat, and flies and fights the same however
 hot it runs. What it does is show: sensors hear a hull that gives off much heat
-[glow](sensors.md#how-a-hull-glows). Heat sinks change nothing yet.
+[glow](sensors.md#how-a-hull-glows).
+
+### Heat sinks
+
+A heat sink draws no power and works by its health: at half of it, it does half, and a broken one nothing. It does
+two things:
+
+- **It carries off heat**: its `cooling` comes off what the modules give off together, down to nothing. So a ship
+  with a sink of its size doesn't glow at rest and glows about half as much flying flat out; one that boosts or
+  fights gives off more than the sink carries off. It takes nothing off the hum of the modules or the light the hull
+  reflects, so it silences no ship: [how far off a ship is heard](sensors.md#how-a-hull-glows) changes for a small
+  hull, which is heard by its glow, and not for a bigger one, which is heard by its hum.
+- **It speeds up the recharge** of the ship's capacitors, by a share of it (`rechargeGain`). So it does nothing for
+  a ship without a capacitor, or whose capacitor is broken, off or short of power.
+
+| Size | Cooling | Recharge | The other design's |
+|---|---|---|---|
+| `sm` | 8 | +4% | |
+| `m` | 24 | +5% | 16, +8% |
+| `l` | 96 | +7% | 64, +11% |
+| `xl` | 384 | +10% | 256, +15% |
+
+Two sinks add up. A destroyer, a cruiser and a battleship are built with one of size `m`, small for them, and a
+dreadnought with two.
 
 ## The states
 
@@ -163,7 +186,8 @@ shortages aren't. A module fitted in a slot is on, whatever the one before it wa
 - Docked, the ship's overview shows its output against what all of its modules draw at full work.
 - `Fitting/PowerBudgetTest` checks the budget on every style's ship kinds, and logs what each default
   loadout draws.
-- `Fitting/ShipHeatTest` checks the heat modules give off, and logs how hot each default loadout runs.
+- `Fitting/ShipHeatTest` checks the heat modules give off and what a heat sink takes off it, and logs how hot each
+  default loadout runs. `Fitting/StatFoldTest` checks what a sink adds to the recharge.
 - The HUD's capacitor gauge shows the pool, and comes up while a ship boosts ([HUD elements](hud-elements.md)).
 - `Constructs/BoostChargeTest` checks what boost takes from the pool and how the reactor takes over, and logs how
   long each ship kind boosts on a full one.
