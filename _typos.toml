@@ -11,6 +11,9 @@ extend-exclude = [
     "script/jit/",
     # Syllables the name generator combines.
     "res/grammar/",
+    "script/Config/Gen/Rulesets/Names/Tongues.lua",
+    # Words that no made-up name may be.
+    "script/Shared/Names/Unfit.lua",
     "*.svg",
 ]
 
@@ -29,6 +32,8 @@ mis = "mis"
 varn = "varn"
 # An author, as cited: Messager et al. 2016.
 messager = "messager"
+# An author, as cited: O'Leary, on naming languages.
+leary = "leary"
 # An author, whose filter PNG has.
 paeth = "paeth"
 # Short variable names.
