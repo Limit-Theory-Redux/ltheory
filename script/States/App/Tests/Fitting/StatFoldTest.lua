@@ -69,6 +69,7 @@ local AS_BUILT = {
     MiningBarge = { 1600, 45, 0, 0, 4, 6, 0 }, Freighter = { 1900, 50, 0, 0, 1.5, 6, 0 },
     IndustryShip = { 3000, 65, 0, 0, 1.5, 6, 3 }, Tanker = { 3150, 65, 0, 0, 1.5, 6, 0 },
     ContainerShip = { 4200, 80, 0, 0, 1.5, 6, 0 }, BulkFreighter = { 5000, 90, 0, 0, 1.5, 6, 0 },
+    ExpeditionShip = { 1900, 50, 0, 0, 1.5, 6, 3 },
 }
 local TORQUES = { torquePitch = "pitch", torqueYaw = "yaw", torqueRoll = "roll" }
 
