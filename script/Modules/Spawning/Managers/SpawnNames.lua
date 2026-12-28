@@ -2,13 +2,14 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 
 -- Design: doc/script/spawning.md ("Names")
 
----What the spawner calls its stations and civilian ships: a word in their people's tongue (`NameCulture`) and
----their kind, "Shodau Refinery" and "Hauler Veshka", so a name always tells what the thing is. The people are
----those of the owner's realm; whoever has no realm in the history (an independent, marauders, the player) is
----called as people of the system are: by its holder's tongue, or one of the system's own.
+---What the spawner calls its stations and ships (`NameCulture`): a name as their people give them and their kind,
+---"Cold Harbour Refinery" and "Hauler Patient Heron", so a name always tells what the thing is. The people are those
+---of the owner's realm; whoever has no realm in the history (an independent, marauders, the player) is called as
+---people of the system are: by its holder's tongue, or one of the system's own. Of the warships the large ones have
+---names; the others, that fly in groups, go by their number.
 ---
----The word comes from the system and the thing's number ("Refinery 1") alone, so a system names the same things
----the same way each time it is made, and no draw of the spawner's own is used up. No word is given twice while
+---The name comes from the system and the thing's number ("Refinery 1") alone, so a system names the same things
+---the same way each time it is made, and no draw of the spawner's own is used up. No name is given twice while
 ---a system lasts. The number stays the thing's first name (`NameComponent:getFirstName`), by which saves key it.
 ---
 ---Without a history nobody has a tongue: the number is the name.
@@ -44,10 +45,10 @@ function SpawnNames.cultureFor(spawner, owner)
     realm = realm or system and system.owner and model.factions[system.owner]
     if realm and realm.culture then return realm.culture, systemId end
     local NameCulture = require("Shared.History.NameCulture")
-    return NameCulture(rngOf("tongue/" .. systemId)), systemId
+    return NameCulture(rngOf("tongue/" .. systemId), nil, model.naming == nil), systemId
 end
 
----The words that name something in the scene already: every word of every name but its kind and number.
+---What names something in the scene already: every whole name, and every word of one.
 ---@param spawner SpawnerSystem
 ---@return table<string, boolean>
 local function takenBy(spawner)
@@ -55,31 +56,49 @@ local function takenBy(spawner)
     local taken = {}
     for _, list in ipairs({ spawner.stations, spawner.sites, spawner.agents }) do
         for _, entry in ipairs(list) do
-            for word in (entry.name or ""):gmatch("%a+") do taken[word:lower()] = true end
+            local name = (entry.name or ""):lower()
+            taken[name] = true
+            for word in name:gmatch("%a+") do taken[word] = true end
         end
     end
     spawner.namesTaken = taken
     return taken
 end
 
----A word for the thing numbered `numbered` that names nothing else here; nil without a history.
+---A name for the thing numbered `numbered` that names nothing else here; nil without a history.
 ---@param spawner SpawnerSystem
 ---@param numbered string "Refinery 1"
 ---@param owner Entity|nil
----@return string|nil
-function SpawnNames.wordFor(spawner, numbered, owner)
+---@param whole string The thing's name, %s its own ("%s Refinery")
+---@param make fun(culture: NameCulture, rng: RNG, taken: fun(name: string): boolean): string|nil
+---@return string|nil whole
+local function nameFor(spawner, numbered, owner, whole, make)
     local culture, systemId = SpawnNames.cultureFor(spawner, owner)
     if not culture then return nil end
     local taken = takenBy(spawner)
     local rng = rngOf(systemId .. "/" .. numbered)
-    local word
-    for try = 1, TRIES do
-        word = culture:word(rng, try > TRIES / 2 and 3 or 2)
-        if not taken[word:lower()] then break end
+    local own
+    if culture.tongue then
+        -- One word may name one thing alone; of longer names each may share its words with others.
+        own = make(culture, rng, function(name)
+            return taken[whole:format(name):lower()] or not name:find(" ", 1, true) and taken[name:lower()] or false
+        end)
     end
-    taken[word:lower()] = true
-    return word
+    if not own then
+        for try = 1, TRIES do
+            own = culture:word(rng, try > TRIES / 2 and 3 or 2)
+            if not taken[own:lower()] then break end
+        end
+    end
+    local name = whole:format(own)
+    taken[own:lower()], taken[name:lower()] = true, true
+    return name
 end
+
+---A kind's name as it is read: "Bulk Freighter".
+---@param kindName string
+---@return string
+local function spaced(kindName) return (kindName:gsub("(%l)(%u)", "%1 %2")) end
 
 ---@param spawner SpawnerSystem
 ---@param numbered string
@@ -87,18 +106,21 @@ end
 ---@param owner Entity|nil
 ---@return string
 function SpawnNames.station(spawner, numbered, kindName, owner)
-    local word = SpawnNames.wordFor(spawner, numbered, owner)
-    return word and word .. " " .. kindName or numbered
+    return nameFor(spawner, numbered, owner, "%s " .. kindName, function(culture, rng, taken)
+        return culture:stationName(rng, taken)
+    end) or numbered
 end
 
 ---@param spawner SpawnerSystem
 ---@param numbered string
 ---@param kindName string "Hauler"
 ---@param owner Entity|nil
+---@param isWarship boolean|nil
 ---@return string
-function SpawnNames.ship(spawner, numbered, kindName, owner)
-    local word = SpawnNames.wordFor(spawner, numbered, owner)
-    return word and kindName .. " " .. word or numbered
+function SpawnNames.ship(spawner, numbered, kindName, owner, isWarship)
+    return nameFor(spawner, numbered, owner, spaced(kindName) .. " %s", function(culture, rng, taken)
+        return culture:shipName(rng, kindName, isWarship or false, taken)
+    end) or numbered
 end
 
 ---Names an entity, keeping its number as its first name.

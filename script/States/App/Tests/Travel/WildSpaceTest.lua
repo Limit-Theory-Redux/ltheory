@@ -6,6 +6,7 @@
 -- - a new pair of gates opens once its goods are there and its time is over, and doesn't fall into ruin;
 -- - a system without a way out has a beacon to go home to, and one with a way none;
 -- - an unsettled system is seeded without a single faction;
+-- - an expedition's guards fly in the wing of its ship, whose order to jump came first;
 -- - a loaded game finds an expedition's ship again with its guards.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/travel-and-weather.md
 --
@@ -177,6 +178,65 @@ function WildSpaceTest:beacons()
     self:check(Expeditions:beacon() == nil, "where there is a way, none is needed")
 end
 
+---Calls `run` with some functions of some objects replaced.
+---@param stands table[] { object, { name = function } } each
+---@param run fun()
+local function with(stands, run)
+    local kept = {}
+    for i, stand in ipairs(stands) do
+        kept[i] = {}
+        for name, fn in pairs(stand[2]) do kept[i][name], stand[1][name] = rawget(stand[1], name), fn end
+    end
+    run()
+    for i, stand in ipairs(stands) do
+        for name in pairs(stand[2]) do stand[1][name] = kept[i][name] end
+    end
+end
+
+---An expedition's ships as they come up at the system's edge: the guards are in the wing of the ship that jumps.
+function WildSpaceTest:setsOut()
+    local Registry = require("Core.ECS.Registry")
+    local Entity = require("Core.ECS.Entity")
+    local Economy = require("Modules.Economy.Components")
+    local Formations = require("Modules.Formations.Components")
+    local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+    local Expeditions = require("Modules.Travel.Systems.ExpeditionSystem")
+    local leader, made, ordered = Entity.Create("Leader"), {}, false
+    -- `expeditions` had none of them come up.
+    Expeditions.appear = nil
+    Expeditions:clear()
+    local function edge() return Position(0, 0, 0), Vec3d(1, 0, 0) end
+    Expeditions:setGame({ galaxySystem = 1, systemEdgeToward = edge })
+    local spawner = { startPending = function() end, spawnAgent = function()
+        made[#made + 1] = Entity.Create("Ship " .. #made + 1, Economy.Ownership(leader.id), Economy.EconomyAgent())
+        return made[#made]
+    end }
+    local drives = { isNextDoor = function() return true end, begin = function() return false end }
+    local function entryOf() return { leader = leader } end
+    local function canTake() return nil end
+    -- What an order does to a wing the ship is in (`AgentCommands:stopWork`).
+    local function issue(_, ship)
+        ordered = true
+        FormationSystem:leave(ship)
+    end
+    with({
+        { require("Modules.Spawning.Systems.SpawnerSystem"), spawner },
+        { require("Modules.People.Managers.PeopleManager"), { commandOf = function() return {} end } },
+        { require("Modules.Economy.Managers.AgentCommands"), { canTake = canTake, issue = issue } },
+        { require("Modules.Convoys.Systems.ConvoySystem"), { entryOf = entryOf } },
+        { require("Modules.Travel.Systems.WormholeDriveSystem"), drives },
+    }, function() Expeditions:appear({ id = 1, began = 0, work = { system = 7 } }, 0) end)
+    local wing = made[1] and FormationSystem:formationOf(made[1])
+    local members = wing and wing:get(Formations.Formation):getMembers() or {}
+    self:check(ordered and #made == 1 + Config.game.expeditions.guards, "the ship is ordered to jump")
+    self:check(#made > 0 and #members == #made and members[1] == made[1].id, "and leads its guards in its wing (%d)",
+        #members)
+    if wing then FormationSystem:disband(wing) end
+    for _, ship in ipairs(made) do Registry:destroyEntity(ship) end
+    Registry:destroyEntity(leader)
+    Expeditions:clear()
+end
+
 ---The ships of an expedition that a loaded game brings back: the one that charges, and its guards.
 function WildSpaceTest:guards()
     local Registry = require("Core.ECS.Registry")
@@ -211,6 +271,7 @@ function WildSpaceTest:onInit()
     self:expeditions()
     self:building()
     self:beacons()
+    self:setsOut()
     self:guards()
     Log.Info("WildSpaceTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

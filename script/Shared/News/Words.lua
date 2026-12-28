@@ -1,3 +1,5 @@
+local NameCulture = require("Shared.History.NameCulture")
+
 -- Design: doc/script/news.md ("The text program")
 
 ---The small grammar of the news: numbers, years, lists and names the way people say them.
@@ -112,18 +114,18 @@ function Words.bare(name) return (name:gsub("^the ", "")) end
 ---A realm's own name, without its kind: "Hapha" of the Hapha Union.
 ---@param name string
 ---@return string
-function Words.stem(name) return (Words.bare(name):gsub(" %S+$", "")) end
+function Words.stem(name) return (NameCulture.parts(name)) end
 
 ---What kind of realm it calls itself: "Union".
 ---@param name string
 ---@return string
-function Words.kind(name) return name:match("(%S+)$") end
+function Words.kind(name) return (select(2, NameCulture.parts(name))) end
 
-local LEADERS = { Throne = "monarch", Freehold = "chief", Syndicate = "chief", Directorate = "chief" }
+local LEADERS = { Kingdom = "monarch", Marauders = "chief", TradingGuild = "chief", Corporation = "chief" }
 ---What the leader of a realm is called, by the realm's kind.
 ---@param realm string The realm's name
 ---@return string
-function Words.leader(realm) return LEADERS[Words.kind(realm)] or "ruler" end
+function Words.leader(realm) return LEADERS[NameCulture.KindOfPolity[Words.kind(realm)]] or "ruler" end
 
 local GOODS = { goods = "manufactured goods" }
 ---A good of the galaxy's markets, as people call it.

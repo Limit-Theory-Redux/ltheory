@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local TraitDefs = require("Shared.Definitions.TraitDefs")
-local Words = require("Shared.Generation.Words")
+local NameCulture = require("Shared.History.NameCulture")
+local NameRandom = require("Shared.Names.NameRandom")
 local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
 local Lawlessness = require("Shared.Law.Lawlessness")
 local LifeEvents = require("Shared.Definitions.LifeEventDefs")
@@ -46,20 +47,18 @@ function PeopleManager:registerCommandComponent(componentType)
     commandComponents[#commandComponents + 1] = componentType
 end
 
----A name of a few syllables, capitalised.
----@param rng RNG
----@param maxLength integer
----@return string
-local function word(rng, maxLength)
-    local name = Words.genName(rng):lower()
-    if #name > maxLength then name = name:sub(1, maxLength) end
-    return name:sub(1, 1):upper() .. name:sub(2)
-end
+-- The peoples whose names someone of no known people may have, made when first asked for.
+local PEOPLES = 16
+---@type table<integer, NameCulture>
+local peoples = {}
 
+---A name as one of a few peoples would give it, for someone of no people the history knows.
 ---@param rng RNG
 ---@return string givenName, string familyName
 function PeopleManager:nameFor(rng)
-    return word(rng, 7), word(rng, 9)
+    local i = rng:getInt(1, PEOPLES)
+    peoples[i] = peoples[i] or NameCulture(NameRandom.of("people/" .. i))
+    return peoples[i]:personName(rng)
 end
 
 ---The naming rules (`NameCulture`) people of a system are called by: those of the realm that holds it. Nil for a

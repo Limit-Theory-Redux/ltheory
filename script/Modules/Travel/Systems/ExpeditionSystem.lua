@@ -294,12 +294,6 @@ function ExpeditionSystem:appear(expedition, now)
     end
     spawner():startPending()
     local leader, ids = ships[1], {}
-    local wing = commands():wingOf(leader)
-    for i, ship in ipairs(ships) do
-        ids[i] = ship.id
-        if i > 1 then FormationSystem:join(wing, ship) end
-    end
-    self.ships[expedition.id] = ids
     local agent = PeopleManager:commandOf(leader, Economy.EconomyAgent)
     if agent and not commands():canTake(leader, "jump", to) then
         commands():issue(leader, agent, "jump", to)
@@ -307,6 +301,13 @@ function ExpeditionSystem:appear(expedition, now)
             leader:get(Travel.WormholeDrive).charge = math.max(0, now - expedition.began)
         end
     end
+    -- An order takes a ship out of its wing: the guards join once it has it.
+    local wing = commands():wingOf(leader)
+    for i, ship in ipairs(ships) do
+        ids[i] = ship.id
+        if i > 1 then FormationSystem:join(wing, ship) end
+    end
+    self.ships[expedition.id] = ids
 end
 
 ---Takes an expedition's ships out of the scene.
