@@ -195,8 +195,14 @@ function PlayerDeeds:data(entityId, itemKey)
         if a.station ~= b.station then return tostring(a.station) < tostring(b.station) end
         return tostring(a.item) < tostring(b.item)
     end)
-    return { deeds = self.deeds, fight = self.fights.fight, lastId = self.fights.lastId, now = SimClock:now(),
-        short = short }
+    -- The clock starts again with the program: the fight's last loss is kept as seconds from now.
+    local fight = nil
+    if self.fights.fight then
+        fight = {}
+        for k, v in pairs(self.fights.fight) do fight[k] = v end
+        fight.on = (fight.on or 0) - SimClock:now()
+    end
+    return { deeds = self.deeds, fight = fight, lastId = self.fights.lastId, short = short }
 end
 
 ---@param data table
@@ -206,8 +212,8 @@ function PlayerDeeds:load(data, entityId, itemId)
     self:clear()
     self.deeds = data.deeds or {}
     self.fights = { fight = data.fight, lastId = data.lastId or 0 }
-    -- The clock starts again with the program.
-    if data.fight then data.fight.on = SimClock:now() - ((data.now or 0) - (data.fight.on or 0)) end
+    -- (Older saves keep the clock beside it, `now`.)
+    if data.fight then data.fight.on = SimClock:now() + (data.fight.on or 0) - (data.now or 0) end
     for _, s in ipairs(data.short or {}) do
         local id, item = entityId(s.station), itemId(s.item)
         if id and item then
