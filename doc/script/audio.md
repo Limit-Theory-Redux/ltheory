@@ -52,7 +52,7 @@ voice adds to the far rumble instead.
 
 | Sound | Follows |
 |---|---|
-| engine | thrust, boost, speed and turning: power opens the sound's highs, its pitch hardly moves |
+| engine | thrust, the boost the ship gets, speed and turning: power opens the sound's highs, its pitch hardly moves |
 | hull groaning | a full load that comes suddenly |
 | travel drive | `JumpEvents`: the charge, the launch, the run, the arrival; also in a gate's lane |
 | others' engines and jumps | the few ships nearest to the ear, counted in their own size |

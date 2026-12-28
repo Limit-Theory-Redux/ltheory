@@ -4,6 +4,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents      = require("Modules.Core.Components")
 local Economy             = require("Modules.Economy.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
+local BoostCharge         = require("Modules.Constructs.Managers.BoostCharge")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local PlayerManager       = require("Modules.Player.Managers.PlayerManager")
 local PlayerStance        = require("Modules.Player.Managers.PlayerStance")
@@ -226,6 +227,7 @@ function SoundSystem:readShip(ship, body)
         local side = math.max(math.abs(input:getThrustRight()), math.abs(input:getThrustUp())) * 0.6
         state.thrust = math.min(1, math.max(math.abs(input:getThrustForward()), side))
         state.boost = state.thrust > 0.05 and Math.Clamp01(input:getBoost()) or 0
+        if state.boost > 0 then state.boost = state.boost * BoostCharge.shareOf(ship) end
     else
         state.thrust, state.boost = 0, 0
     end

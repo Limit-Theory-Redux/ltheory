@@ -5,7 +5,8 @@ without drawing.
 - Full boost runs every kind's full pool dry in the same time, whatever its size; less throttle takes less, and
   engines that add more thrust take more. The pool doesn't recharge meanwhile, and does at its full rate once
   boost is let go.
-- Once the pool is empty, boost fades out, and starts again when a part of the pool is back, not before.
+- Once the pool is empty, boost fades out, and its sound with it, and starts again when a part of the pool is
+  back, not before.
 - Boost that the pool feeds is no load on the reactor, and a shortage doesn't cut it; the ship still gives off the
   heat of it and is louder for it.
 - Guns and boost draw on one pool: firing while it boosts, a ship runs dry sooner; one that ran it dry can't fire;
@@ -24,6 +25,7 @@ local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local SoundSystem = require("Modules.Audio.Systems.SoundSystem")
 local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
 local BoostCharge = require("Modules.Constructs.Managers.BoostCharge")
 local ConstructManager = require("Modules.Constructs.Managers.ConstructManager")
@@ -162,6 +164,15 @@ local function charged(ship) return ship.capacitor:getChargeShare() end
 ---@param ship BoostTestShip
 local function falters(ship) return BoostCharge.shareOf(ship.entity) < 1 end
 
+---How strong the boost of a ship sounds, were it the player's.
+---@param ship BoostTestShip
+---@return number 0 to 1
+local function heard(ship)
+    ---@diagnostic disable-next-line: invisible
+    SoundSystem:readShip(ship.entity, ship.body)
+    return SoundSystem.state.boost
+end
+
 ---@param ship BoostTestShip
 ---@param moduleType string
 ---@return ShipModule[]
@@ -267,14 +278,16 @@ function BoostChargeTest:checkFade()
     local ship = self:build("Fighter")
     fill(ship, 0.02)
     self:fly(ship, { boost = 1 }, function() return falters(ship) end)
-    local last, falls, most = BoostCharge.shareOf(ship.entity), true, 0
+    local last, falls, most, off = BoostCharge.shareOf(ship.entity), true, 0, 0
     local fades = self:fly(ship, { boost = 1 }, function()
         local share = BoostCharge.shareOf(ship.entity)
         falls, most, last = falls and share < last, math.max(most, last - share), share
+        off = math.max(off, math.abs(heard(ship) - share))
         return share == 0
     end)
     self:check(falls and near(fades, Boost.fadeS, SLACK_S) and most <= STEP_S / Boost.fadeS + 1e-9,
         "boost fades out bit by bit: over %.2f s, at most %.3f a step", fades, most)
+    self:check(off < 1e-6 and heard(ship) == 0, "its sound fades with it, down to nothing: %.3f off", off)
     self:check(charged(ship) <= 0.05, "with the pool empty until then: %.3f", charged(ship))
     local left = 0
     self:fly(ship, { boost = 1 }, function()
@@ -393,7 +406,8 @@ function BoostChargeTest:checkWithout()
     for _, capacitor in ipairs(modulesOf(ship, "capacitor")) do capacitor.health.current = 0 end
     ShipFit.refresh(ship.entity)
     self:flyFor(ship, { boost = 1 }, Boost.poolS + 2)
-    self:check(BoostCharge.shareOf(ship.entity) == 1, "with a broken capacitor it goes on boosting")
+    self:check(BoostCharge.shareOf(ship.entity) == 1 and heard(ship) == 1,
+        "with a broken capacitor it goes on boosting, and is heard to")
     self:check(ship.power:getLoad() > flying + 1, "on its reactor: %.2f MW, %.2f flying", ship.power:getLoad(), flying)
     self:remove(ship)
 end
