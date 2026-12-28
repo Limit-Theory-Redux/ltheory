@@ -244,7 +244,7 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices), with the light a storm's discharge gives its gas at the qualities without `Fog.strike` |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds. While `Fog.strike` runs, this and `Fog.segment` run once more after the composite, with that light, for the translucent things drawn later (`accumulateFog`) |
-| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the clouds' and storms' detail the grid can't hold (marched at the pixel's size and at the froxel's, the difference; the clouds' light dimmed colour by colour), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
+| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the clouds' and storms' detail the grid can't hold (marched at the pixel's size and at the froxel's, the difference; the clouds' light dimmed colour by colour), with the distance it lies at (`dist`, R32F) |
 | `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, at `detailScale`) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood; marched sparsely, the three pixels of each 2x2 not marched keep their history): what the composite reads |
 | `Fog.strike`, `Fog.strikeApply` | `light/fog_strike`, `light/fog_strike_apply` | `strike` (RGBA16F, the size of `march`), then the picture | Only while a storm's discharge flashes, at the qualities with a detail march, after the composite: its light on the gas, marched without jitter and never blended over the frames, then added to the picture with an upsample by depth |
 
@@ -349,7 +349,7 @@ again before its own.
 | `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
 | `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons: one instanced draw, a quad a light |
 | `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, dust clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
-| `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth |
+| `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth; the backdrop's terms from the grid's `sky` at the pixel itself |
 
 After the alpha pass come the god rays, still before bloom:
 

@@ -24,14 +24,8 @@
    haze alone would. The haze veils a storm, and its detail, as it veils a surface
    (light/fog_fill).
 
-   It also hands the composite the backdrop's terms from the grid's sky atlas, so
-   the composite needs one texture for both:
-
-   outColor, a surface: rgb the light the detail adds (or takes away), a what the
+   outColor: rgb the light the detail adds (or takes away), a what the
              detail lets through against the grid's nebulae (a ratio)
-   outColor, the backdrop: rgb the same, less the nebula's colour the haze added
-             (the backdrop is the nebula itself); a times what all but the haze
-             let through
    outDist:  r how far along the ray the detail lies (its light's mean), for
              light/fog_detail_resolve to find it in the frame before
 ----------------------------------------------------------------------------- */
@@ -47,7 +41,7 @@ layout(std140) uniform Params {
     int steps;            // samples through the span of all of them (the fog quality's, up to 28; 0: none)
     vec3 lightColor;
     int blobCount;
-    vec4 grid;            // xy froxels across the screen (the sky atlas's tiles), z the frame
+    vec4 grid;            // xy froxels across the screen, z the frame
                           // (0..63: where along each step it marches), w this pass's pixels down
     vec4 nebulaOrigin;    // xyz the eye in the nebulae's large forms (cells), w world units per cell
     vec4 nebulaDetail;    // xyz the eye in their fine filaments (cells), w world units per cell
@@ -101,7 +95,6 @@ layout(std140) uniform Params {
 
 #group 3
 uniform sampler2D texDepth;   // linear depth
-uniform sampler2D texSky;     // light/fog_integrate's outSky
 uniform sampler3D fogNoise;   // fragment/gen/fog_noise
 uniform sampler3D dustDensity;    // fragment/gen/dust_cloud
 uniform sampler3D dustLight;      // fragment/gen/dust_cloud_light
@@ -443,14 +436,6 @@ void main() {
     ratio *= exp(-min(tau, bandMaxDepth));
   }
 
-  if (backdrop) {
-    // The grid's last slice at this pixel: the haze's share of the nebula's colour,
-    // and what all but the haze let through
-    vec2 cells = grid.xy;
-    vec2 sky = textureLod(texSky, fogGridAtlasUV(at, fogGridSlices - 1, cells), 0.0).xy;
-    dS -= spaceFogColor(V) * sky.x;
-    ratio *= sky.y;
-  }
   outColor = vec4(dS, ratio);
   // No detail: where the surface is, or the backdrop (far enough to move only as the view turns)
   outDist = vec4(wSum > 0.0 ? wtSum / wSum : (backdrop ? 1e7 : depth), 0.0, 0.0, 0.0);

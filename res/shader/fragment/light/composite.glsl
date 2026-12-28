@@ -18,7 +18,8 @@ layout(std140) uniform Params {
 uniform sampler2D texAlbedo;
 uniform sampler2D texDepth;
 uniform sampler2D texLighting;  // the light passes' radiance: each surface's albedo already lit
-uniform sampler2D texDetail;    // light/fog_detail: the nebulae's detail and the backdrop's terms (downsampled)
+uniform sampler2D texDetail;    // light/fog_detail: the nebulae's detail (downsampled)
+uniform sampler2D texSky;       // light/fog_integrate's outSky: the backdrop's terms
 
 const float ambientLightingScale = 1;
 
@@ -78,9 +79,12 @@ void main() {
   } else {
     // The backdrop is the nebula itself: the haze softens it (spaceSkyHaze)
     // instead of hiding it; the clouds and storms in front of it hide it, and
-    // everything adds its light (light/fog_detail took the haze's nebula colour
-    // back out of it).
+    // everything adds its light (fogBackdropDetail takes the haze's nebula colour
+    // back out of it, at the pixel itself: between two rocks no texel of the detail
+    // may lie on the backdrop, and left in, that colour would light up the gap).
     vec3 V = normalize(worldDir);
+    vec2 cells = vec2(textureSize(texSky, 0)) / vec2(float(fogGridTilesX), float(fogGridTilesY));
+    detail = fogBackdropDetail(detail, textureLod(texSky, fogGridAtlasUV(uv, fogGridSlices - 1, cells), 0.0).xy, V);
     vec4 fog = fogAt(uv, fogGridFar);
     if (depth > 0.0) c = mix(c, spaceBackdropHaze(V), spaceSkyHaze);
     // What is not haze in front of it is dust, which lets red light through more than blue
