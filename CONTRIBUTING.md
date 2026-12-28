@@ -133,7 +133,7 @@ From a terminal in the directory of the checked-out repository, run:
 
 - `./build.sh`
 
-This will build the engine code and place it in the `bin` directory. `build.sh` is a helper script that does two things: runs `cargo build` then copies the binaries out of the `target` directory into `bin`. You can also run `./build.sh` with the `--debug` flag to disable optimizations and incorporate debug symbols, `--run-tests` to run unit tests, and `--licenses` to write the licenses of the libraries in the binaries to `bin/THIRD_PARTY_LICENSES.txt`, as releases do.
+This will build the engine code and place it in the `bin` directory. `build.sh` is a helper script that does two things: runs `cargo build` then copies the binaries out of the `target` directory into `bin`. You can also run `./build.sh` with the `--debug` flag to disable optimizations and incorporate debug symbols, `--run-tests` to run unit tests, and `--licenses` to write the licenses of the libraries in the binaries to `bin/THIRD_PARTY_LICENSES.txt`, as releases do. On Windows, the first build also downloads the shader compiler the game needs on DX12 (30 MB; see [Backends and shader compilers](doc/engine/renderer.md#backends-and-shader-compilers)).
 
 ## Running a Lua App
 

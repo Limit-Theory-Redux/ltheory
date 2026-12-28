@@ -11,6 +11,28 @@ function write_third_party_licenses {
     return 1
 }
 
+# Put DXC, Microsoft's shader compiler for DX12 (Windows x64), in the folder $1, with its licenses.
+function add_dxc {
+    local url="https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/dxc_2026_09_29.zip"
+    local sha256="ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1"
+    local zip
+    zip="target/dxc/$(basename "$url")"
+    if [[ ! -f "$zip" ]]; then
+        echo "Downloading $url"
+        mkdir -p target/dxc
+        curl --fail --location --silent --show-error --output "$zip" "$url"
+    fi
+    if ! echo "$sha256  $zip" | sha256sum --check --quiet; then
+        rm -f "$zip"
+        echo "The download of DXC is not the file it should be."
+        return 1
+    fi
+    # Windows' own tar reads zips. Git Bash's tar does not, and not every Git Bash has unzip.
+    local tar="$SYSTEMROOT/System32/tar.exe"
+    "$tar" -xf "$zip" -C "$1" --strip-components 2 "bin/x64/dxcompiler.dll"
+    "$tar" -xOf "$zip" "LICEN*.txt" > "$1/DXC_LICENSES.txt"
+}
+
 # Create a macOS app bundle in the 'bin' directory from the binaries there. This also works on Linux.
 function create_app_bundle {
     echo "Creating app bundle './bin/Limit Theory Redux.app'"
