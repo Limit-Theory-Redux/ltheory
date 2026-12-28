@@ -84,8 +84,9 @@ local RAID_S = 3600
 local SHOT_FRAMES = 45
 -- Simulated seconds a phase may take.
 local PHASE_S = 90
--- The port may be in a rock: the wait for its lane, then the glide in (`DockingSystem.maxCaveGlideS`).
+-- The port may be in a rock: docking and undocking wait for its lane, then glide (`DockingSystem.maxCaveGlideS`).
 local PORT_S = 480
+local LIMIT_S = { port = PORT_S, undock = PORT_S }
 -- How far off a rock's surface the ship mines it from, in metres.
 local MINE_GAP_M = 300
 -- How far off a find's site its picture is taken, in metres, and the simulated seconds its making may take.
@@ -279,7 +280,7 @@ function GuideTest:step()
         if self.frames >= SETTLE_FRAMES then self:begun() end
         return
     end
-    if MarketplaceSystem:now() - self.since > (phase == "port" and PORT_S or PHASE_S) then
+    if MarketplaceSystem:now() - self.since > (LIMIT_S[phase] or PHASE_S) then
         local kind, _, step, line = current()
         self:check(false, "phase %s ends in time (%s, %s: %s)", phase, tostring(kind), tostring(step), tostring(line))
         return self:finish()
