@@ -21,6 +21,7 @@ end)
 
 ---@class Registry
 ---@field entities table<EntityId, table<any, true>>
+---@field entityCount integer How many those are
 ---@field components table<any, ComponentStorage>
 
 ---@class Registry
@@ -70,14 +71,16 @@ function Entity:add(component)
     return (Registry.Instance:add(self, component))
 end
 
+---Its component of a type, nil without one. An entity destroyed has none left in any store, so asking for one also
+---tells whether it still exists.
 ---@generic T
 ---@param componentType T
 ---@return T|nil
 function Entity:get(componentType)
-    if not self:isValid() then
-        return nil
-    end
-    return (Registry.Instance:get(self, componentType))
+    -- JIT note: thousands of these run each frame, so the store is read here, with no calls in between.
+    local storage = Registry.Instance.components[componentType]
+    if not storage then return nil end
+    return storage.sparse[self.id]
 end
 
 ---@generic T
@@ -122,9 +125,12 @@ function Registry:clear()
     -- The handle of each live entity looked up so far (`handleOf`).
     self.handles = {}
     self.entities = {}
+    self.entityCount = 0
     SetLengthMetamethod(self.entities)
     self.components = {}
     SetLengthMetamethod(self.components)
+    -- The lists of `listOf`, by their types.
+    self.lists = {}
 
     Log.Info("Initialized Registry")
 end
@@ -139,6 +145,7 @@ function Registry:createEntity()
     local id = tonumber(Guid.Create())
     assert(id < MAX_EXACT_ID, "entity id is too large to be exact as a Lua number")
     self.entities[id] = {}
+    self.entityCount = self.entityCount + 1
     return (self:handleOf(id))
 end
 
@@ -239,6 +246,7 @@ function Registry:destroyEntity(entity, mode)
     end
 
     self.entities[entityId] = nil
+    self.entityCount = self.entityCount - 1
     self.handles[entityId] = nil
 
     -- Fire lifecycle hooks last: entity is already unreachable through the
@@ -259,6 +267,13 @@ end
 function Registry:changesOf(componentType)
     local storage = self.components[componentType]
     return storage, storage and storage.changes or 0
+end
+
+---Counts a change made in a component where it is (`changesOf`), for what is remembered of its type.
+---@param componentType any
+function Registry:noteChange(componentType)
+    local storage = self.components[componentType]
+    if storage then storage.changes = (storage.changes or 0) + 1 end
 end
 
 ---@param entity Entity
@@ -485,6 +500,35 @@ local function nextOfType(state)
     if id ~= nil then return state.registry:handleOf(id), comp end
 end
 
+-- JIT note: the loop over the other types in `nextOfTypes` breaks off the compiled code of the loop it is called from,
+-- so two types and three have a function of their own.
+local function nextOfTwo(state)
+    local sparse, second = state.sparse, state.second
+    local id, comp = next(sparse, state.id)
+    while id ~= nil do
+        local b = second[id]
+        if b ~= nil then
+            state.id = id
+            return state.registry:handleOf(id), comp, b
+        end
+        id, comp = next(sparse, id)
+    end
+end
+
+local function nextOfThree(state)
+    local sparse, second, third = state.sparse, state.second, state.third
+    local id, comp = next(sparse, state.id)
+    while id ~= nil do
+        local b = second[id]
+        local c = b ~= nil and third[id] or nil
+        if c ~= nil then
+            state.id = id
+            return state.registry:handleOf(id), comp, b, c
+        end
+        id, comp = next(sparse, id)
+    end
+end
+
 local function nextOfTypes(state)
     local sparse, others, found, n = state.sparse, state.others, state.found, state.n
     while true do
@@ -501,8 +545,6 @@ local function nextOfTypes(state)
             found[i] = c
         end
         if hasAll then
-            if n == 1 then return state.registry:handleOf(id), comp, found[1] end
-            if n == 2 then return state.registry:handleOf(id), comp, found[1], found[2] end
             return state.registry:handleOf(id), comp, table.unpack(found, 1, n)
         end
     end
@@ -519,6 +561,13 @@ function Registry:iterEntities(...)
     -- One type: its entities, in its storage's order (no coroutine).
     if count == 1 then return nextOfType, { registry = self, sparse = sparse, id = nil } end
     -- More: the entities of the first type that have all the others too.
+    if count <= 3 then
+        local _, secondType, thirdType = ...
+        local b, c = self.components[secondType], count == 3 and self.components[thirdType] or nil
+        if not b or count == 3 and not c then return nothing end
+        return c and nextOfThree or nextOfTwo,
+            { registry = self, sparse = sparse, id = nil, second = b.sparse, third = c and c.sparse }
+    end
     local others = {}
     for i = 2, count do
         local store = self.components[(select(i, ...))]
@@ -568,6 +617,51 @@ function Registry:arraysOf(componentType)
     return storage.dense, rawlen(storage.dense), storage.sparse
 end
 
+---@class EntityList
+---@field n integer
+---@field entities Entity[]
+---@field first Component[]
+---@field second Component[]
+---@field a integer The first type's count of changes when it was made
+---@field b integer The second's
+
+---The entities that have both of two types of components, one after the other in the order `view` gives the first
+---type's, kept until a component of one of the types is added or removed (`changesOf`): for a loop, each frame,
+---over the few of many that have the second. A list is not changed once made, so a loop may add and
+---remove entities; one removed meanwhile is still in the list it goes through.
+---@param firstType any
+---@param secondType any
+---@return integer n How many
+---@return Entity[] entities
+---@return Component[] first Their components of the first type
+---@return Component[] second And of the second
+function Registry:listOf(firstType, secondType)
+    local a, b = self.components[firstType], self.components[secondType]
+    if not a or not b then return 0, NONE, NONE, NONE end
+    local ofFirst = self.lists[firstType]
+    if not ofFirst then
+        ofFirst = {}
+        self.lists[firstType] = ofFirst
+    end
+    local list = ofFirst[secondType]
+    if list and list.a == a.changes and list.b == b.changes then
+        return list.n, list.entities, list.first, list.second
+    end
+    local n, entities, first, second = 0, {}, {}, {}
+    local dense, others = a.dense, b.sparse
+    for i = 1, rawlen(dense) do
+        local component = dense[i]
+        local id = component.entityId
+        local other = others[id]
+        if other ~= nil then
+            n = n + 1
+            entities[n], first[n], second[n] = self:handleOf(id), component, other
+        end
+    end
+    ofFirst[secondType] = { n = n, entities = entities, first = first, second = second, a = a.changes, b = b.changes }
+    return n, entities, first, second
+end
+
 ---@generic T
 ---@param componentType T
 ---@param callback fun(entity: Entity, component: T)
@@ -577,8 +671,9 @@ function Registry:each(componentType, callback)
     end
 end
 
+---@return integer count How many entities there are
 function Registry:getEntityCount()
-    return #self.entities
+    return self.entityCount
 end
 
 function Registry:getComponentCount()

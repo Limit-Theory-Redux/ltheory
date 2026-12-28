@@ -447,12 +447,14 @@ function TravelDriveSystem:update(dt, substeps)
     solverSubsteps = substeps or 1
     GravityWellSystem:refreshStations()
     local n = 0
-    for shipEntity, drive in Registry:iterEntities(ConstructComponents.TravelDrive) do
+    local count, ships, drives = Registry:listOf(ConstructComponents.TravelDrive, ConstructComponents.ControlInput)
+    for i = 1, count do
+        local ship, drive = ships[i], drives[i]
         if drive:getWing() then
             n = n + 1
-            carriedShips[n] = shipEntity
+            carriedShips[n] = ship
         else
-            updateShip(dt, shipEntity, drive)
+            updateShip(dt, ship, drive)
         end
     end
     for i = 1, n do

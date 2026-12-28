@@ -20,13 +20,20 @@ local ALIASES = {
     ["extra_large"] = "xl",
 }
 
+-- The size classes named so far, by what they were called.
+---@type table<any, string>
+local known = {}
+
 local function normalize(value)
     if value == nil then
         return nil
     end
+    local before = known[value]
+    if before then return before end
     local normalized = string.lower(tostring(value))
     normalized = ALIASES[normalized] or normalized
     assert(ORDER[normalized], "unknown weapon mount size class: " .. tostring(value))
+    known[value] = normalized
     return normalized
 end
 

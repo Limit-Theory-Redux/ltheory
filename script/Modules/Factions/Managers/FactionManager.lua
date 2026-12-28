@@ -4,6 +4,7 @@ local CoreEntities = require("Modules.Core.Entities")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Factions = require("Modules.Factions.Components")
 local FactionEntity = require("Modules.Factions.Entities.FactionEntity")
+local clearTable = require("table.clear")
 
 -- Design: doc/script/factions.md
 
@@ -134,6 +135,26 @@ local function factionOrOwner(entity)
     return nil, ownership and Registry:alive(ownership:getOwner()) or nil
 end
 
+-- The factions found so far, by the entity's id (false: it has none), and what they were found in: the registry's
+-- stores and their counts of changes. Whatever moves an entity to another faction changes one of the counts: a
+-- faction, a membership or an ownership added, replaced or removed (with its entity too), or set (`setOwner`,
+-- `setFaction`).
+---@type table<integer, Entity|false>
+local found = {}
+local foundIn, owned, members, factions
+
+---@return table<integer, Entity|false> found What still holds of it
+local function foundNow()
+    local _, ownedNow = Registry:changesOf(Economy.Ownership)
+    local _, membersNow = Registry:changesOf(Factions.FactionMembership)
+    local _, factionsNow = Registry:changesOf(Factions.Faction)
+    if ownedNow ~= owned or membersNow ~= members or factionsNow ~= factions or Registry.components ~= foundIn then
+        clearTable(found)
+        foundIn, owned, members, factions = Registry.components, ownedNow, membersNow, factionsNow
+    end
+    return found
+end
+
 ---The faction an entity belongs to: itself for a faction, its membership's for a player, its owner's
 ---for an owned ship or station.
 ---@param entityOrId Entity|integer|nil
@@ -141,11 +162,16 @@ end
 function FactionManager:factionOf(entityOrId)
     local entity = Registry:alive(entityOrId)
     if not entity then return nil end
+    local known = foundNow()
+    local before = known[entity.id]
+    if before == false then return nil end
+    if before and Registry:hasEntity(before) then return before end
     -- JIT note: a ship's player and the player's faction, step by step. A loop over so few steps never compiles,
     -- and keeps what calls it from compiling.
     local faction, owner = factionOrOwner(entity)
     if owner then faction, owner = factionOrOwner(owner) end
     if owner then faction = factionOrOwner(owner) end
+    known[entity.id] = faction or false
     return faction
 end
 
