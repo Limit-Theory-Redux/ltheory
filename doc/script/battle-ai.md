@@ -146,9 +146,9 @@ Group maneuvers (pincer, bracket, a wingman's cover) belong to the wings (phase 
 ### Breaking off
 
 A captain breaks off at a share of what the ship's hull and armor take together (`ShipFit.leftOf`): the doctrine's
-`retreatHull`, more for a cautious captain and at low morale, less for an aggressive one. So a warship with
-[plates](fitting.md#armor) leaves a fight as battered as one whose hull alone takes as much. A plate that breaks
-makes a ship no better off, and one taken out no longer counts.
+`retreatHull`, more for a cautious captain and at low morale, less for an aggressive one (`BreakOff`). So a
+warship with [plates](fitting.md#armor) leaves a fight as battered as one whose hull alone takes as much. A plate that
+breaks makes a ship no better off, and one taken out no longer counts.
 
 Out of fire the crew patches the hull, up to 80% (`patch`). The ship returns by its hull alone, as its crew mends no
 armor: at 1.8 times the share of its hull it had left when it broke off, or at that 80%. No captain breaks off with

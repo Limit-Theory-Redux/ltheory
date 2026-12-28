@@ -10,9 +10,9 @@
 ---- **times** in half turns: the seconds it takes to come about.
 ---
 ---Tactical maneuvers (`ManeuverDefs`: break turn and Split-S as `defend`, Immelmann, high yo-yo) are
----flown leg by leg to their end. Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
----ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
----`evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
+---flown leg by leg to their end. Maneuvers: `attack` flies through a point past the target with the nose
+---on it; `extend` flies out ahead, away from the target, to come back for another run; `turnIn` comes round
+---toward the target; `evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
 ---circles the target at the doctrine's range, nose or side to it, whichever has more guns on it;
 ---`backOff` opens to that range, guns on it;
 ---`bombRun` flies straight at the target, nose on it; `egress` flies straight out away from it;
