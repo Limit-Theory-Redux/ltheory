@@ -7,7 +7,7 @@ The menu's screens are full pages over the scene, in the look of the docked stat
 | Main menu | `Views/MainMenu/Main.lua` |
 | New Game, and its galaxy step | `Views/MainMenu/Newgame.lua`, `NewgameGalaxy.lua` |
 | Load Game, and in a game Save and Load | `Views/MainMenu/Loadgame.lua`, `Views/Gameplay/Saves.lua` |
-| Settings | `Views/MainMenu/Settings.lua`, its rows in `SettingsRows.lua` |
+| Settings | `Views/MainMenu/Settings.lua`, its rows in `SettingsRows.lua`, the HUD's in `SettingsHud*.lua` |
 | Credits | `Views/MainMenu/Credits.lua`, its names in `Config/Credits.lua` |
 | Pause menu | `Views/Gameplay/Paused.lua` |
 | Debug, with the [developer tools](dev-tools.md) on | `Views/Gameplay/Debug.lua`, its rows in `DebugRows.lua` |
@@ -28,7 +28,9 @@ All in `Components/MainMenu/Pages`.
 
 - `PageKit.page` is a whole page: give it functions that add the header's tabs, the body, the side column and the footer. It draws the rest and hands each of them the keys pressed this frame.
 - `PageKit.scenicList` is the scenic screens' list.
-- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help. A row may add a picture of what it changes under its help (`picture`, drawn by `Render/PicturePreview.lua`: the menu's sky, or a test
+- `MenuRows` is a page's settings as rows: a toggle, a choice, a slider, checks, a button or a control of its own. The arrow keys pick and change them, and the page shows the picked one's help. A list can keep its first rows above the scrolled ones (`pins`), and a row can carry more than a label and a
+  control: cells beside it, buttons of its own, a choice as joined buttons or one picked from its list alone.
+  A row may add a picture of what it changes under its help (`picture`, drawn by `Render/PicturePreview.lua`: the menu's sky, or a test
   scene of that sky and a few ships, finished with the post effects, grade and tone curve in force).
 - The screen setup (`Views/MainMenu/ScreenSetup`) shows once at a first start (`GameState.ui.screenSetupDue`), before
   the main menu, and from Settings > Graphics. Its two values fit the finished picture to the screen as it is

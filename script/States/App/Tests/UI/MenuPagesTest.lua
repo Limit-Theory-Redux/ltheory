@@ -3,8 +3,9 @@
 -- question before leaving it, Credits, and in a game the pause menu, its Settings and its saves. It also
 -- changes every setting through its row, and checks that each is saved to user.ini, read back from there and
 -- put back by Undo and by Reset, that the arrow keys, Enter and Escape do what the pages say, and that a pick
--- from a list by mouse does no more than pick, and that the screen setup walks its steps, keeps what was set
--- with Done and puts it back with Escape. Logs each failed check and ends with a failure exit code. The
+-- from a list by mouse does no more than pick, that the HUD's rows work by keys and a stray arrow leaves its
+-- preset alone, and that the screen setup walks its steps, keeps what was set with Done and puts it back with
+-- Escape. Logs each failed check and ends with a failure exit code. The
 -- player's settings are as before afterwards.
 --
 --   ./target/release/ltr UI/MenuPagesTest
@@ -25,6 +26,8 @@ local CreditsView     = require('UI.HmGui.Views.MainMenu.Credits')
 local ScreenSetupView = require('UI.HmGui.Views.MainMenu.ScreenSetup')
 local PageKit         = require('UI.HmGui.Components.MainMenu.Pages.PageKit')
 local SettingsRows    = require('UI.HmGui.Views.MainMenu.SettingsRows')
+local SettingsHud     = require('UI.HmGui.Views.MainMenu.SettingsHud')
+local HudProfile      = require('UI.HmGui.Components.Hud.HudProfile')
 local Style           = require('UI.HmGui.Views.Gameplay.Docked.Style')
 
 ---@class MenuPagesTest: LimitTheoryRedux
@@ -119,6 +122,11 @@ function MenuPagesTest:pictures(frame)
             SettingsView:setCategory(i)
         end)
     end
+    SettingsView:setCategory(2)
+    for i, name in ipairs({ "switching", "elements" }) do
+        self:picture(frame, "settings-hud-" .. name, function() SettingsView:setHudPage(i + 1) end)
+    end
+    SettingsView:setHudPage(1)
     self:picture(frame, "settings-search", function() SettingsView:search("blur") end)
     SettingsView:search("")
     SettingsView:setCategory(1)
@@ -421,6 +429,42 @@ function MenuPagesTest:game(frame)
         tostring(viewOf(UIPageGameplay)))
 end
 
+---Settings > HUD by keys: the preset, the popup time and the page switch are its first rows. Nothing is
+---saved: the profile and the popup time are put back.
+function MenuPagesTest:hud(frame)
+    local snapshot, popup, preset = HudProfile.snapshot(), GameState.ui.hudPopupTime, GameState.ui.hudPreset
+    show("Settings")()
+    SettingsView:setCategory(2)
+    wait(frame, 5)
+    tap(frame, Button.KeyboardRight)
+    tap(frame, Button.KeyboardLeft)
+    self:check(GameState.ui.hudPreset == preset and not HudProfile.differsFrom(snapshot),
+        "arrow keys leave the HUD preset alone")
+    tap(frame, Button.KeyboardSpace)
+    self:check(PageKit.hasList(), "Space opens the preset's list")
+    tap(frame, Button.KeyboardDown)
+    self:check(GameState.ui.hudPreset == preset, "moving in the list picks nothing yet")
+    tap(frame, Button.KeyboardEscape)
+    self:check(not PageKit.hasList() and GameState.ui.hudPreset == preset, "Escape closes it, and nothing changed")
+    tap(frame, Button.KeyboardDown)
+    tap(frame, popup < 15 and Button.KeyboardRight or Button.KeyboardLeft)
+    self:check(GameState.ui.hudPopupTime ~= popup, "the arrow keys change the popup time")
+    GameState.ui.hudPopupTime = popup
+    tap(frame, Button.KeyboardDown)
+    tap(frame, Button.KeyboardRight)
+    self:check(SettingsHud.list.picked.label == "Page", "the third row is the page switch")
+    local rules = HudProfile.auto()
+    tap(frame, Button.KeyboardDown)
+    self:check(SettingsHud.list.picked.label == "Switch modes by itself", "its right arrow shows Switching (%s)",
+        tostring(SettingsHud.list.picked.label))
+    tap(frame, rules and Button.KeyboardLeft or Button.KeyboardRight)
+    self:check(HudProfile.auto() ~= rules, "the arrow keys switch the rules off and on")
+    SettingsView:setHudPage(1)
+    HudProfile.restore(snapshot)
+    GameState.ui.hudPreset = preset
+    SettingsView:setCategory(1)
+end
+
 function MenuPagesTest:screenSetup(frame)
     local dark = GameState.render.screenDark
     local function open()
@@ -454,6 +498,7 @@ function MenuPagesTest:run(frame)
     wait(frame, 30)
     self:keys(frame)
     self:mouse(frame)
+    self:hud(frame)
     self:settings(frame)
     self:screenSetup(frame)
     local w, h = Window:width(), Window:height()

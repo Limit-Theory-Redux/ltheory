@@ -439,6 +439,8 @@ end
 
 ---What the news add to a save: the same world saved with them and without.
 function NewsGameTest:sizes()
+    -- (The first save or load declares the sections.)
+    SaveGame.loadSchemas()
     local section = SaveGame.sections.news
     local save = section.save
     local opts = { seed = GameSave.seedText(self.seed), info = { name = SLOT_WITHOUT, scenario = self.scenario.id,

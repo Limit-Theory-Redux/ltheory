@@ -16,6 +16,7 @@ local Health         = require('Modules.Core.Components').Health
 local Spawner        = require('Modules.Spawning.Systems.SpawnerSystem')
 local NamedPlaces    = require('Modules.Discovery.Managers.NamedPlaces')
 local LegendLore     = require('Modules.Discovery.Managers.LegendLore')
+local DiscoveryDefs  = require('Shared.Definitions.DiscoveryDefs')
 local Signal         = require('Modules.Discovery.Components').Signal
 local Cards          = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local LegendGame     = require('States.App.Tests.Support.LegendGame')
@@ -34,11 +35,12 @@ function PlayerLegendTest:deeds()
     return out
 end
 
----The kinds of the live system's lasting signals, by placement index.
+---The kinds of the live system's lasting signals, by placement index; without the first find, which comes after the
+---legends' and so moves on with each.
 local function places()
     local out = {}
     for _, signal in Registry:view(Signal) do
-        if signal.place then out[signal.place] = signal.kind end
+        if signal.place and signal.key ~= DiscoveryDefs.FirstFind then out[signal.place] = signal.kind end
     end
     return out
 end

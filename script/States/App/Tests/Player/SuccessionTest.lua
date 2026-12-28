@@ -46,6 +46,7 @@ local Guide             = require('Modules.Missions').Guide
 local ScanReads         = require('Modules.Sensors.Managers.ScanReads')
 local DamageChain       = require('Shared.Helpers.DamageChain')
 local DamageEvents      = require('Shared.Helpers.DamageEvents')
+local FrameScheduler    = require('Shared.Tools.FrameScheduler')
 local EntityPosition    = require('Shared.Helpers.EntityPosition')
 local ShipActions       = require('Input.ActionBindings.ShipActions')
 local Items             = require('Shared.Registries.Items')
@@ -430,7 +431,8 @@ end
 
 ---The page a new game starts from, with the field for the player's name.
 function SuccessionTest:testNewGamePage()
-    self:returnToMainMenu()
+    -- In one go, as the menu does it: in this coroutine it would pause with half the scene gone.
+    FrameScheduler:atOnce(function() self:returnToMainMenu() end)
     for _ = 1, 60 do coroutine.yield() end
     UIPageMainMenu:setView("Newgame")
     for _ = 1, 30 do coroutine.yield() end

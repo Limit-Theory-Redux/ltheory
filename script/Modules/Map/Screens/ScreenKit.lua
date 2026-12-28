@@ -24,6 +24,18 @@ function ScreenKit.button(overlay, x, y, w, h, title, look, action, size)
     overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = x, y = y, w = w, h = h, action = action }
 end
 
+---A plus or a minus before a line `h` high.
+---@param plus boolean
+function ScreenKit.sign(x, y, h, plus, color)
+    local k = MapStyle.scale
+    local long, thick = math.floor(9 * k), math.max(1, math.floor(2 * k))
+    local cy, tint = math.floor(y + h * 0.5), MapStyle.color(color)
+    DrawEx.SimpleRect(x, cy - math.floor(thick * 0.5), long, thick, tint)
+    if plus then
+        DrawEx.SimpleRect(x + math.floor((long - thick) * 0.5), cy - math.floor(long * 0.5), thick, long, tint)
+    end
+end
+
 ---A clickable area without a look of its own (a row to select).
 ---@param overlay MapOverlay
 function ScreenKit.hotspot(overlay, x, y, w, h, action)

@@ -3,6 +3,9 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 
 - The module catalogue and the slot rules (`ModuleTypeDefs`, `ModuleDesignDefs`, `SlotDefs`) check, and a
   module copies its design's numbers.
+- The first design of a type at a size is its plain one, which slots and ships as built get. From size m up there
+  are two or more of each size there is, of different makers, and none beats another in every number. A cargo
+  pod that holds more than another of its size weighs more.
 - Every module type and weapon mount says what it does and what a ship can't do without it, for the
   Loadout screen's card.
 - Broken data is refused, each problem named.
@@ -42,6 +45,7 @@ local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local HullClasses = require("Shared.Economy.HullClasses")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
 local ModuleDesignDefs = require("Shared.Definitions.ModuleDesignDefs")
@@ -55,6 +59,13 @@ local SEED = 5791
 -- long is 1, a T3 one of 180 m 3, a T6 one of 2 km 7. A dreadnought's shape makes it 7 or 8 (not checked). A Strike
 -- drone (scale 0.0018) is 36 m: 1.
 local SLOT_CLASS_BY_TIER = { [1] = 1, [3] = 3, [4] = 4, [5] = 5, [6] = 7 }
+
+-- The largest size of a module type without an XL one: no cloak hides a hull of 1 km, and four lasers of size l
+-- are plenty for an industry ship.
+local LARGEST = { cloak = "m", ["mining-laser"] = "l" }
+-- The numbers of a module that are better lower, besides what it draws, gives off and weighs.
+local LOWER = { scanTime = true, resolution = true, launchS = true, quietS = true, rebuildS = true, rechargeS = true,
+    price = true }
 
 function FittingTest:check(ok, what)
     if ok then
@@ -104,6 +115,90 @@ function FittingTest:checkData(data)
         "a module's name: " .. ShipModule.name(module))
     self:check(ShipModule.condition(ShipModule.create(shield, { health = shield.health / 4 })) == 0.25,
         "a module's condition follows its health")
+end
+
+---A design's numbers, each turned so that more is better; a mining laser's are its model's.
+---@param design ModuleDesign
+---@return table<string, number>
+local function figuresOf(design)
+    local figures = { health = design.health, idle = -design.power.idle, full = -design.power.full,
+        heat = -design.heat, mass = -design.mass, volume = -design.volume }
+    local laser = design.type == "mining-laser" and LaserDesigns.get(design.stats.model)
+    for name, value in pairs(laser or design.stats) do
+        if type(value) == "number" then figures[name] = LOWER[name] and -value or value end
+    end
+    return figures
+end
+
+---Whether nobody would pick `other` over `design`: it does the same, and is no better in any number.
+---@param design ModuleDesign
+---@param other ModuleDesign
+---@return boolean
+local function beats(design, other)
+    if design.stats.drones ~= other.stats.drones then return false end
+    local figures = figuresOf(design)
+    for name, value in pairs(figuresOf(other)) do
+        if value > figures[name] then return false end
+    end
+    return true
+end
+
+---The designs of a type and size, in the catalogue's order, and how many makers they have.
+---@return ModuleDesign[] designs
+---@return integer makers
+local function designsOf(data, typeId, size)
+    local list, seen, makers = {}, {}, 0
+    for _, id in ipairs(data.designOrder) do
+        local design = data.designs[id]
+        if design.type == typeId and design.size == size then
+            list[#list + 1] = design
+            if not seen[design.maker] then seen[design.maker], makers = true, makers + 1 end
+        end
+    end
+    return list, makers
+end
+
+---@param designs ModuleDesign[]
+---@return string[] Each design another one beats, and which
+local function beatenOf(designs)
+    local beaten = {}
+    for _, design in ipairs(designs) do
+        for _, other in ipairs(designs) do
+            if other ~= design and beats(design, other) then
+                beaten[#beaten + 1] = other.id .. " by " .. design.id
+            end
+        end
+    end
+    return beaten
+end
+
+---What there is to choose from of a type at a size.
+---@param data FittingTables
+---@param typeId string
+---@param size string
+function FittingTest:checkChoice(data, typeId, size)
+    local designs, makers = designsOf(data, typeId, size)
+    local rank, largest = FitRules.sizeRank(size), FitRules.sizeRank(LARGEST[typeId] or "xl")
+    local name, first = typeId .. " " .. size, designs[1] and designs[1].id or "none"
+    self:check(#designs == 0 or first:match("^%a+%-(%a+)$") == size, name .. ": its plain design first: " .. first)
+    if rank > largest then self:check(#designs == 0, name .. ": none that large") end
+    if rank == 1 or rank > largest then return end
+    self:check(#designs >= 2 and makers >= 2,
+        string.format("%s: a choice, of more than one maker: %d of %d", name, #designs, makers))
+    local beaten = beatenOf(designs)
+    self:check(#beaten == 0, name .. ": each is better at something: " .. table.concat(beaten, ", "))
+end
+
+---Of two cargo pods of a size, which cost the same, the one that holds more weighs more.
+function FittingTest:checkPods(data, size)
+    local pods = designsOf(data, "cargo-pod", size)
+    table.sort(pods, function(a, b) return a.mass < b.mass end)
+    for i = 2, #pods do
+        local less, more = pods[i - 1], pods[i]
+        self:check(less.mass < more.mass and less.stats.capacity < more.stats.capacity,
+            string.format("%s (%g at %g kg) holds and weighs less than %s (%g at %g kg)", less.id, less.stats.capacity,
+                less.mass, more.id, more.stats.capacity, more.mass))
+    end
 end
 
 ---What a player reads of a kind of module or mount: a sentence, and the end of "Without one: ...".
@@ -435,6 +530,10 @@ function FittingTest:onInit()
     self.passed, self.failures = 0, {}
     local data = FittingData.get()
     self:checkData(data)
+    for _, typeId in ipairs(data.typeOrder) do
+        for _, size in ipairs(FittingData.SIZES) do self:checkChoice(data, typeId, size) end
+    end
+    for _, size in ipairs(FittingData.SIZES) do self:checkPods(data, size) end
     self:checkTexts()
     self:checkGameDesigns(data)
     self:checkBrokenData()

@@ -3,7 +3,7 @@
 Settings > HUD's **Export** and **Import** buttons share a HUD as a file or as
 text. An export holds some of the [HUD profile](hud-profile.md)'s modes, each
 with its elements as the [layout editor](hud-layout-editor.md) and the
-elements table set them, and if asked the [rules](hud-rules.md) that switch
+element rows set them, and if asked the [rules](hud-rules.md) that switch
 between them. Importing adds them to your HUD, or replaces it.
 
 - `script/UI/HmGui/Components/Hud/HudShare.lua` exports, reads and imports.

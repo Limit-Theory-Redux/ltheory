@@ -1186,6 +1186,7 @@ function MapView:prepare(dt)
     self:updateTactical(dt)
     self.camera:update(dt, w, h)
     self:updateFarGalaxy(dt, w, h)
+    require("Modules.Diplomacy.Managers.SeatPicture").update()
     local shown = self:systemAlpha()
     self.inSystem = shown == 1
     local alpha, step = self.sysAlpha or shown, dt / SYSTEM_FADE

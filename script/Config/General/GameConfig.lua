@@ -425,6 +425,16 @@ Config.game = {
               rangeM = 2000, rate = 2.0, burnS = 14, rechargeS = 5 },
             { model = "MkIII", name = "Mining Laser Mk III", price = 45000,
               rangeM = 2600, rate = 3.2, burnS = 20, rechargeS = 4 },
+            -- For slots of size m, then of size l: each time one that cuts fast from close by, and one that
+            -- reaches far and hardly has to refill.
+            { model = "Quarry", name = "Quarry mining laser", price = 35000,
+              rangeM = 1800, rate = 5.0, burnS = 12, rechargeS = 6 },
+            { model = "Lance", name = "Lance mining laser", price = 45000,
+              rangeM = 3200, rate = 3.6, burnS = 24, rechargeS = 4 },
+            { model = "Strip", name = "Strip mining laser", price = 80000,
+              rangeM = 2200, rate = 10.0, burnS = 12, rechargeS = 6 },
+            { model = "Harpoon", name = "Harpoon mining laser", price = 100000,
+              rangeM = 4000, rate = 7.2, burnS = 24, rechargeS = 4 },
         },
         veinFloor = 0.35,
         veinCos = 0.85,

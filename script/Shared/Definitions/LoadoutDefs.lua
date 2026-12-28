@@ -69,7 +69,7 @@ local LoadoutDefs = {
         "dronebay-m-builder", "sensor-m", "comms-m",
     } },
 
-    -- What every station has besides its reactor, the largest there is of each, as far as it has free slots.
+    -- What every station has besides its reactor, as far as it has free slots.
     Station = { internal = { "shield-xl", "sensor-l", "computer-l", "comms-m" } },
 }
 

@@ -24,9 +24,9 @@ local SettingsHudElements = require("UI.HmGui.Views.MainMenu.SettingsHudElements
 local SettingsRows = require("UI.HmGui.Views.MainMenu.SettingsRows")
 
 -- The Settings screen: a category at a time, its settings as rows (`SettingsRows`) with what the picked
--- one is for beside them. The HUD's category is its own (`SettingsHud`: its modes, its elements and the
--- rules that switch its modes), and Controls lists the bindings. The search shows the rows of every
--- category that match.
+-- one is for beside them. The HUD's category makes its rows as it goes (`SettingsHud`: its modes, its
+-- elements and the rules that switch its modes), and Controls lists the bindings. The search shows the rows
+-- of every category that match.
 
 local C, F = Style.Color, Style.Font
 
@@ -34,6 +34,7 @@ local C, F = Style.Color, Style.Font
 ---@field name string
 ---@field rows MenuRow[]|nil
 ---@field list MenuRows|nil
+---@field search MenuRow[]|nil the rows the search looks through, where they aren't `rows`
 ---@field reset string|nil the `UserSettings.reset` group
 
 ---@param name string
@@ -47,7 +48,7 @@ end
 ---@type SettingsCategory[]
 local categories = {
     rowsCategory("Interface", SettingsRows.interface, "interface"),
-    { name = "HUD", reset = "hud" },
+    { name = "HUD", reset = "hud", list = SettingsHud.list, search = SettingsHud.searchRows },
     rowsCategory("Graphics", SettingsRows.graphics, "graphics"),
     rowsCategory("Audio", SettingsRows.audio, "audio"),
     { name = "Controls", rows = {}, list = MenuRows("settings-controls") },
@@ -146,9 +147,10 @@ local function searched()
     local text = searchText:lower()
     for _, category in ipairs(categories) do
         local heading = false
-        for _, row in ipairs(category.rows or {}) do
+        for _, row in ipairs(category.search or category.rows or {}) do
             local help = type(row.help) == "function" and row.help() or row.help or ""
-            if row.kind ~= "section" and ((row.label .. " " .. help):lower():find(text, 1, true)) then
+            local setting = row.kind ~= "section" and row.kind ~= "note"
+            if setting and (row.label .. " " .. help):lower():find(text, 1, true) then
                 if not heading then
                     heading = true
                     found[#found + 1] = { kind = "section", label = category.name }
@@ -338,56 +340,34 @@ local function header(keys)
     Gui:endContainer()
 end
 
-local hudTab = SettingsHud.tab()
-
----The HUD's category, scaled to the panel.
----@param width number
----@param height number
-local function hudBody(width, height)
-    local area = SettingsHud.AREA
-    local scale = math.min(width / area.w, height / area.h)
-    Gui:beginStackContainer()
-    Gui:setScale(scale)
-    Gui:setPosition(0, 0)
-    Gui:setFixedSize(width / scale, height / scale)
-    hudTab:render({
-        s = PageKit.context().s * scale, ox = (width / scale - area.w) / 2 - area.x, oy = -area.y,
-    })
-    Gui:endContainer()
-end
-
----The rows shown now, and what draws them; nil for a category without rows.
----@return MenuRows|nil list, MenuRow[]|nil rows
-local function shownRows()
-    if searching() then return searchList, searched() end
-    local category = categories[picked]
-    return category.list, category.rows
+---The list that draws the rows shown: the picked category's, or the search's.
+---@return MenuRows
+local function shownList()
+    if searching() then return searchList end
+    return categories[picked].list
 end
 
 ---@param width number
 ---@param height number
 ---@param keys PageKeys
 local function body(width, height, keys)
-    local list, rows = shownRows()
-    if list and #rows == 0 then
-        PageKit.about(width, "Nothing found", "No setting has “" .. searchText .. "” in its name or its text.")
-    elseif list then
-        if rows == CONTROLS.rows then Style.columnHeads(KEY_COLUMNS, 20) end
-        list:draw(rows, keys)
-    else
-        hudBody(width, height)
+    local list, rows = shownList(), categories[picked].rows
+    if searching() then
+        rows = searched()
+    elseif categories[picked] == HUD then
+        rows = SettingsHud.rows(width)
     end
+    if #rows == 0 then
+        PageKit.about(width, "Nothing found", "No setting has “" .. searchText .. "” in its name or its text.")
+        return
+    end
+    if rows == CONTROLS.rows then Style.columnHeads(KEY_COLUMNS, 20) end
+    list:draw(rows, keys)
 end
 
 ---@param width number
 local function side(width)
-    local list = shownRows()
-    if list then list:help(width) end
-end
-
----@return number
-local function sideWidth()
-    return shownRows() and 560 or 0
+    shownList():help(width)
 end
 
 ---@param keys PageKeys
@@ -399,6 +379,7 @@ local function footer(keys)
                 UserSettings.reset(category.reset)
                 if category == HUD then HudProfile.reset() end
             end
+            if category == HUD then SettingsHud.footer() end
         else
             Style.text("Changing the bindings isn't possible yet.", 14, C.Ink3, F.Regular)
         end
@@ -428,7 +409,7 @@ SettingsView:addContent(PageKit.page {
         save()
         leave()
     end,
-    header = header, body = body, side = side, sideWidth = sideWidth, footer = footer,
+    header = header, body = body, side = side, footer = footer,
     hints = { { "Esc", "back" }, { { "↑", "↓" }, "pick" }, { { "←", "→" }, "change" }, { "Enter", "save" } },
 })
 

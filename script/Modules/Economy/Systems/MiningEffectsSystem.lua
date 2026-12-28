@@ -16,6 +16,9 @@ local Economy = require("Modules.Economy.Components")
 -- A chip grows out of the spot in this long (seconds), from this share of its size: no whole rock
 -- appears at once in front of the laser.
 local CHIP_GROWS_S, CHIP_FIRST = 0.8, 0.05
+-- A laser stronger than the first one has a wider beam, up to this many times: about the Mk III's. A larger
+-- ship's beam is wider as it is (`GunSize`).
+local WIDEST = 1.65
 
 ---What mining looks like, apart from what it does (`MiningSystem`): the laser flickers; where it
 ---hits, melt and stone spray out of the rock; chips of ore break off the spot and drift into the miner's
@@ -91,7 +94,7 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
     local spot = beam:getTargetPoint()
     if not spot then return end
 
-    -- A laser of its own, whose width flickers: the stronger its model, the wider.
+    -- A laser of its own, whose width flickers: the stronger its model, the wider, within `WIDEST`.
     local base = MiningLaser.effect.visual
     mining.visual = mining.visual or {
         bodyColor = base.bodyColor, lightColor = base.lightColor, beamWidth = base.beamWidth,
@@ -100,7 +103,7 @@ function MiningEffectsSystem:updateLaser(ship, mining, dt)
     local flicker = 0.9 + 0.1 * math.sin(self.time * 41 + mining.rock % 7) + 0.05 * self.rng:getUniformRange(-1, 1)
     local laser = ship:get(Economy.MiningLaser)
     local strength = laser and math.sqrt(laser:getRate() / Config.game.mining.lasers[1].rate) or 1
-    mining.visual.beamWidth = base.beamWidth * strength * flicker
+    mining.visual.beamWidth = base.beamWidth * math.min(WIDEST, strength) * flicker
     beam.visual = mining.visual
 
     self:spray(ship, mining, beam:getBaseTargetPoint() or spot, dt)

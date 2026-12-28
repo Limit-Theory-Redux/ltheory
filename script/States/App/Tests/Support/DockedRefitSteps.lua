@@ -3,14 +3,20 @@
 -- narrowed to a slot, a module on offer, a mining laser the player found on offer and about to be taken out, a
 -- module that fits nowhere; then, with the card's own buttons, a cargo pod
 -- bought for the fighter's free slot, taken out and kept, and taken out and sold. The credits and the slots
--- follow, a button asks once before a module is sold, and each state fits the window. Last, the ship flown
--- without its engines and without its reactor: the warning beside Undock says which, here and in the station's menu.
+-- follow, a button asks once before a module is sold, and each state fits the window. Then a battleship of the
+-- player's, with the largest modules on offer. Last, the ship flown without its engines and without its reactor:
+-- the warning beside Undock says which, here and in the station's menu.
 
+local PhysicsComponents = require('Modules.Physics.Components')
 local FittingComponents = require('Modules.Fitting.Components')
 local FittingData       = require('Modules.Fitting.FittingData')
 local LaserDesigns      = require('Modules.Economy.Managers.LaserDesigns')
+local PeopleManager     = require('Modules.People.Managers.PeopleManager')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerRefit       = require('Modules.Player.Managers.PlayerRefit')
+local PlayerShipSales   = require('Modules.Player.Managers.PlayerShipSales')
+local ShipRemoval       = require('Modules.Spawning.Managers.ShipRemoval')
+local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local ShipFit           = require('Modules.Fitting.ShipFit')
 local DockedSaleSteps   = require('States.App.Tests.Support.DockedSaleSteps')
 local Cache             = require('UI.HmGui.Views.Gameplay.Docked.DockedCache')
@@ -22,6 +28,8 @@ local UndockWarning     = require('UI.HmGui.Views.Gameplay.Docked.UndockWarning'
 
 local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 local POD, LASER = "cargo-sm", "mining-sm-mk2"
+-- How far from the yard the battleship waits: it is too large for the yard's ports.
+local AWAY_M = 60000
 local FOUND = { model = "found:screens", name = "Orrin Dynamics Rockbiter", maker = "Orrin Dynamics",
     archetype = "Rockbiter", revision = 1, year = 60, price = 0, rangeM = 1200, rate = 2, burnS = 14, rechargeS = 5 }
 
@@ -44,6 +52,43 @@ local function inFree(test)
 end
 
 local function offer(test, designId) Loadout.offer(test.yard, FittingData.get().designs[designId]) end
+
+---A battleship of the player's, which the screen takes for docked at the yard.
+---@param test table
+local function bringBattleship(test)
+    local at = test.yard:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    test.big = SpawnerSystem:spawnAgent({ kind = "Battleship", owner = PlayerManager:getPlayer(),
+        awaitsOrders = true, lead = false, position = Position(at.x + AWAY_M, at.y, at.z) })
+    test.isDockedAt = PlayerShipSales.isDockedAt
+    PlayerShipSales.isDockedAt = function(station, ship)
+        return ship == test.big and station == test.yard or test.isDockedAt(station, ship)
+    end
+    Cache.clear()
+    LoadoutShips.show(test.big.id)
+end
+
+---@param test table
+local function takeBattleshipAway(test)
+    PlayerShipSales.isDockedAt = test.isDockedAt
+    PeopleManager:disembark(test.big)
+    for _, entry in ipairs(SpawnerSystem:getAgents()) do
+        if entry.entity == test.big then
+            ShipRemoval.takeOut(SpawnerSystem, entry)
+            break
+        end
+    end
+    Cache.clear()
+end
+
+---What the module on offer would change of the number so labelled.
+---@param label string
+---@return LoadoutChange|nil
+local function changeOf(label)
+    for _, change in ipairs(Loadout.plan() and Loadout.plan().changes or {}) do
+        if change.label == label then return change end
+    end
+    return nil
+end
 
 ---The state's shot, and that it fits the window.
 local function show(test, name)
@@ -167,26 +212,48 @@ local ACTS = {
     end,
     [88] = function(self)
         LoadoutStore.showGroup(nil)
+        bringBattleship(self)
+    end,
+    [92] = function(self) Loadout.select(slotId(self.big, "sensor")) end,
+    [98] = function(self) show(self, "Loadout battleship sensors") end,
+    [100] = function(self) offer(self, "sensor-xl-keen") end,
+    [104] = function(self)
+        local hears = changeOf("Sensitivity")
+        self:check(hears ~= nil and hears.better, "a battleship's larger sensor hears farther")
+        show(self, "Loadout battleship offer")
+    end,
+    [106] = function(self) Loadout.select(slotId(self.big, "dronebay")) end,
+    [108] = function(self) offer(self, "dronebay-xl-quick") end,
+    [114] = function(self)
+        local builds, plan = changeOf("Drone rebuild"), Loadout.plan()
+        self:check(builds ~= nil and builds.better and plan.why == nil, "a quicker drone bay says so")
+        show(self, "Loadout battleship drones")
+    end,
+    [116] = function(self) Loadout.select(slotId(self.big, "armor")) end,
+    [118] = function(self) offer(self, "armor-xl") end,
+    [124] = function(self) show(self, "Loadout battleship armor") end,
+    [126] = function(self)
+        takeBattleshipAway(self)
         LoadoutShips.show(self.playerShip.id)
         self:check(UndockWarning.words() == nil, "the ship flown gives no warning beside Undock")
     end,
-    [90] = function(self) strip(self, "engine") end,
-    [96] = function(self)
+    [128] = function(self) strip(self, "engine") end,
+    [134] = function(self)
         self:check(UndockWarning.words() == "No engines", "without engines the warning says so")
         show(self, "Loadout without engines")
     end,
-    [98] = function(self)
+    [136] = function(self)
         restore(self)
         strip(self, "reactor")
     end,
-    [104] = function(self)
+    [142] = function(self)
         self:check(UndockWarning.words() == "No reactor", "without a reactor the warning says that")
         show(self, "Loadout without a reactor")
     end,
-    [106] = function() DockedScreen.close() end,
+    [144] = function() DockedScreen.close() end,
     -- By now the station's menu has come up.
-    [190] = function(self) if SHOTS then self.shotPending = "Station menu without a reactor" end end,
-    [192] = function(self)
+    [228] = function(self) if SHOTS then self.shotPending = "Station menu without a reactor" end end,
+    [230] = function(self)
         restore(self)
         self:check(UndockWarning.words() == nil, "with its reactor back the warning goes")
         self:leaveLoadout()
