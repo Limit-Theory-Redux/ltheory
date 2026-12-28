@@ -254,9 +254,9 @@ ship's slots: the ship stays as it is.
 
 Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
 frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
-its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now. An
-autopilot already under way starts its order over when a flight limit has moved by more than 2% and stays
-there, or rises by much ([navigation](nav/navigation.md)).
+its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now; a new
+ship's are full. An autopilot already under way starts its order over when a flight limit has moved by more than
+2% and stays there, or rises by much ([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.

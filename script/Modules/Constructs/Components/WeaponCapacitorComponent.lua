@@ -86,6 +86,11 @@ function WeaponCapacitorComponent:setPool(maxCharge, chargeRate)
     bank.charge = math.min(bank.charge, bank.maxCharge)
 end
 
+---Fills its banks.
+function WeaponCapacitorComponent:fill()
+    for _, bank in ipairs(self.banks) do bank.charge = bank.maxCharge end
+end
+
 ---What its banks hold together.
 ---@return number charge
 ---@return number maxCharge

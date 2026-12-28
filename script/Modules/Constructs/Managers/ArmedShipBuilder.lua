@@ -223,8 +223,9 @@ function ArmedShipBuilder:build(recipe, options)
                 -- Its turrets built in its hull style's form.
                 style = shipSpec.config.generation and shipSpec.config.generation.style,
             })
-        -- Its weapons fire from the capacitors in its slots.
+        -- Its weapons fire from the capacitors in its slots, which may hold more than its armament's: full at first.
         ShipFit.refresh(shipHandle.root)
+        if armament.capacitor then armament.capacitor:fill() end
         return {
             seed = seed,
             streams = streams,
