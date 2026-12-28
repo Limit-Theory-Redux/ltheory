@@ -132,7 +132,8 @@ impl Sdf {
         let least = cells.iter().copied().max().unwrap_or(0) as f32 * share;
         let mut dropped = 0;
         for row in 0..sy * sz {
-            for i in rows[row]..rows[row + 1] {
+            let here = runs.iter().enumerate();
+            for (i, run) in here.take(rows[row + 1]).skip(rows[row]) {
                 let piece = piece_of(&mut of, i);
                 if cells[piece] as f32 >= least {
                     continue;
@@ -140,7 +141,7 @@ impl Sdf {
                 if piece == i {
                     dropped += 1;
                 }
-                for cell in &mut self.data[row * sx + runs[i].0..row * sx + runs[i].1] {
+                for cell in &mut self.data[row * sx + run.0..row * sx + run.1] {
                     cell.value = (-cell.value).max(f32::MIN_POSITIVE);
                 }
             }
