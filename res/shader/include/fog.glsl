@@ -24,11 +24,13 @@
 ----------------------------------------------------------------------------- */
 
 #include fog_grid
+#include haze_depth
 
 #group 0
-uniform sampler2D fogGrid;  // light/fog_integrate: rgb the light in front, a the transmittance
+uniform sampler2D fogGrid;  // light/fog_integrate: rgb the light in front, a what all but the haze lets through
 
-// The fog in front of the point at screen uv `xy`, `dist` from the eye.
+// The fog in front of the point at screen uv `xy`, `dist` from the eye. How much shows through the haze goes by the
+// distance alone (include/haze_depth): its wisps are in the light it adds.
 vec4 fogAt(vec2 xy, float dist) {
   ivec2 size = textureSize(fogGrid, 0);
   // A grid that holds no fog (1x1, while the fog is off): what it holds
@@ -39,7 +41,9 @@ vec4 fogAt(vec2 xy, float dist) {
   int k = int(k0);
   vec4 a = k < 0 ? vec4(0.0, 0.0, 0.0, 1.0) : textureLod(fogGrid, fogGridAtlasUV(xy, k, cells), 0.0);
   vec4 b = textureLod(fogGrid, fogGridAtlasUV(xy, min(k + 1, fogGridSlices - 1), cells), 0.0);
-  return mix(a, b, w - k0);
+  vec4 f = mix(a, b, w - k0);
+  f.a *= spaceHazeThrough(dist);
+  return f;
 }
 
 // The fog between the eye and world point p (camera-relative, as the vertex

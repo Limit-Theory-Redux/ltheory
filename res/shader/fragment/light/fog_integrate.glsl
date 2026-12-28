@@ -10,15 +10,15 @@
    lit, once per view ray: its glow toward the star (spaceFogGlowLight) and the
    nebula's overall colour (spaceFogColor).
 
-   A surface keeps at least 1 - spaceFogMax of itself through the haze (still a
-   shape), so the transmittance holds the haze's share there; the clouds and
-   storms beyond still dim it.
+   How much shows through the haze is not in the grid: include/fog works it out at
+   the point itself (spaceHazeThrough), so a planet, which the haze veils less,
+   can take it out again exactly (spaceBodyFog).
 
-   outColor: rgb the light the fog adds in front of that boundary, a what shows
-             through it
+   outColor: rgb the light the fog adds in front of that boundary, a what
+             everything but the haze lets through
    outSky:   r how much of the nebula's colour the haze added (as a share of
-             spaceFogColor), g the transmittance of everything but the haze: the
-             backdrop is the nebula itself, which the haze does not hide
+             spaceFogColor), g outColor's a: the backdrop is the nebula itself,
+             which the haze does not hide
 ----------------------------------------------------------------------------- */
 
 layout(location = 1) out vec4 outSky;
@@ -66,7 +66,6 @@ void main() {
   vec4 near = mProjInv * vec4(xy * 2.0 - 1.0, -1.0, 1.0);
   vec3 V = normalize(mat3(mViewInv) * (near.xyz / near.w));
   vec3 S = light + spaceFogGlowLight(V, lightDir, lightColor) * glow + spaceFogColor(V) * ambient;
-  float hazeT = Tother > 1e-20 ? min(T / Tother, 1.0) : 1.0;
-  outColor = vec4(S, Tother * max(hazeT, 1.0 - spaceFogMax));
+  outColor = vec4(S, Tother);
   outSky = vec4(ambient, Tother, 0.0, 0.0);
 }

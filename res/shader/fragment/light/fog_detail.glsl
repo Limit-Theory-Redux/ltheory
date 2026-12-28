@@ -385,7 +385,7 @@ void main() {
         Tc *= ac;
       }
       // What stands in front of them hides their detail
-      float hazeT = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
+      float hazeT = spaceHazeThrough(t0);
       float front = clamp(fogAt(at, t0).a / hazeT, 0.0, 1.0);
       dS += (Sf - Sc) * front;
       ratio *= mix(1.0, clamp(Tf.g / max(Tc, 1e-3), 0.0, 4.0), front);

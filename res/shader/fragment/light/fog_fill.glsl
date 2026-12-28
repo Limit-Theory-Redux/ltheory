@@ -10,7 +10,7 @@
    One texel of the froxel atlas (include/fog_grid) per froxel: what fills space at
    its centre, for light/fog_integrate to accumulate along the view rays.
 
-   - the global haze: spaceFogDensity, thicker and thinner with the nebula's wisps
+   - the global haze: spaceHazeSigma, thicker and thinner with the nebula's wisps
    - the dust clouds (NebulaCloudSystem, include/dust_cloud): real dust, baked into
      a volume of its own per cloud, that glows nowhere and is lit by the star
    - the blobs (include/nebula): soft ellipsoids of glowing gas folded into filaments
@@ -148,7 +148,7 @@ uniform sampler3D stormGas;       // fragment/gen/storm
 #include storm
 
 // --- The global haze -----------------------------------------------------------------
-// Its density relative to spaceFogDensity at camera-relative p (mean 1).
+// Its density relative to spaceHazeSigma at camera-relative p (mean 1).
 float hazeMedium(vec3 p, float footprint) {
   float n = noiseAt(hazeOrigin.xyz + p / hazeOrigin.w, footprint / hazeOrigin.w).r;
   // Sharpen round the mean, so wisps have edges rather than a uniform mottle.
@@ -272,7 +272,8 @@ void main() {
   float cast = casterShadow(p);
   vis *= cast;
 
-  float sigmaHaze = spaceFogDensity * hazeMedium(p, footprint);
+  float medium = hazeMedium(p, footprint);
+  float sigmaHaze = spaceHazeSigma(t) * medium;
 
   vec3 light = vec3(0.0);
   vec3 iso = vec3(0.0);
@@ -360,7 +361,7 @@ void main() {
 
   // The haze between the eye and here, and what of it still veils a surface
   float floorT = 1.0 - spaceFogMax;
-  float hazeT = exp(-sigmaHaze * t);
+  float hazeT = exp(-spaceHazeDepth(t) * medium);
   float fill = floorT > 0.0 ? smoothstep(floorT * 0.85, floorT * 1.15, hazeT) : 1.0;
   vec3 stormLight = stormSum * max(hazeT, floorT);
   vec4 media = vec4(light + stormLight, sigma);

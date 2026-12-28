@@ -25,7 +25,7 @@ void main() {
   if (ship.a > 0.5) {
     vec3 c = ship.rgb;
     if (ship.a > 1.5 && ship.a < 2.5) {
-      float through = max(exp(-spaceFogBaseDensity * haze * sky.z), 1.0 - spaceFogMaxAt(haze));
+      float through = max(exp(-haze * (spaceFogBaseDensity * sky.z + spaceNearDepth(sky.z))), 1.0 - spaceFogMaxAt(haze));
       c = c * through + spaceHazeColour(spaceFogLight(dir) * gain) * (1.0 - through);
     }
     outColor = vec4(c, 1.0);

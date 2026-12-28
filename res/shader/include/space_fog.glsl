@@ -6,17 +6,16 @@
    behind it. A thing seen through the haze fades toward the backdrop in its
    direction, softened (a blurred mip of the nebula map): where the nebula is
    dark the haze is dark, where it glows the haze glows, and the backdrop itself
-   stays sharp and untouched. Near things stay crisp; at a planet's distance the
-   haze takes a good part of it.
+   stays sharp and untouched. What is a few kilometres away stays crisp, over the
+   next hundreds of kilometres things take on a little of it (so a field of rocks
+   or a fleet has depth), and at a planet's distance the haze takes a good part.
 
    The medium is lit and laid on everything in one place: the froxel grid
    (light/fog_fill and light/fog_integrate fill it, include/fog reads it at a
    fragment's depth). This file holds the haze's constants and colours they share.
 
    Usage: #include space_fog (needs `envMap` and `irMap`: fragment).
-     spaceHaze                  the haze's strength (the setting; 1 = default)
-     spaceFogDensity            extinction of the medium per world unit
-     spaceFogMax                the most of a thing the haze can hide
+     (its strength and how it thickens with distance: include/haze_depth)
      spaceBodyFog(f, d)         the fog f in front of a planet or moon d away, which the haze veils less
      spaceBackdropHaze(V)       the veil over the backdrop looking along V
      spaceFogColor(V)           the haze colour in front of something along V (eye to point)
@@ -25,26 +24,15 @@
 
 #include gamma
 #include sky_lod
+#include haze_depth
 
 // At the haze's default strength (spaceHaze 1):
-const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % at 1000, capped at spaceFogMax beyond
-const float spaceFogBaseMax     = 0.9;    // the most the haze takes: a far planet is mostly veiled, still a shape
 const float spaceBaseSkyHaze    = 0.3;    // how much haze lies over the backdrop (softens its wisps; its black stays dark)
 const float spaceBodyFogMax = 0.5;     // the most of a planet or moon the haze takes: it stands out from the sky
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
 const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue in the haze and the dust
 const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own colours lead, as under a real star
 
-// The haze's strength, Settings > Graphics > Space Haze (Renderer:setSpaceHaze,
-// the w of the view block's star direction): 0 none, 1 the default, 2 twice as
-// dense. The medium thickens with it; how much it can veil and its veil over
-// the backdrop grow with it up to the default, then only a little more.
-#define spaceHaze (ubo_starDir.w)
-#define spaceFogDensity (spaceFogBaseDensity * spaceHaze)
-float spaceFogMaxAt(float strength) {
-  return min(spaceFogBaseMax * strength, mix(spaceFogBaseMax, 0.97, clamp(strength - 1.0, 0.0, 1.0)));
-}
-#define spaceFogMax (spaceFogMaxAt(spaceHaze))
 float spaceSkyHazeAt(float strength) {
   return spaceBaseSkyHaze * min(strength, 1.0 + 0.3 * clamp(strength - 1.0, 0.0, 1.0));
 }
@@ -53,11 +41,11 @@ float spaceSkyHazeAt(float strength) {
 // The fog `f` (include/fog: rgb the light in front, a how much shows through) in front of a planet or moon `dist`
 // from the eye. A planet is thousands of units away even when it fills much of the view, and its dark side has
 // little light of its own: veiled as other things, it takes the sky's colour and looks see-through. The haze's
-// share is eased to spaceBodyFogMax, with the light it adds; what dust and storms in front take stays.
+// share is eased to spaceBodyFogMax, with the light it adds; what dust and storms in front take stays. Close to one
+// its ground is as clear as its air leaves it: the haze's near part (spaceNearDepth) is not laid on it.
 vec4 spaceBodyFog(vec4 f, float dist) {
-  float haze = max(exp(-spaceFogDensity * dist), 1.0 - spaceFogMax); // how much the haze alone lets through
-  if (haze >= 1.0 - spaceBodyFogMax) return f;
-  float a = min(f.a * (1.0 - spaceBodyFogMax) / haze, 1.0);
+  float far = max(exp(-spaceFogDensity * dist), 1.0 - spaceFogMax);
+  float a = min(f.a * max(far, 1.0 - spaceBodyFogMax) / spaceHazeThrough(dist), 1.0);
   return vec4(f.rgb * (1.0 - a) / max(1.0 - f.a, 1e-5), a);
 }
 

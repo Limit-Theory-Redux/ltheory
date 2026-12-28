@@ -296,8 +296,13 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   backdrop is the nebula itself, which the haze does not hide: it is veiled by
   `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and the
   nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken back
-  out of the light in front of it; `Fog.detail` folds both into its output, so
-  the composite reads one texture. Translucents take the grid alone.
+  out of the light in front of it, both read from `sky` at the pixel itself.
+  Translucents take the grid alone.
+- **The haze's share.** The grid's alpha holds what the clouds and storms let
+  through. How much shows through the haze goes by the distance alone
+  (`include/haze_depth.glsl`), and `fogAt` multiplies it in at the point itself:
+  every ship, rock, planet, atmosphere, plume and beam fades by the same formula, and a
+  planet, which the haze veils less, takes it out again exactly (`spaceBodyFog`).
 
 The dust of the planets' rings round the eye is one more medium in
 the same grid ([Light shafts through ring dust](../script/ring-dust-shafts.md)).
