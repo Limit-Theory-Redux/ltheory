@@ -1,8 +1,8 @@
 local MusicPlayer = require("Shared.Audio.MusicPlayer")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
----The music of a battle. Each battle has a piece of its own, another than the last, played by a band drawn from the
----piece's parts. Both stay the same until the battle is over, also through a lull.
+---The music of a battle. Each battle has a piece of its own, composed for it and never heard before, played by a band
+---drawn from the piece's parts. Both stay the same until the battle is over, also through a lull.
 ---
 ---Who of the band plays is decided by the heat of the fighting around the ear, and by how badly it goes for the
 ---player: the hotter, the more join, always in the band's own order, and the last to join is the first to leave.
@@ -11,8 +11,12 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---follows the fight. A strike opens the piece and another closes it. The soundtrack steps back for the band, and goes
 ---on where it was once the band is silent.
 ---
----The parts of a piece are files of the same length, written to fit each other whoever plays. They are started together
----and go round and round, so who joins is in time. Which there are and when they join: `Config.audio.mix.battle`.
+---The parts of a piece are equally long, and written to fit each other whoever plays. They are started together and go
+---round and round, so who joins is in time. Which there are and when they join: `Config.audio.mix.battle`.
+---
+---A piece takes some seconds to compute (`BattlePiece`), so one is always made ahead: `prepare` has it made while a
+---star system loads, and once a battle is over the next one is made in the background. A battle that comes earlier has
+---no music until it is there.
 ---@class BattleMusic
 ---@overload fun(self: BattleMusic): BattleMusic class internal
 ---@overload fun(): BattleMusic class external
@@ -21,8 +25,10 @@ local BattleMusic = Class("BattleMusic", function(self)
     -- The band: who plays for the heat and who for the danger, in the order they join; `bars` says when each did.
     ---@type { names: string[], count: integer, bars: integer[] }|nil
     self.fighters, self.warners = nil, nil
-    ---@type { name: string, bar: number }|nil What is played
+    ---@type BattlePiece|nil What is played, or will be in the next battle
     self.piece = nil
+    -- What the piece feels like and how long its bars are, once it is played; and whether a battle has had it.
+    self.family, self.barLength, self.isUsed = "", 0, false
     ---@type table<string, SoundInstance>|nil By the instrument, while they are started
     self.playing = nil
     ---@type table<string, number> How far each instrument is in, from 0 to 1, and the volume it was given last
@@ -32,27 +38,11 @@ local BattleMusic = Class("BattleMusic", function(self)
     self.silentFor = 0
     -- Where the ear was when somebody last played.
     self.x, self.y, self.z = 0, 0, 0
-    ---@type table<string, Sound|false> Each part of a piece that was asked for; false where there is no file
-    self.sounds = {}
     self.rng = RNG.FromTime()
 end)
 
 -- An instrument is let in this much before the bar, so that its first beat is whole.
 local EARLY = 0.08
-
----@private
----@param piece string
----@param part string
----@param once? boolean Whether it is played once instead of round and round
----@return Sound|false
-function BattleMusic:soundOf(piece, part, once)
-    local path = Config.audio.mix.battle.path:format(piece, part)
-    if self.sounds[path] == nil then
-        self.sounds[path] = io.exists(path) and Sound.Load(path, not once) or false
-        if not self.sounds[path] then Log.Warn("BattleMusic: no part at %s", path) end
-    end
-    return self.sounds[path]
-end
 
 ---@private
 ---A whole number from `low` to `high`, all as likely (`RNG:getInt` favours those in between).
@@ -65,27 +55,35 @@ end
 ---Draws who of the piece plays for the heat or the danger, in the order they stand in: all, or all but one.
 ---@param who { names: string[], spare: string[] } The parts, and those a battle may be without
 ---@return { names: string[], count: integer, bars: integer[] }
+---@return string without Who is left out; empty if nobody is
 function BattleMusic:draw(who)
     local without, names = who.spare[self:roll(0, #who.spare)], {}
     for _, name in ipairs(who.names) do
         if name ~= without then names[#names + 1] = name end
     end
-    return { names = names, count = 0, bars = {} }
+    return { names = names, count = 0, bars = {} }, without or ""
 end
 
+---Whether music is heard at all.
+---@return boolean
+local function isWanted() return MusicPlayer:fullVolume() > 0 end
+
 ---@private
----Another piece than the last, and who plays it.
----@return boolean there
-function BattleMusic:compose()
-    local config, others = Config.audio.mix.battle, {}
-    for _, piece in ipairs(config.pieces) do
-        local there = self:soundOf(piece.name, config.heat.who.names[1])
-        if there and piece ~= self.piece then others[#others + 1] = piece end
-    end
-    if #others == 0 then return false end
-    self.piece = others[self:roll(1, #others)]
-    self.fighters, self.warners = self:draw(config.heat.who), self:draw(config.danger.who)
-    return true
+---Lets go of the piece, which is large: now, not when a collection finds it.
+function BattleMusic:forget()
+    if self.piece then self.piece:free() end
+    self.piece, self.isUsed = nil, false
+end
+
+---Sees to it that there is a piece for the next battle.
+---@param isHurried boolean Whether it is made as fast as possible: behind a loading screen, or for a battle that waits
+function BattleMusic:prepare(isHurried)
+    if self.piece and not self.isUsed or not isWanted() then return end
+    local config, without = Config.audio.mix.battle, nil
+    self.fighters, without = self:draw(config.heat.who)
+    self.warners = self:draw(config.danger.who)
+    self:forget()
+    self.piece = BattlePiece.Compose(self.rng:get32(), self.family, without, isHurried)
 end
 
 ---Where the band is in its music.
@@ -135,10 +133,12 @@ function BattleMusic:update(dt, fierce, foes, hull, ear)
     self.danger = follow(self.danger, BattleMusic.dangerOf(fierce, foes, hull), dt)
     if not self.playing then
         self.silentFor = self.silentFor + dt
-        if self.heat < config.heat.joins[1] or not GameState.audio.soundEnabled or not self:gather(ear) then return end
+        -- The last battle is over for good.
+        if self.isUsed and self.silentFor > config.lull then self:prepare(false) end
+        if self.heat < config.heat.joins[1] or not isWanted() or not self:gather(ear) then return end
     end
 
-    local bar = math.floor((self:position() + EARLY) / self.piece.bar)
+    local bar = math.floor((self:position() + EARLY) / self.barLength)
     if bar ~= self.bar then
         self.bar, self.count = bar, self.count + 1
         local before = self.fighters.count
@@ -151,28 +151,26 @@ function BattleMusic:update(dt, fierce, foes, hull, ear)
 
     self.silentFor = self.fighters.count == 0 and self.silentFor + dt or 0
     if self.silentFor == 0 then self.x, self.y, self.z = ear.x, ear.y, ear.z end
-    if self.silentFor > config.calm or not GameState.audio.soundEnabled then self:rest(0.5) end
+    if self.silentFor > config.calm or not isWanted() then self:rest(0.5) end
 end
 
 ---@private
----Starts the band, all together and unheard: the last one after a lull in the same place, else a new one.
+---Starts the band, all together and unheard: the last one after a lull in the same place, else a new one, as soon as
+---its piece is there.
 ---@param ear Position
 ---@return boolean there
 function BattleMusic:gather(ear)
     local config = Config.audio.mix.battle
     local dx, dy, dz = ear.x - self.x, ear.y - self.y, ear.z - self.z
     local away = math.sqrt(dx * dx + dy * dy + dz * dz) / ScaleConfig:toGameUnits(1, "starSystem")
-    if not self.fighters or self.silentFor > config.lull or away > config.away then
-        if not self:compose() then return false end
-    end
+    if not self.piece or away > config.away then self:prepare(true) end
+    if not self.piece:isReady() then return false end
+    self.family, self.barLength, self.isUsed = self.piece:getFamily(), self.piece:getBar(), true
     self.playing, self.levels, self.given = {}, {}, {}
     for _, part in ipairs { self.fighters, self.warners } do
         for _, name in ipairs(part.names) do
-            local sound = self:soundOf(self.piece.name, name)
-            if sound then
-                self.playing[name] = GameState.audio.manager:playIn(MixGroup.Music, sound, 0, 0)
-                self.levels[name], self.given[name] = 0, 0
-            end
+            self.playing[name] = GameState.audio.manager:playIn(MixGroup.Music, self.piece:getSound(name), 0, 0)
+            self.levels[name], self.given[name] = 0, 0
         end
     end
     self.bar, self.count, self.silentFor = -1, 0, 0
@@ -208,10 +206,8 @@ end
 ---@param why "opens"|"closes"
 function BattleMusic:strike(why)
     local config = Config.audio.mix.battle
-    local sound = self:soundOf(self.piece.name, "Strike", true)
-    if not sound then return end
     local volume = MusicPlayer:fullVolume() * 10 ^ ((config.gain + config.strike[why]) / 20)
-    GameState.audio.manager:playIn(MixGroup.Music, sound, volume, 0)
+    GameState.audio.manager:playIn(MixGroup.Music, self.piece:getSound("Strike"), volume, 0)
 end
 
 ---@private
@@ -247,12 +243,12 @@ function BattleMusic:rest(seconds)
     MusicPlayer:stepBack(1, seconds * 1000)
 end
 
----The place of the battle is gone: the next one has a band of its own.
+---The place of the battle is gone: the next one has a piece and a band of its own.
 ---@param seconds number How long it takes to fall silent
 function BattleMusic:stop(seconds)
     self.heat, self.danger = 0, 0
     self:rest(seconds)
-    self.fighters, self.warners = nil, nil
+    if self.isUsed then self:forget() end
 end
 
 return BattleMusic

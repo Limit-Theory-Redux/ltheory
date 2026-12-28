@@ -114,6 +114,11 @@ function SoundSystem:prepare()
     return true
 end
 
+---A star system is about to be built, behind a loading screen: the music of its first battle is made meanwhile.
+function SoundSystem:expectSystem()
+    if self:prepare() then self.battle:prepare(true) end
+end
+
 ---Starts to play what is heard of `game` (its `playerShip`, `player`, `mapMode` and `dockedView` are read every
 ---frame).
 ---@param game table

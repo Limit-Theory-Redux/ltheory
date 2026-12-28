@@ -30,19 +30,7 @@ Config.audio.mix = {
     -- metres counts whole, one past the second not at all, and the player being hit for `struck` ships, each for
     -- `remember` seconds. Heat and danger rise and fall over `rise` and `fall` seconds.
     battle = {
-        path = "./res/sound/system/audio/battle/LTR_Battle_%s_%s.ogg", -- the piece and the part
-        -- Every file is some whole bars of its piece, `bar` seconds each. The blow in a strike comes as late in its
-        -- file as a bar is begun early.
-        pieces = {
-            { name = "Siege", bar = 4007040 / 48000 / 24 },   -- slow and crushing
-            { name = "Hunt", bar = 3590656 / 48000 / 24 },    -- rolling, three to the beat
-            { name = "Machine", bar = 3106560 / 48000 / 24 }, -- heavy and mechanical, with iron
-            { name = "March", bar = 3637888 / 48000 / 24 },   -- a heavy step
-            { name = "Seven", bar = 3193728 / 48000 / 32 },   -- seven to the bar, restless
-            { name = "Forge", bar = 3214976 / 48000 / 24 },   -- mechanical and darker
-            { name = "Stalk", bar = 4126592 / 48000 / 24 },   -- three to the beat, the slowest
-        },
-        -- How many seconds a part takes to come in and to go.
+        -- How many seconds a part of a piece (`BattlePiece`) takes to come in and to go.
         parts = {
             Ground = { comes = 0.6, goes = 4 },   -- the great war drums that carry it
             Drive = { comes = 0.4, goes = 1.5 },  -- a second row of drums

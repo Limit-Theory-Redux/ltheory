@@ -220,24 +220,32 @@ end
 ---The music of a battle: who fights where, and who plays for it.
 function SoundTest:checkBattleMusic()
     local config = Config.audio.mix.battle
-    if not io.exists(config.path:format("Siege", "Ground")) then
-        return Log.Info("SoundTest: no battle music at %s, its checks are left out", config.path)
-    end
     local audio = GameState.audio
     self:listen()
-    -- The engine plays it, at no volume, and the time is the test's.
+    -- The engine plays it, too quiet to hear, and the time is the test's.
     local engine, musicVolume = self.engineAudio, audio.musicVolume
     local fight, music = FightSound(), BattleMusic()
-    local strikes = 0
-    audio.manager.playIn = function(_, ...)
-        if select(2, ...) == music:soundOf(music.piece.name, "Strike", true) then strikes = strikes + 1 end
-        return engine:playIn(...)
-    end
-    audio.musicVolume, MusicPlayer.share = 0, 1
+    audio.manager.playIn = function(_, ...) return engine:playIn(...) end
+    -- Nothing is composed here: every piece is another one of the same sound, and there when the test says so.
+    local realPiece, sound = BattlePiece, Sound.Load(Config.paths.soundAmbiance .. self:musicFile(), true)
+    local composed, freed, strikes, slow, hurry, left = 0, 0, 0, false, nil, nil
+    BattlePiece = { Compose = function(_, last, without, isHurried)
+        composed, hurry, left = composed + 1, isHurried, without
+        local name = "Piece" .. composed
+        self:check(last ~= name, "it is told what was played before")
+        return { getFamily = function() return name end, getBar = function() return 3 end,
+            isReady = function() return not slow end, free = function() freed = freed + 1 end,
+            getSound = function(_, part)
+                strikes = strikes + (part == "Strike" and 1 or 0)
+                self:check(part ~= without, "nobody plays who was left out")
+                return sound
+            end }
+    end }
+    audio.musicVolume, MusicPlayer.share = 1e-4, 1
     local time = 0
     music.position = function() time = time + STEP return time end
     ---The piece and its band, as one word.
-    local function band() return music.piece.name .. " " .. table.concat(music.fighters.names, " ") end
+    local function band() return music.family .. " " .. table.concat(music.fighters.names, " ") end
     local gun = WeaponRegistry:get(Enums.Weapon.Type.Railgun)
     local here, metre = Position(), ScaleConfig:toGameUnits(1, "starSystem")
     fight.locate = function() return here end
@@ -254,6 +262,10 @@ function SoundTest:checkBattleMusic()
             if count ~= before then changes, before = changes + 1, count end
         end
     end
+    music:prepare(true)
+    music:prepare(false)
+    self:check(composed == 1 and hurry, "one piece is made ahead, and fast behind a loading screen")
+    self:check(left == "" or left == "Motion" or left == "Chords", "what nobody plays isn't made")
     wait(5, 20, config.near[2] + 1000, 1)
     self:check(music.playing == nil, "a battle far off has no music")
     wait(10, 4, config.near[1], 1)
@@ -262,7 +274,7 @@ function SoundTest:checkBattleMusic()
     wait(25, 24, 0, 1)
     self:check(music.fighters.count == #music.fighters.names and music.warners.count == 0,
         "in a large one all of the band does")
-    local first, piece = band(), music.piece
+    local first = band()
     wait(15, 24, 0, 0.2)
     self:check(strikes == 1, "one strike opens the piece")
     self:check(music.warners.count == 1, "with a hull that gives way one joins who warns")
@@ -274,18 +286,29 @@ function SoundTest:checkBattleMusic()
     self:check(strikes == 2, "and one closed the piece")
     wait(8, 12, 0, 1)
     self:check(music.playing ~= nil and band() == first, "it flares up again: the same battle, the same band")
+    self:check(composed == 1 and freed == 0, "with one piece in memory")
     wait(40 + config.lull, 0, 0, 1)
+    self:check(composed == 2 and not hurry and freed == 1, "after the battle the next is made, beside the game")
+    slow = true
     wait(8, 12, 0, 1)
-    self:check(music.playing ~= nil and music.piece ~= piece, "the next battle has another piece")
-    piece = music.piece
+    self:check(music.playing == nil and MusicPlayer.share == 1, "until it is there, the soundtrack goes on")
+    slow = false
+    wait(2, 12, 0, 1)
+    self:check(music.playing ~= nil and band() ~= first, "the next battle has another piece")
+    first = band()
     wait(40, 0, 0, 1)
     here = Position((config.away + 1000) * metre, 0, 0)
     fight.locate = function() return here end
     fight:update(STEP, OWN, 100, here)
     for id = 2, 13 do fight:onShot({ id = id }, gun, here) end
     for _ = 1, 3 / STEP do music:update(STEP, 12, 0, 1, here) end
-    self:check(music.playing ~= nil and music.piece ~= piece, "and so has a battle somewhere else")
+    self:check(music.playing ~= nil and band() ~= first and hurry, "and so has a battle somewhere else, at once")
     music:stop(0)
+    self:check(music.piece == nil and freed == composed, "when the system goes, its music does")
+    audio.musicVolume = 0
+    music:prepare(true)
+    self:check(music.piece == nil, "for who has the music off none is made")
+    BattlePiece = realPiece
     self:check(BattleMusic.dangerOf(12, 10, 1) == 1 and BattleMusic.dangerOf(12, 6, 1) == 0,
         "many more foes are a danger, as many as friends are not")
     audio.musicVolume = musicVolume
@@ -391,16 +414,20 @@ function SoundTest:checkScreens()
     self:check(not ScreenEvents:report("click"), "who unsubscribed is not asked any more")
 end
 
+---@return string|nil # One of the soundtrack's files
+function SoundTest:musicFile()
+    for _, name in ipairs((io.listdirex(Config.paths.soundAmbiance))) do
+        if name:lower():find("%.ogg$") then return name end
+    end
+end
+
 ---The music, through the engine itself, silently.
 function SoundTest:checkMusic()
     local audio = GameState.audio
     audio.manager = self.engineAudio
     -- A track that starts is entered in its sound group.
     SoundManager:init()
-    local file
-    for _, name in ipairs((io.listdirex(Config.paths.soundAmbiance))) do
-        if name:lower():find("%.ogg$") then file = file or name end
-    end
+    local file = self:musicFile()
     local musicVolume = audio.musicVolume
     audio.musicVolume = 0
     local track = MusicObject:create {
