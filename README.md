@@ -128,7 +128,7 @@ Map, menus, HUD
 
 | Work | Pictures | Newest | Oldest | Game commit (newest) | Changes since | PR |
 |---|---|---|---|---|---|---|
-| [hud-settings](interface/hud-settings) | 2 | 2026-12-28 | 2026-12-28 | [`d5766d0a7`](https://github.com/Limit-Theory-Redux/ltheory/commit/d5766d0a7) | 1 | [#1681](https://github.com/Limit-Theory-Redux/ltheory/issues/1681) |
+| [hud-settings](interface/hud-settings) | 5 | 2026-12-28 | 2026-12-28 | [`dfd739e64`](https://github.com/Limit-Theory-Redux/ltheory/commit/dfd739e64) | 1 | [#1681](https://github.com/Limit-Theory-Redux/ltheory/issues/1681) |
 | [command-battles](interface/command-battles) | 4 | 2026-12-27 | 2026-12-27 | [`5e5d06c4e`](https://github.com/Limit-Theory-Redux/ltheory/commit/5e5d06c4e) | 69 | [#1577](https://github.com/Limit-Theory-Redux/ltheory/issues/1577) |
 | [command-screen](interface/command-screen) | 6 | 2026-12-27 | 2026-12-27 | [`55090c112`](https://github.com/Limit-Theory-Redux/ltheory/commit/55090c112) | 69 | [#1576](https://github.com/Limit-Theory-Redux/ltheory/issues/1576) |
 | [debug-menu-tools](interface/debug-menu-tools) | 9 | 2026-12-27 | 2026-12-27 | [`9f7dcb498`](https://github.com/Limit-Theory-Redux/ltheory/commit/9f7dcb498) | 75 | [#1552](https://github.com/Limit-Theory-Redux/ltheory/issues/1552) |
