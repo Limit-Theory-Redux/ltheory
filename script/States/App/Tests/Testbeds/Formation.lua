@@ -241,7 +241,7 @@ function FormationTestbed:onSim(data)
         local dt = advance / steps
         self.simSteps = (self.simSteps or 0) + 1
         TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
-        ShipFlightSystem:update()
+        ShipFlightSystem:update(dt)
         self.world:update(dt)
     end
 end

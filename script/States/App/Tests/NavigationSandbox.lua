@@ -723,7 +723,7 @@ function NavigationSandbox:onSim(data)
     -- step: ships at full speed would cross kilometres in it and tunnel through each other.
     local dt = math.min(data:deltaTime(), MAX_STEP_S)
     local start = InstantTime.Now()
-    ShipFlightSystem:update()
+    ShipFlightSystem:update(dt)
     local actuationMs = msSince(start)
     self:moveObstacles(self.simTime + dt)
     self.world:update(dt)

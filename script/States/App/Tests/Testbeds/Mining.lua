@@ -174,7 +174,7 @@ function MiningTestbed:onSim(data)
         local dt = advance / steps
         self.simSteps = self.simSteps + 1
         TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
-        ShipFlightSystem:update()
+        ShipFlightSystem:update(dt)
         self.world:update(dt)
     end
 end
