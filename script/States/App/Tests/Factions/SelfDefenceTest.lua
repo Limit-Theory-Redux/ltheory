@@ -253,6 +253,12 @@ function steps.calm(self)
     end
     self:check(true, "the fight ends %d s after the last hit (%.0f)", calm, self:elapsed())
     self:clearShips(self.fighter, self.escort, self.bystander)
+    self:go("quiet")
+end
+
+-- The ships taken away may still have a beam or a bolt on its way: those are to be over before the next fight.
+function steps.quiet(self)
+    if self:elapsed() < 3 then return end
     self.independent = self:spawn("Fighter", nil, off(self.at, 1500), Enums.CombatTask.Patrol)
     self:check(FactionManager:factionOf(self.independent) == nil, "an independent has no faction")
     local _, law = LawSystem:realmOf(self.independent)
