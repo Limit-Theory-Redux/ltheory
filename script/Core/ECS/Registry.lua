@@ -127,6 +127,8 @@ function Registry:clear()
     SetLengthMetamethod(self.entities)
     self.components = {}
     SetLengthMetamethod(self.components)
+    -- The lists of `listOf`, by their types.
+    self.lists = {}
 
     Log.Info("Initialized Registry")
 end
@@ -577,6 +579,51 @@ function Registry:arraysOf(componentType)
     local storage = self.components[componentType]
     if not storage or not storage.dense then return NONE, 0, NONE end
     return storage.dense, rawlen(storage.dense), storage.sparse
+end
+
+---@class EntityList
+---@field n integer
+---@field entities Entity[]
+---@field first Component[]
+---@field second Component[]
+---@field a integer The first type's count of changes when it was made
+---@field b integer The second's
+
+---The entities that have both of two types of components, one after the other in the order `view` gives the first
+---type's, kept until a component of one of the types is added or removed (`changesOf`): for a loop, each frame,
+---over the few of many that have the second. A list is not changed once made, so a loop may add and
+---remove entities; one removed meanwhile is still in the list it goes through.
+---@param firstType any
+---@param secondType any
+---@return integer n How many
+---@return Entity[] entities
+---@return Component[] first Their components of the first type
+---@return Component[] second And of the second
+function Registry:listOf(firstType, secondType)
+    local a, b = self.components[firstType], self.components[secondType]
+    if not a or not b then return 0, NONE, NONE, NONE end
+    local ofFirst = self.lists[firstType]
+    if not ofFirst then
+        ofFirst = {}
+        self.lists[firstType] = ofFirst
+    end
+    local list = ofFirst[secondType]
+    if list and list.a == a.changes and list.b == b.changes then
+        return list.n, list.entities, list.first, list.second
+    end
+    local n, entities, first, second = 0, {}, {}, {}
+    local dense, others = a.dense, b.sparse
+    for i = 1, rawlen(dense) do
+        local component = dense[i]
+        local id = component.entityId
+        local other = others[id]
+        if other ~= nil then
+            n = n + 1
+            entities[n], first[n], second[n] = self:handleOf(id), component, other
+        end
+    end
+    ofFirst[secondType] = { n = n, entities = entities, first = first, second = second, a = a.changes, b = b.changes }
+    return n, entities, first, second
 end
 
 ---@generic T
