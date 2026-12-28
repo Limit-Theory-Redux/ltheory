@@ -8,8 +8,8 @@ local JumpEvents = require("Shared.Helpers.JumpEvents")
 ---nudges the ships near it away, more the nearer they are, and their flight answers it as it would
 ---any push (the shock rocks them; their pilots steer back). However large the ship that arrives, it gives
 ---another no more than a small share of its own top speed, and ships that arrive together push once.
----The player's camera jolts if the player is near. Only arrivals are looked at, one neighbour query each, so its cost is per jump,
----never per ship; a virtual ship's arrival happens far from anyone and pushes nothing.
+---The player's camera jolts if the player is near. Only arrivals are looked at, one neighbour query each, so
+---its cost is per jump, never per ship; a virtual ship's arrival happens far from anyone and pushes nothing.
 ---@class JumpShockwaveSystem
 ---@overload fun(self: JumpShockwaveSystem): JumpShockwaveSystem class internal
 ---@overload fun(): JumpShockwaveSystem class external
