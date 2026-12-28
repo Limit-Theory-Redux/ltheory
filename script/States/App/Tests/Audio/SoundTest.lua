@@ -250,6 +250,14 @@ function SoundTest:checkBattleMusic()
     local here, metre = Position(), ScaleConfig:toGameUnits(1, "starSystem")
     fight.locate = function() return here end
     fight.isFoe = function(id) return id % 2 == 0 end
+    ---How much louder the band is than the soundtrack, in dB.
+    local function above()
+        local power = 0
+        for name, given in pairs(music.given) do
+            power = power + (given / audio.musicVolume) ^ 2 * 10 ^ (config.parts[name].loudness / 10)
+        end
+        return 10 * math.log(power) / math.log(10) - Config.audio.mix.music.loudness
+    end
     local changes, before = 0, 0
     local function wait(seconds, ships, away, hull)
         for step = 1, seconds / STEP do
@@ -271,9 +279,11 @@ function SoundTest:checkBattleMusic()
     wait(10, 4, config.near[1], 1)
     self:check(music:leads() and music.fighters.count == 3, "near a small one three parts play")
     self:check(MusicPlayer.share < 0.5, "and the soundtrack steps back")
+    self:check(above() > -0.5 and above() < config.swell, "for a band that is no quieter: " .. above())
     wait(25, 24, 0, 1)
     self:check(music.fighters.count == #music.fighters.names and music.warners.count == 0,
         "in a large one all of the band does")
+    self:check(math.abs(above() - config.swell) < 0.5, "and is louder than the soundtrack: " .. above())
     local first = band()
     wait(15, 24, 0, 0.2)
     self:check(strikes == 1, "one strike opens the piece")

@@ -286,7 +286,11 @@ end
 function SoundSystem:mix(audio)
     local config, fight = Config.audio.mix, self.fight
     local step = config.music.fight
-    if fight.now - fight.foughtAt < 0.5 and self.now - self.dipAt > 0.5 and not self.battle:leads() then
+    if self.battle:leads() then
+        -- The battle's own music doesn't step back: what is left of a step ends at once.
+        if self.dipAt > -math.huge then audio:dipMusic(0, 0, 0, 400) end
+        self.dipAt = -math.huge
+    elseif fight.now - fight.foughtAt < 0.5 and self.now - self.dipAt > 0.5 then
         self.dipAt = self.now
         audio:dipMusic(step.dip, step.down * 1000, step.hold * 1000, step.back * 1000)
     end

@@ -8,8 +8,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---player: the hotter, the more join, always in the band's own order, and the last to join is the first to leave.
 ---Nobody comes and goes all the time: they change at the start of a bar and one by one, an instrument stays for some
 ---bars, and leaves only once it has cooled down well below where it joined. In between only the loudness of all
----follows the fight. A strike opens the piece and another closes it. The soundtrack steps back for the band, and goes
----on where it was once the band is silent.
+---follows the fight: from as loud as the soundtrack upwards, no matter how many play. A strike opens the piece and
+---another closes it. The soundtrack steps back for the band, and goes on where it was once the band is silent.
 ---
 ---The parts of a piece are equally long, and written to fit each other whoever plays. They are started together and go
 ---round and round, so who joins is in time. Which there are and when they join: `Config.audio.mix.battle`.
@@ -33,6 +33,8 @@ local BattleMusic = Class("BattleMusic", function(self)
     self.playing = nil
     ---@type table<string, number> How far each instrument is in, from 0 to 1, and the volume it was given last
     self.levels, self.given = {}, {}
+    ---@type number|nil How loud those who play are together, in LUFS
+    self.loudness = nil
     self.bar, self.count = -1, 0
     -- How long nobody has played.
     self.silentFor = 0
@@ -166,7 +168,7 @@ function BattleMusic:gather(ear)
     if not self.piece or away > config.away then self:prepare(true) end
     if not self.piece:isReady() then return false end
     self.family, self.barLength, self.isUsed = self.piece:getFamily(), self.piece:getBar(), true
-    self.playing, self.levels, self.given = {}, {}, {}
+    self.playing, self.levels, self.given, self.loudness = {}, {}, {}, nil
     for _, part in ipairs { self.fighters, self.warners } do
         for _, name in ipairs(part.names) do
             self.playing[name] = GameState.audio.manager:playIn(MixGroup.Music, self.piece:getSound(name), 0, 0)
@@ -206,25 +208,36 @@ end
 ---@param why "opens"|"closes"
 function BattleMusic:strike(why)
     local config = Config.audio.mix.battle
-    local volume = MusicPlayer:fullVolume() * 10 ^ ((config.gain + config.strike[why]) / 20)
+    local volume = MusicPlayer:fullVolume() * 10 ^ (config.strike[why] / 20)
     GameState.audio.manager:playIn(MixGroup.Music, self.piece:getSound("Strike"), volume, 0)
 end
 
 ---@private
 ---@param dt number
 function BattleMusic:setVolumes(dt)
-    local config, plays = Config.audio.mix.battle, {}
+    local config, plays, power = Config.audio.mix.battle, {}, 0
     for _, part in ipairs { self.fighters, self.warners } do
-        for i = 1, part.count do plays[part.names[i]] = true end
+        for i = 1, part.count do
+            local name = part.names[i]
+            plays[name], power = true, power + 10 ^ (config.parts[name].loudness / 10)
+        end
+    end
+    -- The last to go keep their loudness while they fade.
+    if power > 0 then
+        local together = 10 * math.log(power) / math.log(10)
+        self.loudness = self.loudness or together
+        self.loudness = self.loudness + (together - self.loudness) * (1 - math.exp(-dt / config.levels))
     end
     local hot = Math.Clamp01(self.heat / config.heat.joins[#config.heat.joins])
-    local volume = MusicPlayer:fullVolume() * 10 ^ ((config.gain - config.swell * (1 - hot)) / 20)
+    local loudness = Config.audio.mix.music.loudness + config.swell * hot
+    local full = MusicPlayer:fullVolume()
+    local volume = full * 10 ^ ((loudness - (self.loudness or loudness)) / 20)
     for name, level in pairs(self.levels) do
         local instrument = config.parts[name]
         level = plays[name] and math.min(1, level + dt / instrument.comes) or math.max(0, level - dt / instrument.goes)
         self.levels[name] = level
         local given = volume * level * level
-        if math.abs(given - self.given[name]) > 0.002 or (given == 0) ~= (self.given[name] == 0) then
+        if math.abs(given - self.given[name]) > 0.002 * full or (given == 0) ~= (self.given[name] == 0) then
             self.given[name] = given
             self.playing[name]:setVolume(given, 40)
         end
