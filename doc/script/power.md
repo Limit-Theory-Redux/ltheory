@@ -40,8 +40,6 @@ out, but a ship that boosts away has less left to shoot with, and nothing once i
 - **What it takes from the pool** is a share of the full pool a second, so it lasts as long on every hull: `poolS`
   seconds at full throttle with nothing fired, for engines that add their own thrust once more (a boost of 1). It
   goes with the throttle and with how much thrust boost adds: a boost of 1.8 runs the pool dry 1.8 times as fast.
-- **Firing as well** runs the pool dry sooner: after three to six seconds on an armed ship as built. Firing alone
-  doesn't, because a ship's guns draw less than its capacitors recharge.
 - **The reactor has no part in it** as long as the pool feeds the boost: it is no load, and no shortage cuts it.
 - **Once the pool is empty** the reactor takes over in the same step, so the ship doesn't slow.
 - **The pool doesn't recharge while the ship boosts**, whatever feeds that, and its capacitors draw their idle
