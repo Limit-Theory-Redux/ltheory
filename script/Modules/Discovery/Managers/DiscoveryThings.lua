@@ -15,7 +15,7 @@ local DiscoveryThings = {}
 ---@class DiscoveryThing
 ---@field space KnowledgeSpace
 ---@field key integer
----@field what string "star", "planet", "moon", "station", "field", "zone" or "signal"
+---@field what string "star", "planet", "moon", "station", "field", "zone", "signal" or "sight"
 ---@field entity Entity|nil
 ---@field index integer|nil A field's index
 ---@field radius number Its own size (game units)
@@ -64,7 +64,7 @@ function DiscoveryThings.bodyKind(entity)
     return nil
 end
 
----What an entity is to discovery ("star", "planet", "moon", "station", "zone" or "signal"), or nil
+---What an entity is to discovery ("star", "planet", "moon", "station", "zone", "signal" or "sight"), or nil
 ---for one not discovered for good (a ship).
 ---@param entity Entity
 ---@return string|nil
@@ -74,11 +74,13 @@ function DiscoveryThings.whatOf(entity)
     if entity:get(M("Modules.Constructs.Components").SpaceStation) then return "station" end
     if entity:get(M("Modules.Discovery.Components").Signal) then return "signal" end
     if entity:get(M("Modules.Spatial.Components").Zone) then return "zone" end
+    if entity:get(M("Modules.Sights.Components").Sight) then return "sight" end
     return nil
 end
 
 -- What a located thing is called before it is surveyed, by what it is.
-local KIND_NAMES = { star = "Star", planet = "Planet", moon = "Moon", station = "Station", zone = "Zone", field = "Ore field" }
+local KIND_NAMES = { star = "Star", planet = "Planet", moon = "Moon", station = "Station", zone = "Zone", field = "Ore field",
+    comet = "Comet", sight = "Sight" }
 
 ---What a thing of `what` reads as once located but not yet surveyed.
 ---@param what string
@@ -90,6 +92,10 @@ function DiscoveryThings.kindName(what, entity)
         return M("Modules.Discovery.Systems.SignalSystem").kindName(signal and signal.kind)
     end
     if what == "zone" and entity and entity:get(M("Modules.Weather.Components").Storm) then return "Ion storm" end
+    if what == "sight" and entity then
+        local sight = entity:get(M("Modules.Sights.Components").Sight)
+        return sight and KIND_NAMES[sight:getKind()] or KIND_NAMES.sight
+    end
     return KIND_NAMES[what] or "Unknown"
 end
 
@@ -183,6 +189,10 @@ function DiscoveryThings.list()
             space = "entity", key = entity.id, what = "signal", entity = entity, radius = math.max(signal.radius, 1e-3),
             size = 0.6 + 0.8 * signal.strength, strength = signal.strength, nearOnly = signal.lure,
         }
+    end
+    for entity in Registry:view(M("Modules.Sights.Components").Sight) do
+        out[#out + 1] = { space = "entity", key = entity.id, what = "sight", entity = entity,
+            radius = DiscoveryThings.radiusOf(entity), size = 1 }
     end
     return out
 end

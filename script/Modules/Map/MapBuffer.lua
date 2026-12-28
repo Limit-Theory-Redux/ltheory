@@ -6,7 +6,7 @@ local MapStyle = require("Modules.Map.MapStyle")
 
 -- Body kinds as the body shader draws them.
 local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8, rocks = 8,
-    asteroid = 9, wreck = 10, cargo = 11, battle = 12 }
+    asteroid = 9, wreck = 10, cargo = 11, battle = 12, sight = 13 }
 local ZERO3 = { 0, 0, 0 }
 local ORBIT_COLOR = {
     planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 },
@@ -363,6 +363,7 @@ return function(MapView)
             -- look until its hull can be made out.
             local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
                 or e.kind == "rocks" or e.kind == "wreck" or e.kind == "cargo" or e.kind == "battle"
+                or e.kind == "sight"
             local a = out.a * (glyph and glyphStrength or bodyStrength)
             if closeA > 0 and (e.kind == "ship" or e.kind == "player") then
                 -- The close look tells the sides apart; a hostile ship has a mark of its own there (`MapCloseMarks`).
@@ -378,8 +379,8 @@ return function(MapView)
                 a = a * (1 - worldA * smoothstep(24, 60, px)) * (1 - e.hullSeen)
             end
             local f = (i - 1) * 16
-            -- A field's and a battle's mark keep their glyph's size.
-            local isMark = e.kind == "field" or e.kind == "rocks" or e.kind == "battle"
+            -- A field's, a battle's and a big sight's mark keep their glyph's size.
+            local isMark = e.kind == "field" or e.kind == "rocks" or e.kind == "battle" or e.kind == "sight"
             buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, isMark and 0 or e.radius * k
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
             local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)

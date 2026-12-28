@@ -89,7 +89,7 @@ end
 
 local BODY_KINDS = { "star", "planet", "moon" }
 
----The keys of the live system's bodies, stations and generated zones, by entity id.
+---The keys of the live system's bodies, stations, generated zones and big sight, by entity id.
 ---@return table<integer, string>
 local function liveKeysOf()
     local Celestial = require("Modules.CelestialObjects.Components")
@@ -131,6 +131,8 @@ local function liveKeysOf()
     end
     table.sort(zones)
     for i, id in ipairs(zones) do keys[id] = "zone#" .. i end
+    -- A system has one big sight at most.
+    for entity in Registry:view(require("Modules.Sights.Components").Sight) do keys[entity.id] = "sight" end
     return keys
 end
 

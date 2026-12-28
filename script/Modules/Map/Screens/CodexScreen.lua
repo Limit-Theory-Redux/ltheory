@@ -18,13 +18,13 @@ local Level = DiscoveryDefs.Level
 
 -- The kinds of things, in the order listed, and their names.
 local KINDS = { { "star", "Stars" }, { "planet", "Planets" }, { "moon", "Moons" }, { "station", "Stations" },
-    { "zone", "Zones" }, { "signal", "Signals" }, { "field", "Ore fields" } }
+    { "zone", "Zones" }, { "signal", "Signals" }, { "field", "Ore fields" }, { "sight", "Sights" } }
 
 local MAX_LATEST = 14
 
 -- A thing's name of its kind, for one without a name of its own.
 local KIND_NAMES = { star = "Star", planet = "Planet", moon = "Moon", station = "Station", zone = "Zone",
-    signal = "Signal", field = "Ore field", system = "System" }
+    signal = "Signal", field = "Ore field", sight = "Sight", system = "System" }
 
 local function nameOf(space, key, record)
     if space == "entity" then

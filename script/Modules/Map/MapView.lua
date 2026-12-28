@@ -35,6 +35,7 @@ local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local PlayerStance = require("Modules.Player.Managers.PlayerStance")
+local SightsComponents = require("Modules.Sights.Components")
 local Sight = require("Modules.Presence.Sight")
 local RenderComponent = require("Modules.Rendering.Components").Render
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
@@ -63,12 +64,12 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 
 -- Smallest size of each kind, pixels.
 local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2,
-    field = 9, rocks = 9, asteroid = 4, wreck = 3.4, cargo = 2.8, battle = 11 }
+    field = 9, rocks = 9, asteroid = 4, wreck = 3.4, cargo = 2.8, battle = 11, sight = 9 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
     field = { 0.86, 0.72, 0.5 }, rocks = { 0.72, 0.7, 0.68 }, asteroid = { 1.0, 0.8, 0.56 },
-    wreck = { 0.66, 0.69, 0.74 }, cargo = { 1.0, 0.8, 0.36 },
+    wreck = { 0.66, 0.69, 0.74 }, cargo = { 1.0, 0.8, 0.36 }, sight = { 0.62, 0.86, 0.94 },
 }
 -- The player's own ships and stations (`PlayerAssets`), whatever their faction's colour.
 local OWN = { 0.31, 0.84, 0.72 }
@@ -472,6 +473,12 @@ function MapView:scanBodies()
             e.own = own or nil
         end
     end
+    for entity in Registry:view(SightsComponents.Sight) do
+        local e = add(entryOf(entity, "sight", nameOf(entity) or "Sight"))
+        if e then
+            e.color, e.sightKind = NATURAL.sight, DiscoveryThings.kindName("sight", entity)
+        end
+    end
     -- The gates, charted with the system: where each leads, and its state.
     local gateByToward = {}
     for entity in Registry:view(TravelComponents.Gate) do
@@ -672,11 +679,12 @@ function MapView:scanBodies()
     end
     self.originEntry = origin
     -- How far the system reaches from its star: its farthest body (not ships, which roam, nor the
-    -- gates at its edge) or belt.
+    -- gates at its edge, nor a big sight between the worlds) or belt.
     local o0 = origin and posOf(origin) or Position(0, 0, 0)
     local reach = 1
     for _, e in ipairs(entries) do
-        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" and e.kind ~= "battle" then
+        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" and e.kind ~= "battle"
+            and e.kind ~= "sight" then
             local p = posOf(e)
             reach = math.max(reach, math.sqrt((p.x - o0.x) ^ 2 + (p.y - o0.y) ^ 2 + (p.z - o0.z) ^ 2) + e.radius)
         end
