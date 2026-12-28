@@ -355,7 +355,7 @@ function EntitySerializer.load(ctx, registry, sections)
                     if fresh then cmp = schema.create() end
                     local ok, err = pcall(SaveSchema.apply, schema, cmp, rec, ctx)
                     if ok then
-                        if fresh then registry:add(entity, cmp) end
+                        if fresh then registry:add(entity, cmp) else registry:noteChange(schema.class) end
                         if schema.afterLoad then loaded[#loaded + 1] = { schema = schema, cmp = cmp, entity = entity } end
                     else
                         ctx:warn("%s of entity %s did not load: %s", schema.id, tostring(refs[row]), tostring(err))

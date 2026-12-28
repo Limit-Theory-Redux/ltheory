@@ -265,6 +265,13 @@ function Registry:changesOf(componentType)
     return storage, storage and storage.changes or 0
 end
 
+---Counts a change made in a component where it is (`changesOf`), for what is remembered of its type.
+---@param componentType any
+function Registry:noteChange(componentType)
+    local storage = self.components[componentType]
+    if storage then storage.changes = (storage.changes or 0) + 1 end
+end
+
 ---@param entity Entity
 ---@return boolean
 function Registry:hasEntity(entity)
