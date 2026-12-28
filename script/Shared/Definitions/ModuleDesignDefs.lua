@@ -515,7 +515,7 @@ local ModuleDesigns = {
         health = 240, power = { idle = 0.6, full = 0.6 }, heat = 0.6, mass = 1600, volume = 8,
         stats = { center = 14.6, band = 0.1, lasts = 30 },
         traits = {} },
-    { id = "cloak-m-narrow", type = "cloak", size = "m", priceFactor = 0.6,
+    { id = "cloak-m-narrow", type = "cloak", size = "m",
         maker = "Tamsin Optics", archetype = "Gauze cloak", revision = 1.0, year = 144,
         health = 200, power = { idle = 0.4, full = 0.4 }, heat = 0.4, mass = 1200, volume = 6,
         stats = { center = 14.6, band = 0.06, lasts = 45 },

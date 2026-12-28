@@ -119,8 +119,8 @@ gives. Three things bend the rule:
   most: a dreadnought's turns six times as hard, as its hull needs that.
 - Of two designs that come to the same factor, the one that gives more gets the next step.
 
-`Fitting/FittingTest` checks that no design costs as much as one that gives more. Every factor is a starting value,
-to tune.
+`Fitting/FittingTest` checks that no design costs as much as one that gives more. It compares cloaks only when they
+hide the same part. Every factor is a starting value, to tune.
 
 ## A game's designs
 

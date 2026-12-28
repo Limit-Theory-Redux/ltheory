@@ -125,14 +125,24 @@ function FittingTest:checkData(data)
         "a module's condition follows its health")
 end
 
----What a design gives, each number turned so that more is better; a mining laser's are its model's.
+---Whether two designs do the same work, so that one can be better at it: drones of one kind, or a cloak for one part
+---of the spectrum. A cloak's `center` says which part, and isn't better for being higher.
+---@param design ModuleDesign
+---@param other ModuleDesign
+---@return boolean
+local function sameWork(design, other)
+    return design.stats.drones == other.stats.drones and design.stats.center == other.stats.center
+end
+
+---What a design gives, each number turned so that more is better; a mining laser's are its model's. What only says
+---which work it does (`sameWork`) is left out.
 ---@param design ModuleDesign
 ---@return table<string, number>
 local function givenBy(design)
     local given = {}
     local laser = design.type == "mining-laser" and LaserDesigns.get(design.stats.model)
     for name, value in pairs(laser or design.stats) do
-        if type(value) == "number" then given[name] = LOWER[name] and -value or value end
+        if type(value) == "number" and name ~= "center" then given[name] = LOWER[name] and -value or value end
     end
     return given
 end
@@ -148,13 +158,13 @@ local function figuresOf(design)
     return figures
 end
 
----Whether a design gives more than `other`, of its type and size: nothing less and something more, for no more
----power than goes with it (`TRADED_POWER`).
+---Whether a design gives more than `other`, of its type and size, at the same work: nothing less and something more,
+---for no more power than goes with it (`TRADED_POWER`).
 ---@param design ModuleDesign
 ---@param other ModuleDesign
 ---@return boolean
 local function givesMore(design, other)
-    if design.stats.drones ~= other.stats.drones then return false end
+    if not sameWork(design, other) then return false end
     local most, theirs = 1, givenBy(other)
     for name, value in pairs(givenBy(design)) do
         local was = theirs[name]
@@ -169,7 +179,7 @@ end
 ---@param other ModuleDesign
 ---@return boolean
 local function beats(design, other)
-    if design.stats.drones ~= other.stats.drones then return false end
+    if not sameWork(design, other) then return false end
     local figures = figuresOf(design)
     for name, value in pairs(figuresOf(other)) do
         if value > figures[name] then return false end
