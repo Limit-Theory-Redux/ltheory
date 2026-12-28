@@ -64,9 +64,9 @@ local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRigh
 -- sensor's sensitivity, the seconds of a scan, and its drones.
 local AS_BUILT = {
     Fighter = { 0, 0, 90, 50, 1, 6, 0 }, Bomber = { 500, 25, 24, 6, 1, 6, 0 },
-    Corvette = { 1000, 40, 54, 26, 1.5, 6, 0 }, Frigate = { 3000, 75, 54, 26, 1.5, 3, 4 },
-    Destroyer = { 6500, 120, 99, 50.085, 4, 4, 0 }, Cruiser = { 10000, 180, 108, 54.6, 4, 4, 6 },
-    Battleship = { 15000, 250, 172, 87.15, 4, 4, 8 }, Dreadnought = { 37500, 600, 365, 193.6, 4, 4, 16 },
+    Corvette = { 1000, 40, 100, 52, 1.5, 6, 0 }, Frigate = { 3000, 75, 100, 52, 1.5, 3, 4 },
+    Destroyer = { 6500, 120, 120, 63, 4, 2.8, 0 }, Cruiser = { 10000, 180, 136, 71.4, 4, 2.8, 6 },
+    Battleship = { 15000, 250, 172, 87.15, 4, 2.8, 8 }, Dreadnought = { 37500, 600, 365, 193.6, 4, 2.8, 16 },
     Hauler = { 375, 15, 0, 0, 1, 6, 0 }, Miner = { 300, 12, 0, 0, 1, 6, 0 },
     MiningBarge = { 1600, 45, 0, 0, 4, 6, 0 }, Freighter = { 1900, 50, 0, 0, 1.5, 6, 0 },
     IndustryShip = { 3000, 65, 0, 0, 1.5, 6, 3 }, Tanker = { 3150, 65, 0, 0, 1.5, 6, 0 },

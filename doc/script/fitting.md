@@ -77,6 +77,9 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
   cargo pod's room, a relay's range.
 - A heat sink's cooling grows as heat does, so on every size of hull the sink of that size carries off about half of
   what the ship gives off flying flat out. What it adds to the recharge is a share, a few hundredths more a size.
+- What a module gives never shrinks: the plain design of a size gives at least what the plain one a size smaller
+  does, in every number. A slot takes a smaller module too, lighter and cheaper, so nobody would fit a larger one
+  that gives less.
 - A repair module of size `xl` mends about a tenth of a battleship's modules in a fight of four minutes, and all of
   them in about 40 minutes: a help between fights, not in one.
 
@@ -280,9 +283,9 @@ ship's slots: the ship stays as it is.
 
 Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
 frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
-its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now. An
-autopilot already under way starts its order over when a flight limit has moved by more than 2% and stays
-there, or rises by much ([navigation](nav/navigation.md)).
+its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now; a new
+ship's are full. An autopilot already under way starts its order over when a flight limit has moved by more than
+2% and stays there, or rises by much ([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
@@ -384,8 +387,9 @@ is its own, so a load barely changes how long a trip takes.
   sells the modules to refit that ship, or another of the player's docked at the same station
   ([Refitting](player.md#refitting)).
 - `Fitting/FittingTest` checks the data and its texts, broken data, that every type has its sizes and a choice
-  from `m` up, that designs cost by what they give, the designs of two games one after the other, the rules, the
-  loadouts, and the slots and modules of every style's ship kinds, a drone, a station and a legacy hull.
+  from `m` up, that a larger plain design gives no less than a smaller one, that designs cost by what they
+  give, the designs of two games one after the other, the rules, the loadouts, and the slots and modules of
+  every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
   the big ones make up their holds at every size they are built at, and what damage, a module taken out, a heat
   sink, cargo and a found mining laser do to a ship.

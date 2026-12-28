@@ -12,6 +12,7 @@ without drawing.
   until a part of the pool is back.
 - Guns and boost draw on one pool: firing while it boosts, a ship runs dry sooner; one that ran it dry can't fire
   while it boosts on; one that fired it empty boosts on its reactor.
+- Fired without a pause and without boost, no kind's guns come near to emptying the pool it is built with.
 - A ship without a capacitor, or with a broken one, boosts on its reactor.
 - The HUD's gauge has news while a ship boosts, without a shot.
 
@@ -269,6 +270,7 @@ function BoostChargeTest:checkGuns(name, ship)
     local lasts = self:fly(ship, { boost = 1, fire = true }, function() return onReactor(ship) end)
     self:check(alone > 0 and boosting <= alone, "%s has no more shots for boosting: %d, %d without", name, boosting,
         alone)
+    self:check(lowest > 0.5, "%s fires on without running dry: down to %.2f of its pool", name, lowest)
     Log.Info("BoostChargeTest: GUNS %-13s %4d shots in %d s, down to %.2f of the pool; %4d with boost held, on "
         .. "the pool for %.1f s", name, alone, FIRE_S, lowest, boosting, lasts)
 end

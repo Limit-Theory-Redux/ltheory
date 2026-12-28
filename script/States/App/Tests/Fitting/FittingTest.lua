@@ -6,6 +6,7 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - The first design of a type at a size is its plain one, which slots and ships as built get. From size m up there
   are two or more of each size there is, of different makers, and none beats another in every number. A cargo
   pod that holds more than another of its size weighs more.
+- A type's plain design gives at least as much as its plain one a size smaller, in every number.
 - Every design costs something: the plain one what its type and size do, one that gives more than another of its
   type and size more than that one, and none more than the plain one a size up.
 - Every module type and weapon mount says what it does and what a ship can't do without it, for the
@@ -220,6 +221,27 @@ function FittingTest:checkChoice(data, typeId, size)
         string.format("%s: a choice, of more than one maker: %d of %d", name, #designs, makers))
     local beaten = beatenOf(designs)
     self:check(#beaten == 0, name .. ": each is better at something: " .. table.concat(beaten, ", "))
+end
+
+---Of a type's plain designs, each gives at least as much as the one a size smaller. A slot takes a smaller module
+---as well, which is lighter and cheaper, so nobody would fit a larger one that gives less. A larger laser may cost
+---more.
+---@param data FittingTables
+---@param typeId string
+function FittingTest:checkSteps(data, typeId)
+    local smaller = nil
+    for _, size in ipairs(FittingData.SIZES) do
+        local plain = designsOf(data, typeId, size)[1]
+        if plain and smaller then
+            local gives, least = givenBy(plain), givenBy(smaller)
+            least.price = nil
+            for name, value in pairs(least) do
+                self:check(gives[name] >= value, string.format("%s gives no less than %s: %s %g against %g", plain.id,
+                    smaller.id, name, math.abs(gives[name]), math.abs(value)))
+            end
+        end
+        smaller = plain or smaller
+    end
 end
 
 ---What the designs of a type and size cost where no market moves it.
@@ -616,6 +638,7 @@ function FittingTest:onInit()
             self:checkChoice(data, typeId, size)
             self:checkPrices(data, typeId, size)
         end
+        self:checkSteps(data, typeId)
     end
     for _, size in ipairs(FittingData.SIZES) do self:checkPods(data, size) end
     self:checkTexts()
