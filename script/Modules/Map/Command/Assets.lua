@@ -3,12 +3,12 @@ local SystemMarks = require("Modules.Map.Modes.SystemMarks")
 local CommandMarks = require("Modules.Map.Command.CommandMarks")
 
 -- What the player commands (the Command tab's first mode): its ship and the ships and stations it
--- owns stand out in the command amber, everything else steps back. Each asset is ringed, an armed one
+-- owns stand out in the command amber, its enemies in red, everything else steps back. Each asset is ringed, an armed one
 -- with its weapons' reach too, a working one with the leg it flies now; the legend counts them by their
 -- standing orders (a click picks those out) and a selected asset's panel tells its orders, what it
 -- does, its hull, cargo and earnings. Out at the galaxy, the system the player is in.
 
-local A, OTHER = CommandMarks.ACCENT, CommandMarks.OTHER
+local A, OTHER, HOSTILE = CommandMarks.ACCENT, CommandMarks.OTHER, CommandMarks.HOSTILE
 local ORDERS = {
     { "any", "Any work" }, { "trade", "Trading" }, { "mine", "Mining" }, { "security", "Patrolling" }, { "escort", "Escorting" },
 }
@@ -16,10 +16,10 @@ local ORDER_NAME = {}
 for _, o in ipairs(ORDERS) do ORDER_NAME[o[1]] = o[2] end
 local TO_SOURCE = { buy = true, mine = true, salvage = true }
 
----An asset's key in the legend: "flagship", "station" or its orders.
+---An entry's key in the legend: "flagship", "station" or its orders for an asset, "hostile" for an enemy.
 local function keyOf(entry)
     if entry.kind == "player" then return "flagship" end
-    if not entry.own then return nil end
+    if not entry.own then return CommandMarks.isHostile(entry) and "hostile" or nil end
     if entry.kind == "station" then return "station" end
     local row = CommandMarks.rowOf(entry)
     return row and row.orders or "any"
@@ -47,6 +47,8 @@ return MapMode {
     body = function(_, entry, out)
         if CommandMarks.isAsset(entry) then
             out.r, out.g, out.b, out.a = A[1], A[2], A[3], 1.15
+        elseif CommandMarks.isHostile(entry) then
+            out.r, out.g, out.b, out.a = HOSTILE[1], HOSTILE[2], HOSTILE[3], 1.1
         elseif entry.kind == "ship" or entry.kind == "station" then
             out.r, out.g, out.b, out.a = OTHER[1], OTHER[2], OTHER[3], out.a * 0.4
         else
@@ -81,12 +83,14 @@ return MapMode {
     systemLegend = function(view)
         local counts = SystemMarks.count(view, function(e) return keys(view)[e] end)
         local list = {}
-        local function row(key, name)
-            if counts[key] then list[#list + 1] = { A[1], A[2], A[3], name, key = key, count = counts[key] } end
+        local function row(key, name, c)
+            c = c or A
+            if counts[key] then list[#list + 1] = { c[1], c[2], c[3], name, key = key, count = counts[key] } end
         end
         row("flagship", "Your ship")
         for _, o in ipairs(ORDERS) do row(o[1], o[2]) end
         row("station", "Stations")
+        row("hostile", "Enemies", HOSTILE)
         return list
     end,
     bodyInfo = function(_, entry)

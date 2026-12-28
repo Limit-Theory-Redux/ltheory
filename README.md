@@ -8,6 +8,16 @@ This repository continues the game and engine code from the second generation of
 
 [Documentation](doc/README.md).
 
+## Play
+
+Download the launcher from its [latest release](https://github.com/Limit-Theory-Redux/ltheory-launcher/releases/latest). It installs the game and keeps it up to date.
+
+- **Windows:** the `.exe` installer.
+- **Linux:** the `.AppImage`, `.deb` or `.rpm`.
+- **macOS (Apple Silicon):** the `.dmg`.
+
+The [launcher's README](https://github.com/Limit-Theory-Redux/ltheory-launcher#downloads) covers the first start on Linux and macOS. To build the game yourself, see [CONTRIBUTING.md](CONTRIBUTING.md#getting-started).
+
 ## Screenshots
 
 ![LTR Screenshot](./res/images/Readme_01.png)

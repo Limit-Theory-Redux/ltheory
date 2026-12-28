@@ -191,6 +191,17 @@ function ExposureManager:liftMax()
     return (Math.Lerp(cfg.spaceEvMax, math.max(cfg.evMax, cfg.nightHi) + 1, t))
 end
 
+---The share of the EV asked for that the exposure of the view `update` meters goes: the config's `strength` in
+---space, `groundStrength` once a planet fills the view, times the player's setting.
+---@return number
+function ExposureManager:strength()
+    local cfg = Config.render.postFx.autoExposure
+    local t = Math.Clamp((self.groundMetered - cfg.groundLo) / (cfg.groundHi - cfg.groundLo), 0, 1)
+    if self.asSpace then t = 0 end
+    local wanted = Math.Clamp(tonumber(GameState.render.autoExposure) or 1, 0, 2)
+    return Math.Clamp(Math.Lerp(cfg.strength, cfg.groundStrength, t) * wanted, 0, 1)
+end
+
 ---Meters how much of the view is white ground, for this frame's `update`: called while the G-buffer still holds the
 ---surfaces (before the lighting's composite). A frame without ground in view (`groundInView`) has none and draws
 ---nothing here.
@@ -309,6 +320,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.whiteLift, p.whiteHeadroom = cfg.whiteLift, cfg.whiteHeadroom
         p.blackDrop = cfg.blackDrop
         p.liftMax = self:liftMax()
+        p.strength = self:strength()
         pass:drawFullscreen()
         pass:finish()
     end

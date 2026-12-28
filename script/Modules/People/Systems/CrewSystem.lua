@@ -105,7 +105,7 @@ function CrewSystem:update()
     self.profiler:start()
     local adrift = {}
     for person, assignment in Registry:view(People.Assignment) do
-        if not Registry:hasEntity(Entity(assignment:getPost())) then adrift[#adrift + 1] = person end
+        if not Registry:alive(assignment:getPost()) then adrift[#adrift + 1] = person end
     end
     for _, person in ipairs(adrift) do
         local doom = self.doomed[person.id]
@@ -121,8 +121,7 @@ function CrewSystem:update()
 
     local leaderless = {}
     for post, crew in Registry:view(People.Crew) do
-        local commander = crew:getCommander()
-        if not commander or not Registry:hasEntity(Entity(commander)) then leaderless[#leaderless + 1] = post end
+        if not Registry:alive(crew:getCommander()) then leaderless[#leaderless + 1] = post end
     end
     for _, post in ipairs(leaderless) do
         local first = PeopleManager:membersOf(post)[1]

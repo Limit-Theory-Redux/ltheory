@@ -33,7 +33,9 @@ local StatFold = {}
 ---@field maxShield number
 ---@field shieldRegen number A second
 ---@field charge number The one pool its weapons draw on
----@field recharge number A second
+---@field recharge number A second, with what its heat sinks add
+---@field rechargeGain number What its heat sinks add to its capacitors' recharge, as a share of that
+---@field cooling number Heat its sinks carry off a second (`ShipHeat`)
 ---@field hold number Cargo mass its pods hold
 ---@field sensor { sensitivity: number, resolution: number, heatBand: boolean, power: number }
 ---@field scanTime number
@@ -47,6 +49,7 @@ local StatFold = {}
 local SUMS = {
     ["shield-generator"] = { maxShield = "maxShield", regen = "shieldRegen" },
     capacitor = { capacity = "charge", recharge = "recharge" },
+    ["heat-sink"] = { cooling = "cooling", rechargeGain = "rechargeGain" },
     ["cargo-pod"] = { capacity = "hold" },
 }
 
@@ -186,6 +189,8 @@ function StatFold.of(slots)
         end
     end
     stats.boost = stats.thrust > 0 and stats.boost / stats.thrust or 0
+    -- A share of what the capacitors regain, so a sink does nothing for one that is broken, off or starved.
+    stats.recharge = stats.recharge * (1 + stats.rechargeGain)
     stats.sensor, stats.droneBay = sensorOf(arrays), droneBayOf(bays)
     return stats
 end

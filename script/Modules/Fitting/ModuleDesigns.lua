@@ -17,6 +17,8 @@ ModuleDesigns.SECTION = "fitting.designs"
 
 ---Adds a design to the running game's, as the last of its catalogue, so that it is no slot's default while
 ---another fits; or gives the design of its id new numbers. Modules built before keep the numbers they have.
+---Without a price factor (one from an older save has none), a starting design keeps the one it starts with: to
+---cost the full price of its type and size it has to say 1.
 ---@param design ModuleDesign Copied
 ---@return string[]|nil problems Why it was not taken, one line each; nil when it was
 function ModuleDesigns.put(design)
@@ -28,7 +30,9 @@ function ModuleDesigns.put(design)
         return { string.format("design %s: of another type or size than the one of that id", design.id) }
     end
     if not known then data.designOrder[#data.designOrder + 1] = design.id end
-    data.designs[design.id] = DeepClone(design)
+    local own, starting = DeepClone(design), FittingData.starting().designs[design.id]
+    own.priceFactor = own.priceFactor or starting and starting.priceFactor
+    data.designs[design.id] = own
     return nil
 end
 

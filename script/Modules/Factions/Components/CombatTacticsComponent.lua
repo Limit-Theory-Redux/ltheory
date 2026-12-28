@@ -29,7 +29,15 @@ local Component = require("Core.ECS.Component")
 ---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
 ---@field offset table|nil A turn-in's point from its target {x, y, z} (game units), held for the maneuver
 ---@field showsSide boolean|nil Whether it circles its target side on (`GunBearing`); nil until it circles one
----@field speedCapMS number|nil The combat speed it is held to (its doctrine's), in metres a second
+---@field speedCapMS number|nil The speed it is held to, in metres a second; nil while it flies as fast as it can
+---@field fit FightFigures|nil What its doctrine comes to for it (`FightFit`), nil before its first look
+---@field fitName string|nil The doctrine that is of: a wingman's while it follows a lead
+---@field fitAt number When it was worked out
+---@field reachM number|nil How far its guns reach, once looked up
+---@field radiusM number Its hull's radius in metres
+---@field skill number How well its captain fights by what they have done, 0 to 1
+---@field foughtId integer|nil The target at its last look
+---@field facesId integer|nil The target its order keeps the nose on
 ---@overload fun(self: CombatTacticsComponent, doctrine: string): CombatTacticsComponent subclass internal
 ---@overload fun(doctrine: string): CombatTacticsComponent subclass external
 local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, function(self, doctrine)
@@ -54,6 +62,10 @@ local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, fun
     self.side = 1
     self.threatenedAt = -math.huge
     self.showsSide = nil
+    self.speedCapMS = nil
+    self.fit, self.fitName, self.fitAt = nil, nil, -math.huge
+    self.reachM, self.radiusM, self.skill = nil, 0, 0
+    self.foughtId, self.facesId = nil, nil
 end)
 
 ---@return string

@@ -87,6 +87,7 @@ use pass::{PassRt, Quad, VariantKey, ViewKey};
 use shader::VertexInput;
 #[cfg(test)]
 pub(crate) use shader::{READ_LOOSE_UNIFORM, adapt_single_stage, parse_adapted};
+pub(in crate::render) use warm::take_late;
 
 /// A compiled shader program: the two modules, the layout it was declared
 /// with and what the executor reflected from it.
@@ -156,7 +157,7 @@ pub struct WgpuCommandExecutor {
     // === Caches ===
     group_layouts: HashMap<GroupLayoutKey, Arc<GroupLayout>>,
     next_layout_id: u32,
-    variants: HashMap<VariantKey, wgpu::RenderPipeline>,
+    variants: HashMap<VariantKey, Option<wgpu::RenderPipeline>>,
     /// Pipelines made ahead of their first draw (`PassCmd::WarmPipeline`), and the threads that make
     /// them (made with the first warming).
     pending_variants: HashMap<VariantKey, Arc<warm::WarmSlot>>,
@@ -227,6 +228,13 @@ pub(super) struct FrameCounters {
     pipeline_binds: u64,
     pipeline_redundant: u64,
     submits: u64,
+    /// What the frame's time went to, microseconds: waiting for the GPU to free the frame's ring slot,
+    /// closing and submitting command buffers, writing buffers and textures, making shaders and pipelines.
+    gpu_wait_us: u64,
+    submit_us: u64,
+    upload_us: u64,
+    pipelines_made: u64,
+    pipeline_us: u64,
     passes: u64,
     bind_group_switches: u64,
     recv_wait_us: u64,
@@ -663,7 +671,9 @@ impl WgpuCommandExecutor {
             warn!("wgpu: WriteBuffer: buffer {id:?} was never created");
             return;
         };
+        let started = Instant::now();
         self.queue.write_buffer(buffer, offset as u64, &pad4(data));
+        self.frame_counters.upload_us += started.elapsed().as_micros() as u64;
     }
 
     // =====================================================================
@@ -732,7 +742,9 @@ impl WgpuCommandExecutor {
                 layout,
                 reply_tx,
             } => {
+                let started = Instant::now();
                 let data = self.cmd_create_shader(id, vertex_src, fragment_src, &layout);
+                self.frame_counters.pipeline_us += started.elapsed().as_micros() as u64;
                 let _ = reply_tx.send(data);
             }
             RenderCommand::CreateTexture { id, desc, data } => {
@@ -762,6 +774,11 @@ impl WgpuCommandExecutor {
             RenderCommand::SetGpuCapture { capture, serial } => {
                 self.cmd_set_gpu_capture(capture, serial)
             }
+            RenderCommand::WarmPipelineFor {
+                pipeline,
+                targets,
+                meshes,
+            } => self.warm_for(pipeline, &targets, meshes),
             RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
             RenderCommand::Shutdown => self.save_pipeline_cache(true),
         }
@@ -811,7 +828,7 @@ mod tests {
         Some(WgpuCommandExecutor::with_device(device, queue))
     }
 
-    fn create_shader(ex: &mut WgpuCommandExecutor, id: u64, vs: &str, fs: &str) {
+    pub(super) fn create_shader(ex: &mut WgpuCommandExecutor, id: u64, vs: &str, fs: &str) {
         let (tx, rx) = crossbeam::channel::unbounded();
         ex.execute(RenderCommand::CreateShader {
             id: ResourceId(id),

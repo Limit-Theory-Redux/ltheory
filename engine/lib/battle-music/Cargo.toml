@@ -1,0 +1,15 @@
+[package]
+name = "battle-music"
+
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# external crates
+bytemuck = "1"
+wide = "0.7"

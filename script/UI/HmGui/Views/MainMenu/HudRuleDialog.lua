@@ -351,9 +351,13 @@ function HudRuleDialog.editCondition(index)
     if c then readText(c.expr) else startWith(d.subjectById["v:ship.hull"] or d.subjects[1]) end
 end
 
----Whether the dialog is open.
+---Whether the dialog is open. It closes when the rule or condition it edits is gone (the HUD was reset or changed).
 ---@return boolean
 function HudRuleDialog.isOpen()
+    if d.open and d.index then
+        local list = d.kind == "rule" and HudProfile.rules() or HudProfile.conditions()
+        d.open = list[d.index] ~= nil
+    end
     return d.open
 end
 
@@ -776,7 +780,7 @@ end
 
 --- The dialog, to add to the screen's contents (after what it covers).
 HudRuleDialog.widget = UIComponent.MenuOverlay {
-    visible = function() return d.open end,
+    visible = HudRuleDialog.isOpen,
     contents = {
         UIComponent.MenuPanel {
             x = X, y = Y, w = W, h = H, band = BAND,

@@ -141,6 +141,12 @@ uniform sampler2D src;
   rectangle (`clearScissor` drops it; a new pass starts without one).
 - **Resource writes** (texture uploads, `material:commit`) go outside open
   passes.
+- **Pipelines made ahead:** a pipeline drawn for the first time compiles its shaders, and the frame
+  waits for it. `RenderCoreSystem:warm` has the scene's made on threads of their own while the menu
+  shows. A frame that had to make one itself reports it (`Renderer:takeLatePipeline`), with the formats
+  it draws to; `Render/PipelineManifest` keeps those in `pipelines_late.txt`, and the next run has them
+  made ahead too (`Renderer:warmPipelineFor`). `res/pipelines.txt` and `res/pipelines_late.txt` ship the
+  lists of runs through the game, for the first run: copy the user's files there after adding shaders.
 - **Data textures** read only with `texelFetch` should be created with
   `TexUsage.Data` (`Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })`):
   32-bit floats then keep full precision on adapters that cannot filter them.
@@ -436,6 +442,9 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   the exposure that much later, and that much of the brightening skips `darkAdaptation`: a twilight sky over dark
   ground is exposed for the ground while the sky by the star stays about as bright as without it. A view whose
   bases all sit within the headroom (a high star, snow, a world from orbit) is exposed as by one exposure.
+- The exposure goes only a share of the way asked for, so the picture stays calm as bright and dark things pass
+  through the view: `strength` in space, `groundStrength` once a planet fills the view, times the player's
+  Settings > Graphics > Automatic exposure (0% keeps the tonemap's own).
 - The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
   `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
 - The night look (the Purkinje shift): as the adapted level goes from `nightLo` to `nightHi` EV, dim pixels take the
@@ -455,9 +464,25 @@ the meter darkens for it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the
 `LTHEORY_EXPOSURE_AB_LOCAL=1` only the local exposure), `LTHEORY_LOCAL_EXPOSURE=0|1` sets the local exposure off
 or on for a run.
 
+## Backends and shader compilers
+
+Windows runs on Vulkan where the driver offers it, else on DX12. For DX12, wgpu turns the shaders into HLSL, which a
+compiler of Microsoft's compiles at every start (the pipeline cache on disk is Vulkan's only):
+
+- **DXC**, the current one, is what the game needs. wgpu loads `dxcompiler.dll` from the folder of `ltr.exe`.
+  `./build.sh` puts Microsoft's release of it in `bin` (`add_dxc` in `utils.sh` has the version). To run from `target`
+  on DX12, copy it to `ltr.exe` there.
+- **FXC**, the old one that comes with Windows, is wgpu's fallback. It rejects some of the game's shaders and takes
+  minutes over the planets' ones.
+
+The log names the compiler in use with `RUST_LOG=wgpu_hal::dx12=debug`.
+
+A pipeline that cannot be made, for instance because the device's compiler rejects its shader, is logged with the
+shader's name, and its draws are skipped until the shader is reloaded (`VariantBuild::create`).
+
 ## Debugging
 
-- `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the
+- `LTHEORY_WGPU_FATAL=1` makes the first wgpu error panic (the
   validation scripts set it); otherwise errors are logged.
   A draw whose shader has a uniform block that nothing bound (a pass that forgot
   `setMaterial`) reads zeros: it is logged once, and panics under the same switch.

@@ -390,6 +390,9 @@ SettingsRows.graphics = {
     slider("render", "nebulaContrast", "Nebula contrast", { 0, 2, 0.05 },
         "How far apart the bright gas and the dark lanes of the sky are: higher is blacker between the clouds, 0% an "
             .. "even veil of light."),
+    slider("render", "autoExposure", "Automatic exposure", { 0, 2, 0.05 },
+        "How far the picture brightens in the dark and darkens in bright light by itself, as the eye does. At 0% it "
+            .. "stays as it is."),
     setting("render", "localExposure", {
         kind = "toggle", label = "Local exposure",
         help = "Exposes bright and dark parts of the view apart, as the eye adapts: dark ground under a bright "

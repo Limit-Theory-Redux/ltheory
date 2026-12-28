@@ -43,7 +43,7 @@ A new starting design is one more entry in `ModuleDesignDefs`:
 
 `type` is a `ModuleTypeDefs` id and `size` is `sm`, `m`, `l` or `xl`. `power` is the MW drawn idle
 and fully working, `heat` what it gives off fully working ([Heat](power.md#heat)), `mass` in kg and
-`volume` in m3.
+`volume` in m3. A design may also have a `priceFactor` ([What a design costs](#what-a-design-costs)).
 
 A stat's kind is `number` (at least 0), `flag` or `text`. An engine's thrust and a set of thrusters'
 forces are what the whole ship gets with one in every slot for them, in newtons; their torques are in
@@ -52,7 +52,7 @@ all.
 
 `FittingData` stops the game with a list of every problem when the data doesn't check: an unknown
 type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing that
-exists, a module type no slot takes. `FittingData.build(types, designs, slots)` checks any such
+exists, a module type no slot takes, a price factor of 0. `FittingData.build(types, designs, slots)` checks any such
 tables, so tests can try broken data.
 
 ## Designing a module
@@ -68,32 +68,59 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
 | mass and volume | x4 | x4 | x4 |
 | health | x3 | x4 | x4 |
 | power and heat | x3 | x4, or x2 to x3 where what it gives grows less | the same |
-| price (`ShipPrices`, by itself) | x2 | x2.5 | x2.4 |
+| price of the plain design (`ShipPrices`, by itself) | x2 | x2.5 | x2.4 |
 
 - Drone bays double their mass a size, and the largest armor weighs two and a half times the one below: a ship's
   modules have to stay well under its mass ([Mass](#mass)).
 - What a module gives grows less than its mass does, so a large ship pays for its size: shields and armor x2.5
   from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A plain amount grows with the mass: a
-  cargo pod's room, a heat sink's heat, a relay's range.
+  cargo pod's room, a relay's range.
+- A heat sink's cooling grows as heat does, so on every size of hull the sink of that size carries off about half of
+  what the ship gives off flying flat out. What it adds to the recharge is a share, a few hundredths more a size.
+- What a module gives never shrinks: the plain design of a size gives at least what the plain one a size smaller
+  does, in every number. A slot takes a smaller module too, lighter and cheaper, so nobody would fit a larger one
+  that gives less.
 - A repair module of size `xl` mends about a tenth of a battleship's modules in a fight of four minutes, and all of
   them in about 40 minutes: a help between fights, not in one.
 
-**A second design** of a type and size costs the same, as price goes by both (a mining laser has its model's own),
-and trades one thing for another:
+**A second design** of a type and size does one of two things. It trades one thing for another, at the same price:
 
 - half as much again of one number for two thirds of another (a shield that is back sooner but holds less, thrusters
   that turn better and brake worse, a drone bay that builds faster and carries fewer); or
 - more of what it gives for about twice the power and heat (a sensor that hears farther, a relay that reaches
-  farther, a computer that scans sooner); or
-- less of what it gives for a much lighter module (reactors, armor, cargo pods).
+  farther, a computer that scans sooner, a repair module that mends faster).
 
-The cargo pods of size `l` come in more steps, as a big working ship's have to add up to its hold. They cost the
-same, so one that holds more has to weigh more, which `Fitting/FittingTest` checks as well. The Lattice pod holds
-almost what the Stack pod does at 70% of its weight, but breaks sooner.
+Or it gives less, for a lighter module or a smaller ship (reactors, armor, cargo pods, the shields of working
+ships), or more, for a heavier one, and costs so much less or more.
+
+The cargo pods of size `l` come in more steps, as a big working ship's have to add up to its hold. One that holds
+more weighs more and costs more, which `Fitting/FittingTest` checks as well. The Lattice pod holds almost what the
+Stack pod does at 70% of its weight, but breaks sooner.
 
 It goes after the ones of its type and size: the first of them is what a slot gets by default
 ([Default loadouts](#default-loadouts)). The plain one has the plain id (`shield-xl`), the other says what it is for
 (`shield-xl-quick`).
+
+### What a design costs
+
+A module costs what its type and size do (`BASE_PRICES` times `SIZE_FACTOR` in `ShipPrices`) times its design's
+`priceFactor`, moved by the market. Without one the factor is 1: the plain designs, and those that trade one thing
+for another. A mining laser costs what its model does.
+
+The rule of thumb: **the factor is what the design gives over what the plain one of its type and size gives**, to
+the nearest 0.05. It goes by the numbers a module is bought for, averaged: an engine's thrust, a drone bay's drones,
+a shield's strength and recharge. The Palisade shield holds 6,500 instead of 15,000 and recharges 120 instead of 250,
+so it costs 0.45 of what the Bulwark shield does. Weight, power and health don't count, as they go with what it
+gives. Three things bend the rule:
+
+- No design costs as much as the plain one a size up. So the large cargo pods go by what a size up costs, 2.4 times
+  as much for four times the room: the Silo pod holds 2.6 times what the Barge pod does, and costs 1.85 times as much.
+- A set of thrusters goes by its push and its turning, half each, and turning counts for twice the plain one's at
+  most: a dreadnought's turns six times as hard, as its hull needs that.
+- Of two designs that come to the same factor, the one that gives more gets the next step.
+
+`Fitting/FittingTest` checks that no design costs as much as one that gives more. Every factor is a starting value,
+to tune.
 
 ## A game's designs
 
@@ -112,7 +139,10 @@ ModuleDesigns.put(design)                  -- adds one, or changes the one of it
   size is another design.
 - A design that is added goes to the end of the catalogue, so it is no slot's default while a starting
   one fits. None is ever taken out: one that nobody makes any more still flies in old ships.
-- A module keeps the numbers it was built with when its game changes its design.
+- A module keeps the numbers it was built with when its game changes its design, its price factor too: it sells for a
+  share of what it was worth when it was bought.
+- A starting design that its game changes without giving it a price factor keeps the one it starts with, as do those
+  of a save from before designs had one. For the full price it has to say `priceFactor = 1`.
 - When another game begins, new or loaded, the designs are the starting ones again
   (`SaveGame.onBegin`), and a load then puts the save's own over them. A save from before they were saved
   keeps the starting ones.
@@ -206,6 +236,7 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | maneuvering thrusters | reverse, sideways and vertical thrust; pitch, yaw and roll | their one slot |
 | shield generators | the shield and its recharge | sum |
 | capacitors | the one pool that the ship's weapons and its [boost](power.md#boost) draw on, and its recharge | sum |
+| heat sinks | [cooling](power.md#heat-sinks), off the heat the modules give off, and a faster recharge of that pool | sum; the recharge as a share of the capacitors' |
 | cargo pods | room in the hold, on top of the hull's own | sum |
 | sensor arrays | the sensor's dials | the most sensitive |
 | computers | the time to scan a contact | the fastest |
@@ -214,7 +245,7 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | repair modules | the health they [restore in flight](#repair-modules) | sum |
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor, comms, cloak and heat sink) change nothing yet. The reactor feeds them all
+(armor, comms and cloak) change nothing yet. The reactor feeds them all
 ([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
@@ -255,8 +286,9 @@ ship's slots: the ship stays as it is.
 Each of them folds the ship again, `mendModules` once it is [worth it](#repair-modules), as does a change of the
 power its modules get, so nothing is worked out per frame. Only what changed since the last fold is written, so
 a number set by hand (a test's shield) stays until its own modules change. A shield or a capacitor that changes
-keeps its charge, up to what it holds now. An autopilot already under way starts its order over when a flight
-limit has moved by more than 2% and stays there, or rises by much ([navigation](nav/navigation.md)).
+keeps its charge, up to what it holds now; a new ship's are full. An autopilot already under way starts its order
+over when a flight limit has moved by more than 2% and stays there, or rises by much
+([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
@@ -396,13 +428,15 @@ is its own, so a load barely changes how long a trip takes.
   sells the modules to refit that ship, or another of the player's docked at the same station
   ([Refitting](player.md#refitting)).
 - `Fitting/FittingTest` checks the data and its texts, broken data, that every type has its sizes and a choice
-  from `m` up, the designs of two games one after the other, the rules, the loadouts, and the slots and
-  modules of every style's ship kinds, a drone, a station and a legacy hull.
+  from `m` up, that a larger plain design gives no less than a smaller one, that designs cost by what they
+  give, the designs of two games one after the other, the rules, the loadouts, and the slots and modules of
+  every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
-  the big ones make up their holds at every size they are built at, and what damage, a module taken out,
-  cargo and a found mining laser do to a ship.
+  the big ones make up their holds at every size they are built at, and what damage, a module taken out, a heat
+  sink, cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
-  modules that can't come back fall back to, switched off ones, older saves, and two games one after the other.
+  modules that can't come back fall back to, switched off ones, what modules cost, older saves, and two games one
+  after the other.
 - `Fitting/ModuleSpectraTest` checks what modules give off, and that they are numbered
   ([Sensors](sensors.md#ships-and-stations)).
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).

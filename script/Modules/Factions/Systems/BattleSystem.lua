@@ -112,6 +112,16 @@ function BattleSystem:onHit(victim, attacker)
     hits[victim.id] = SimClock:now()
 end
 
+---Whether one entity hit another of late (within `hitS`).
+---@param attackerId integer
+---@param victimId integer
+---@return boolean
+function BattleSystem:hasHit(attackerId, victimId)
+    local hits = self.hits[attackerId]
+    local at = hits and hits[victimId]
+    return at ~= nil and SimClock:now() - at <= self.config.hitS
+end
+
 ---@param ship Entity
 function BattleSystem:onLost(ship)
     local known = self.known[ship.id]

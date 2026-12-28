@@ -130,6 +130,7 @@ layout(std140) uniform Params {
     vec4 stormLit[4];
     int stormCount;
     int gravelCount;
+    float hazeForms;        // how much of its banks and wisps the haze shows (0: even all over)
     float gravelTint;       // how much of the nebula's colour the star's light has in it (0: the star's own)
     // The dust of the dense fields of rocks (AsteroidFieldSystem:gravelDust)
     vec4 gravelPos[2];      // camera-relative centre, w: how far out it reaches
@@ -341,10 +342,14 @@ void main() {
   // The haze's forms no finer than the slice is deep: finer ones would come out as grain
   float coarse = max(footprint, 0.5 * (t1 - t0));
   float medium = hazeMedium(p, footprint);
-  float banks = hazeBanks(p, coarse);
-  float sigmaHaze = banks * (spaceFogDensity * medium * spaceHazeReach(t) + spaceNearSigma(t) * hazeWisps(p, coarse));
+  float banks = 1.0, wisps = 1.0;
+  if (hazeForms > 0.0) {
+    banks = mix(1.0, hazeBanks(p, coarse), hazeForms);
+    wisps = mix(1.0, hazeWisps(p, coarse), hazeForms);
+  }
+  float sigmaHaze = banks * (spaceFogDensity * medium * spaceHazeReach(t) + spaceNearSigma(t) * wisps);
   // Its star's light by the banks before it, its light from all round by how deep in a bank it is
-  float shade = spaceHaze > 0.0 ? hazeShade(p, coarse) : 1.0;
+  float shade = spaceHaze * hazeForms > 0.0 ? mix(1.0, hazeShade(p, coarse), hazeForms) : 1.0;
   float open = mix(1.45, 0.45, smoothstep(0.2, 2.5, banks));
 
   vec3 light = vec3(0.0);

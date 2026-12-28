@@ -354,7 +354,9 @@ end
 
 ---What the renderer makes ahead from the start (the menu's frames draw through it): every material's
 ---pipelines, and those the game ships and the scene's passes drew with in earlier runs
----(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Once a run.
+---(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Those frames
+---had to wait for are sent at once, all of them: the first scene is built with some of them (a
+---planet's, whose compile can take seconds each), and so they are made side by side. Once a run.
 function RenderCoreSystem:warmLearned()
     if self.learnedWarmed then return end
     self.learnedWarmed = true
@@ -362,15 +364,23 @@ function RenderCoreSystem:warmLearned()
         local where = BLEND_WHERE[materialType.state.blend]
         if where then self:warm(where, materialType.shader, materialType.state, true) end
     end)
-    local learned = PipelineManifest.load()
+    local learned, late = PipelineManifest.load()
     for _, entry in ipairs(learned) do
         local vertex = entry.state.vertex
         self:warm(entry.where, { entry.vs, entry.fs }, entry.state, vertex == nil or vertex == VertexLayout.Mesh)
     end
-    Log.Debug("RenderCoreSystem: warming %d pipelines learned in earlier runs", #learned)
+    Log.Debug("RenderCoreSystem: warming %d pipelines learned in earlier runs", #learned + #late)
     Pipelines.onCreate = function(shader, state)
         local where = PASS_WHERE[self.currentPass]
         if where then PipelineManifest.record(where, shader, state) end
+    end
+    for _, entry in ipairs(late) do
+        local ok, shader = pcall(Cache.Shader, entry.vs, entry.fs)
+        if ok and shader then
+            local vertex = entry.state.vertex
+            Renderer:warmPipelineFor(Pipelines.get(shader, entry.state), entry.where,
+                vertex == nil or vertex == VertexLayout.Mesh)
+        end
     end
 end
 
@@ -393,6 +403,15 @@ function RenderCoreSystem:warmIn(where, pass)
             local pipeline = Pipelines.get(shader, w.state)
             if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
         end
+    end
+end
+
+---Learns the pipelines the frames had to wait for (`PipelineManifest.recordLate`).
+function RenderCoreSystem:learnLate()
+    while self.learnedWarmed do
+        local pipeline = ffi.string(Renderer:takeLatePipeline())
+        if pipeline == "" then return end
+        PipelineManifest.recordLate(pipeline)
     end
 end
 
@@ -809,6 +828,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: post effects", t) t = Engine:getTime()
 
     self:warmPost()
+    self:learnLate()
     PipelineManifest.saveIfDue(Engine:getTime())
     SubscriberProfile:mark("render: pipelines ahead", t) t = Engine:getTime()
 
@@ -2504,7 +2524,12 @@ function RenderCoreSystem:fogGrid(eye)
     -- At half rate the even and the odd slices take turns
     p.grid.w = self:fogQuality().halfRate and atlases.frame % 2 or -1
     self:packFogHistory(p, eye)
-    p.wispContrast = fog.wispContrast
+    -- With nothing kept from the frame before, a new place every frame would flicker
+    if p.eyeMove.w == 0 then p.grid.z = 0.5 end
+    -- The map's camera crosses many of the haze's banks a frame: each frame would show others, so the haze is even there
+    local forms = CameraManager.activeCamera == "Map" and 0 or 1
+    p.hazeForms = forms
+    p.wispContrast = fog.wispContrast * forms
 
     -- Where the eye sits in the haze's noise
     packNoiseOrigin(p.hazeOrigin, eye, fog.cellScale)

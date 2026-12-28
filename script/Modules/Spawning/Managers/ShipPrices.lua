@@ -13,9 +13,10 @@ local ShipModule = require("Modules.Fitting.ShipModule")
 ---screen (`PlayerShipyard`) and for a project that orders one (`SpawnerSystem:offerShipyard`). A design's
 ---parts are the guns on its mounts and the modules in its slots, and every ship of a design is built with
 ---the same. What a part costs (`partPrice`) works as other goods' prices do: a base price by its type
----and size, moved by the market where it is bought. A part follows one good
----of the economy, the item it is or the worked good it is mostly made of, and its price moves as that
----good's asking price there does, with the same market modifiers (`marketFactor`).
+---and size, for a module times its design's own factor (`modulePrice`), moved by the market where it is
+---bought. A part follows one good of the economy, the item it is or the worked good it is mostly made of,
+---and its price moves as that good's asking price there does, with the same market modifiers
+---(`marketFactor`).
 ---@class ShipPrices
 local ShipPrices = {}
 
@@ -28,6 +29,8 @@ local BASE_PRICES = {
     weapon = 800, ["mining-laser"] = 1500,
 }
 local SIZE_FACTOR = { sm = 1, m = 2, l = 5, xl = 12 }
+-- Keeps a design's price a whole number where its factor makes one: 3000 * 1.15 comes out just under 3450.
+local ROUNDING = 1e-6
 
 -- The good a part's price follows, by its type: the item it is where the economy makes one (a computer,
 -- a sensor, a thruster), else the hub intermediate it is mostly made of (`ItemDefs`): circuitry for
@@ -76,6 +79,15 @@ function ShipPrices.marketFactor(market, good, most)
     return math.min(Marketplace:getSuggestedAskPrice(market, good.id) / StartPrices:of(good.id), most or math.huge)
 end
 
+---What a part costs before its own factor and rounding (`partPrice`).
+---@return number
+local function priceOf(partType, size, market, factors, most)
+    local good = ShipPrices.goodOf(partType)
+    local factor = factors and factors[good.id] or ShipPrices.marketFactor(market, good, most)
+    if factors then factors[good.id] = factor end
+    return (BASE_PRICES[partType] or 800) * (SIZE_FACTOR[tostring(size):lower()] or 1) * factor
+end
+
 ---What a part costs at `market` (a station; nil where there is none): its base price by its type and
 ---size (`BASE_PRICES`), moved as the market there moves the good it follows (`marketFactor`).
 ---`factors`, when given, keeps each good's factor for the next part, so a ship's parts read each good's
@@ -87,14 +99,12 @@ end
 ---@param most number|nil The most the market moves it (`marketFactor`)
 ---@return integer
 function ShipPrices.partPrice(partType, size, market, factors, most)
-    local good = ShipPrices.goodOf(partType)
-    local factor = factors and factors[good.id] or ShipPrices.marketFactor(market, good, most)
-    if factors then factors[good.id] = factor end
-    return math.floor((BASE_PRICES[partType] or 800) * (SIZE_FACTOR[tostring(size):lower()] or 1) * factor)
+    return math.floor(priceOf(partType, size, market, factors, most))
 end
 
 ---What a module costs at `market`: a mining laser what its model does (`Config.game.mining.lasers`), where
----that has a price; any other what a part of its type and size does (`partPrice`).
+---that has a price; any other what a part of its type and size does (`partPrice`) times its own factor
+---(`ModuleDesign.priceFactor`), which a module has from its design.
 ---@param module ShipModule|ModuleDesign
 ---@param market Entity|nil
 ---@param factors table<integer, number>|nil
@@ -103,7 +113,8 @@ end
 function ShipPrices.modulePrice(module, market, factors, most)
     local laser = module.type == "mining-laser" and Economy.MiningLaser.modelOf(module.stats.model)
     if laser and laser.price > 0 then return laser.price end
-    return ShipPrices.partPrice(module.type, module.size, market, factors, most)
+    local price = priceOf(module.type, module.size, market, factors, most)
+    return math.floor(price * (module.priceFactor or 1) + ROUNDING)
 end
 
 ---The names of the guns a design's mounts get, by mount role, as its kind's armament recipe fits them
@@ -187,7 +198,7 @@ function ShipPrices.estimate(kind, market)
     local designs = FittingData.get().designs
     for _, id in ipairs((Loadouts.get()[kind.name] or {}).internal or {}) do
         local design = designs[id]
-        if design then sum = sum + price(design.type, design.size) end
+        if design then sum = sum + ShipPrices.modulePrice(design, market, factors) end
     end
     if kind.armed then sum = sum + 2 * price("weapon", "m") end
     return sum

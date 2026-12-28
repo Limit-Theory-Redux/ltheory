@@ -35,6 +35,8 @@
    much later, and that much of the brightening is not held back by the eye: a
    twilight sky over dark ground is exposed for the ground and the sky held
    down locally. The
+   exposure goes only `strength` of the way asked for, so the picture stays calm
+   as bright and dark things pass through the view. The
    level adapts faster toward a brighter scene (`tauBright`) than toward a darker
    one (`tauDark`), as an eye does.
 
@@ -79,6 +81,7 @@ layout(std140) uniform Params {
     float whiteHeadroom;  // ..and how far over the key (EV) it may take the highlights
     float blackDrop;      // EV a view of black ground alone is brightened less than what the meter asks for
     float liftMax;        // the most EV this view is brightened by (space: little)
+    float strength;       // the share of the EV asked for that the exposure goes (0: it stays the tonemap's own)
 };
 #group 3
 uniform sampler2D histogram;
@@ -150,7 +153,8 @@ void main() {
     float black = clamp(-white / max(surf, 1e-6), 0.0, 1.0);
     target = min(target, max(target - blackDrop * black, 0.0));
     target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
-    target = min(target, liftMax);
+    // The share it goes is of what is left under the limit: a dark view asks for far more than that
+    target = strength * min(target, liftMax);
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 
     float adapted = texelFetch(previous, ivec2(0, 0), 0).x;

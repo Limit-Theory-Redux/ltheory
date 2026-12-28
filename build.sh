@@ -102,6 +102,10 @@ rm -rf bin && mkdir -p bin
 cp "${target_dir}/ltr${binsuffix}" "bin/ltr${binsuffix}"
 cp "${target_dir}/${libprefix}phx${libsuffix}" "bin/${libprefix}phx${libsuffix}"
 
+if [[ "$libsuffix" == ".dll" ]]; then
+    add_dxc bin
+fi
+
 if [[ "$OSTYPE" == "darwin"* ]]; then
     echo "Stripping binary..."
     strip -u -r "bin/ltr"

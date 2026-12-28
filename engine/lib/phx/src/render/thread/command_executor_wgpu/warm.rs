@@ -7,14 +7,101 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 
 use super::pass::VariantBuild;
+use crate::render::{MAX_COLOR_ATTACHMENTS, PipelineId};
 
-/// How many threads make warmed pipelines: a few, so the game's own threads keep their cores.
-const WORKERS: usize = 2;
+/// The pipelines a frame had to make itself, with the targets it drew to (`Targets::encode`), until
+/// the game takes them (`Renderer::take_late_pipeline`) to have them warmed the next time. Bounded:
+/// a game that never asks keeps the first ones.
+static LATE: Mutex<Vec<(PipelineId, String)>> = Mutex::new(Vec::new());
+const LATE_MAX: usize = 256;
+
+pub(super) fn made_late(pipeline: PipelineId, targets: String) {
+    let mut late = LATE.lock().expect("late pipelines");
+    if late.len() < LATE_MAX {
+        late.push((pipeline, targets));
+    }
+}
+
+pub(in crate::render) fn take_late() -> Option<(PipelineId, String)> {
+    LATE.lock().expect("late pipelines").pop()
+}
+
+/// What a pipeline draws to: the formats of a pass's attachments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Targets {
+    pub colors: [Option<wgpu::TextureFormat>; MAX_COLOR_ATTACHMENTS],
+    pub depth: Option<wgpu::TextureFormat>,
+}
+
+/// The formats passes draw to, for `Targets::decode`.
+const FORMATS: [wgpu::TextureFormat; 22] = {
+    use wgpu::TextureFormat::*;
+    [
+        R8Unorm,
+        R16Unorm,
+        R16Float,
+        R32Float,
+        Rg8Unorm,
+        Rg16Unorm,
+        Rg16Float,
+        Rg32Float,
+        Rgba8Unorm,
+        Rgba8UnormSrgb,
+        Bgra8Unorm,
+        Bgra8UnormSrgb,
+        Rgb10a2Unorm,
+        Rgba16Unorm,
+        Rgba16Float,
+        Rgba32Float,
+        Rg11b10Ufloat,
+        Depth16Unorm,
+        Depth24Plus,
+        Depth24PlusStencil8,
+        Depth32Float,
+        Depth32FloatStencil8,
+    ]
+};
+
+impl Targets {
+    /// The formats by name, the colors in their order and then the depth, `-` for none, each after a
+    /// `/`: what the game keeps across runs.
+    pub fn encode(&self) -> String {
+        let name =
+            |f: &Option<wgpu::TextureFormat>| f.map_or("-".to_string(), |f| format!("{f:?}"));
+        let mut names: Vec<String> = self.colors.iter().map(name).collect();
+        names.push(name(&self.depth));
+        names.join("/")
+    }
+
+    /// The targets `encode` wrote; `None` for a text it did not write, or a format unknown here.
+    pub fn decode(text: &str) -> Option<Self> {
+        let mut names = text.split('/').map(|name| match name {
+            "-" => Some(None),
+            _ => FORMATS
+                .iter()
+                .find(|f| format!("{f:?}") == name)
+                .map(|f| Some(*f)),
+        });
+        let mut colors = [None; MAX_COLOR_ATTACHMENTS];
+        for color in &mut colors {
+            *color = names.next()??;
+        }
+        let depth = names.next()??;
+        names.next().is_none().then_some(Self { colors, depth })
+    }
+}
+
+/// How many threads make warmed pipelines: a third of the processor's, at least two and at most six, so
+/// the game's own threads keep their cores.
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(2, |n| (n.get() / 3).clamp(2, 6))
+}
 
 enum WarmState {
     Queued(Box<VariantBuild>),
     Building,
-    Done(wgpu::RenderPipeline),
+    /// `None`: it could not be made (`VariantBuild::create`).
+    Done(Option<wgpu::RenderPipeline>),
 }
 
 /// A pipeline on its way: queued, being made, or made.
@@ -25,7 +112,7 @@ pub(super) struct WarmSlot {
 
 impl WarmSlot {
     /// The pipeline: as made, or made here if no thread has begun it, or waited for.
-    pub fn take(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+    pub fn take(&self, device: &wgpu::Device) -> Option<wgpu::RenderPipeline> {
         let mut state = self.state.lock().expect("warm slot");
         loop {
             match std::mem::replace(&mut *state, WarmState::Building) {
@@ -49,7 +136,7 @@ impl WarmPool {
     pub fn new(device: &wgpu::Device) -> Self {
         let (queue, jobs) = channel::<Arc<WarmSlot>>();
         let jobs = Arc::new(Mutex::new(jobs));
-        for i in 0..WORKERS {
+        for i in 0..workers() {
             let device = device.clone();
             let jobs = jobs.clone();
             let spawned = std::thread::Builder::new()
@@ -94,5 +181,32 @@ fn work(device: &wgpu::Device, jobs: &Mutex<Receiver<Arc<WarmSlot>>>) {
         let pipeline = build.create(device);
         *slot.state.lock().expect("warm slot") = WarmState::Done(pipeline);
         slot.done.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn targets_are_read_back_as_written() {
+        let mut colors = [None; MAX_COLOR_ATTACHMENTS];
+        colors[0] = Some(wgpu::TextureFormat::Rg16Float);
+        for depth in [None, Some(wgpu::TextureFormat::Depth32Float)] {
+            let targets = Targets { colors, depth };
+            assert_eq!(Targets::decode(&targets.encode()), Some(targets));
+        }
+    }
+
+    #[test]
+    fn other_texts_are_no_targets() {
+        for text in [
+            "",
+            "opaque",
+            "Rg16Float",
+            "-/-/-/-/-/-/-/-/-/-/-/-/-/-/-/-/-/-",
+        ] {
+            assert_eq!(Targets::decode(text), None, "{text}");
+        }
     }
 }

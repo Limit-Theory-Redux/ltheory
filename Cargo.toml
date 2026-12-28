@@ -17,6 +17,7 @@ internal = { path = "engine/lib/internal" }
 phx = { path = "engine/lib/phx" }
 luajit-ffi-gen = { path = "engine/lib/luajit-ffi-gen" }
 nav = { path = "engine/lib/nav" }
+battle-music = { path = "engine/lib/battle-music" }
 
 # external crates
 criterion = "0.8"
@@ -29,4 +30,8 @@ syn = { version = "2.0", features = ["full"] }
 # Ensure that all non-workspace members are compiled with full optimizations
 # enabled when using the default dev profile.
 [profile.dev.package."*"]
+opt-level = 3
+
+# It computes minutes of sound while the game loads: without optimizations that takes minutes too.
+[profile.dev.package.battle-music]
 opt-level = 3

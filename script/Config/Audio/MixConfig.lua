@@ -30,28 +30,16 @@ Config.audio.mix = {
     -- metres counts whole, one past the second not at all, and the player being hit for `struck` ships, each for
     -- `remember` seconds. Heat and danger rise and fall over `rise` and `fall` seconds.
     battle = {
-        path = "./res/sound/system/audio/battle/LTR_Battle_%s_%s.ogg", -- the piece and the part
-        -- Every file is some whole bars of its piece, `bar` seconds each. The blow in a strike comes as late in its
-        -- file as a bar is begun early.
-        pieces = {
-            { name = "Siege", bar = 4007040 / 48000 / 24 },   -- slow and crushing
-            { name = "Hunt", bar = 3590656 / 48000 / 24 },    -- rolling, three to the beat
-            { name = "Machine", bar = 3106560 / 48000 / 24 }, -- heavy and mechanical, with iron
-            { name = "March", bar = 3637888 / 48000 / 24 },   -- a heavy step
-            { name = "Seven", bar = 3193728 / 48000 / 32 },   -- seven to the bar, restless
-            { name = "Forge", bar = 3214976 / 48000 / 24 },   -- mechanical and darker
-            { name = "Stalk", bar = 4126592 / 48000 / 24 },   -- three to the beat, the slowest
-        },
-        -- How many seconds a part takes to come in and to go.
+        -- How many seconds a part of a piece (`BattlePiece`) takes to come in and to go, and how loud it is (LUFS).
         parts = {
-            Ground = { comes = 0.6, goes = 4 },   -- the great war drums that carry it
-            Drive = { comes = 0.4, goes = 1.5 },  -- a second row of drums
-            Bass = { comes = 0.5, goes = 3 },
-            Motion = { comes = 0.8, goes = 2.5 }, -- a low figure that runs on
-            Chords = { comes = 1, goes = 3 },
-            Tune = { comes = 0.1, goes = 2.5 },
-            Crown = { comes = 0.1, goes = 2.5 },  -- heavy blasts and a second voice
-            Danger = { comes = 1, goes = 3 },     -- a heart, and a voice that leans in
+            Ground = { comes = 0.6, goes = 4, loudness = -15.7 }, -- the great war drums that carry it
+            Drive = { comes = 0.4, goes = 1.5, loudness = -19 }, -- a second row of drums
+            Bass = { comes = 0.5, goes = 3, loudness = -22.5 },
+            Motion = { comes = 0.8, goes = 2.5, loudness = -27.8 }, -- a low figure that runs on
+            Chords = { comes = 1, goes = 3, loudness = -27.9 },
+            Tune = { comes = 0.1, goes = 2.5, loudness = -25 },
+            Crown = { comes = 0.1, goes = 2.5, loudness = -24.4 }, -- heavy blasts and a second voice
+            Danger = { comes = 1, goes = 3, loudness = -24 }, -- a heart, and a voice that leans in
         },
         -- Who plays in a battle, one of the `spare` left out by chance, and the heat at which the first, the second and
         -- so on joins.
@@ -59,7 +47,7 @@ Config.audio.mix = {
             who = { names = { "Ground", "Drive", "Bass", "Motion", "Chords", "Tune", "Crown" },
                 spare = { "Motion", "Chords" } } },
         -- How loud the strike is that opens a piece and the one that closes it, in dB.
-        strike = { opens = -1, closes = -2 },
+        strike = { opens = -4, closes = -5 },
         -- Danger, from 0 to 1, rises from the first to the second share of the hull left, and from the first to the
         -- second number of foes for each on the player's side, once there are this many foes.
         danger = { joins = { 0.4 }, who = { names = { "Danger" }, spare = {} },
@@ -69,8 +57,9 @@ Config.audio.mix = {
         -- that is still the same battle, unless it is more than `away` metres off.
         leaves = 0.6, stay = 4, apart = 1, calm = 6, lull = 60, away = 30000,
         near = { 4000, 14000 }, struck = 3, remember = 4, rise = 3.5, fall = 3,
-        -- How loud all are, and how much quieter when it is only warm, in dB.
-        gain = -4.5, swell = 5,
+        -- Whoever plays, together they are as loud as the soundtrack (`music.loudness`), and by so much louder in the
+        -- fiercest fight, in dB. It takes `levels` seconds to follow when somebody joins or leaves.
+        swell = 4, levels = 2,
     },
 
     -- What the ear is in: how open the world around is, how loud the cabin hums and the engine is, and the room
