@@ -686,6 +686,7 @@ add(function(self, n)
     map:setCameraMode("3d")
     return true
 end)
+settle()
 
 -- The view goes along with a selected ship that moves; a pan lets it go; F brings it back.
 add(function(self, n)
