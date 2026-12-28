@@ -66,6 +66,7 @@ local function phases()
         { name = 'lit rock', lum = 3, surface = true, ground = false, frames = 30, reset = true },
         -- The bright rock at the config's own strength, over ground too, and with the player's setting at 0
         { name = 'calm rock', lum = 3, surface = true, ground = false, calm = 1, frames = 30, reset = true },
+        { name = 'calm dark rock', lum = -4, surface = true, ground = false, calm = 1, frames = 30, reset = true },
         { name = 'calm ground', lum = 3, surface = true, calm = 1, frames = 30, reset = true },
         { name = 'steady', lum = 3, surface = true, calm = 0, frames = 30, reset = true },
         -- The upper half backdrop SPLIT_SKY EV over the key, the lower half a surface SPLIT_GROUND EV under it
@@ -209,6 +210,7 @@ function AutoExposure:eventLoop()
         { 'a planet far behind it changes nothing', near(r['rock and planet'].ev, cfg.spaceEvMax, 0.05) },
         { 'a bright one is darkened as ever', near(r['lit rock'].ev, -3, 0.1) },
         { 'space follows by strength', near(r['calm rock'].ev, -3 * self.strength, 0.1) },
+        { 'a dark one is brightened by strength', near(r['calm dark rock'].ev, cfg.spaceEvMax * self.strength, 0.05) },
         { 'ground follows by groundStrength', near(r['calm ground'].ev, -3 * self.groundStrength, 0.1) },
         { 'the setting at 0 keeps it steady', near(r.steady.ev, 0, 0.02) },
         { 'adapts to bright in about tauBright', near(r.bright.settle, cfg.tauBright, 0.3 * cfg.tauBright + 0.1) },

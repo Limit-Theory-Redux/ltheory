@@ -152,8 +152,9 @@ void main() {
     target = min(target + whitest, max(target, key + whiteHeadroom - light));
     float black = clamp(-white / max(surf, 1e-6), 0.0, 1.0);
     target = min(target, max(target - blackDrop * black, 0.0));
-    target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * strength * target : 0.0;
-    target = min(target, liftMax);
+    target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
+    // The share it goes is of what is left under the limit: a dark view asks for far more than that
+    target = strength * min(target, liftMax);
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 
     float adapted = texelFetch(previous, ivec2(0, 0), 0).x;
