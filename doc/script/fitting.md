@@ -70,8 +70,9 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
 | power and heat | x3 | x4, or x2 to x3 where what it gives grows less | the same |
 | price (`ShipPrices`, by itself) | x2 | x2.5 | x2.4 |
 
-- Drone bays double their mass a size, and the largest armor weighs two and a half times the one below: a ship's
-  modules have to stay well under its mass ([Mass](#mass)).
+- Drone bays double their mass a size, as a ship's modules have to stay well under its mass
+  ([Mass](#mass)). The largest armor weighs nearly four times the one below for two and a half times the armor, so
+  that much armor costs a ship some of its agility.
 - Armor goes by the hulls it is made for ([Armor](#armor)): about x6 from `sm` to `m` and from `m` to `l`.
 - What a module gives grows less than its mass does, so a large ship pays for its size: shields and armor x2.5
   from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A plain amount grows with the mass: a
