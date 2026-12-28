@@ -281,18 +281,23 @@ fixes which part. What it doesn't cover still shows.
 - **It stops** when the pool is empty, when one of the ship's guns fires, and when no cloak or no capacitor works any
   more. It stays off until the pilot switches it on again. A mining laser doesn't end it, nor do the radio, the
   transponder or docking, which all work as they always do.
+- **It can't start again for `pauseS` seconds** (12) after it stopped, whatever stopped it, the pilot's key too. The
+  pool is full again in a few seconds, so without the pause a ship that doesn't fire could stay hidden nearly all the
+  time. Pressed meanwhile, the key says how many seconds are left.
 
 ```lua
-CloakSystem:toggle(ship)            -- on, or off; returns why it can't: "none", "down", "capacitor" or "empty"
+CloakSystem:toggle(ship)            -- on, or off; returns why it can't (`CloakRefusal`): "resting", say
 CloakSystem:of(ship.id)             -- the running cloak, or nil
 CloakSystem:secondsLeft(ship)       -- on what the pool holds now
+CloakSystem:pauseLeft(ship)         -- seconds until it can start again after it stopped
 ```
 
 **On the HUD**, a running cloak shows on the capacitor: its segments turn into double violet lines, and a crossed-out
 eye with the seconds left stands over the percentage. On the radar, a filled violet ring is how close AI ships still
 find the ship (`foundWithin`).
 
-Which cloaks run isn't saved: after a load they are off. Today only the player has one to switch.
+Which cloaks run isn't saved, nor their pause: after a load they are off, and can start. Today only the player has
+one to switch.
 
 **AI ships** don't use their sensors to pick a target, so a rule stands in for them, in one place
 (`CloakedTargets`): a hunter finds a cloaked ship only from within a share (`findShare`, a fifth) of how far off a

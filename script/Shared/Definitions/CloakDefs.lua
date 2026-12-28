@@ -12,6 +12,7 @@
 ---@field parts CloakPartDefinition[] From the top of the axis down
 ---@field findShare number AI ships find a cloaked ship within this share of how far off it is still heard
 ---@field leastM number And always this close to it, however little it gives off, metres
+---@field pauseS number Seconds a ship can't cloak again after its cloaks stopped, whatever stopped them
 ---@field holdS number Seconds an AI ship holds on to one that it can't find any more
 ---@field lookS number Seconds between two looks at what a cloaked ship still gives off
 
@@ -26,6 +27,8 @@ return {
 
     findShare = 0.2,
     leastM = 500,
+    -- Far longer than a capacitor takes to fill up again: that alone would leave a ship in sight for a moment only.
+    pauseS = 12,
     holdS = 4,
     lookS = 0.5,
 }

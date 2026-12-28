@@ -8,6 +8,7 @@ fire as they do in the game, without drawing.
 - The capacitor pays: a full one lasts as long as the design says, it doesn't recharge meanwhile, and two cloaks
   take twice as much. Boost and a cloak share it.
 - A cloak stops when the capacitor is empty and when the ship fires, and stays off; a second press switches it off.
+- After each of those it can't start again for a while, though the capacitor is full long before; then it does.
 - It doesn't start without a cloak, with a broken one or one that is switched off, or without a capacitor that
   works; one that breaks while it runs stops, a damaged one hides less.
 - AI ships: a captain, its guns and a missile in flight lose a cloaked ship after a few seconds, but from close by
@@ -156,6 +157,12 @@ function CloakTest:runFor(seconds)
     self:run(function(t) return t >= seconds - STEP_S / 2 end)
 end
 
+---Lets the pause pass after a ship's cloak stopped, and a step more.
+---@param ship CloakTestShip
+function CloakTest:rest(ship)
+    self:runFor(CloakSystem:pauseLeft(ship.entity) + STEP_S)
+end
+
 ---Fills a ship's pool to a share of its size.
 ---@param ship CloakTestShip
 ---@param share number 0 to 1
@@ -275,8 +282,10 @@ function CloakTest:checkPool()
     self:runFor(3)
     self:check(not isOn(ship) and ship.capacitor:getChargeShare() > 0.9,
         "it stays off, and the pool recharges: %.2f", ship.capacitor:getChargeShare())
+    self:check(CloakSystem:start(ship.entity) == "resting" and not isOn(ship), "but it can't start again yet")
 
     -- Boost draws on the same pool.
+    self:rest(ship)
     fill(ship, 1)
     CloakSystem:start(ship.entity)
     ship.input:setThrustForward(1)
@@ -286,6 +295,7 @@ function CloakTest:checkPool()
     self:check(stopped < lasts / 3, "boosting, it stops sooner: after %.1f s", stopped)
 
     -- An empty pool starts none; pressed again, a cloak that runs stops.
+    self:rest(ship)
     fill(ship, 0)
     self:check(CloakSystem:start(ship.entity) == "empty" and not isOn(ship), "an empty pool starts none")
     fill(ship, 1)
@@ -293,6 +303,28 @@ function CloakTest:checkPool()
     self:check(CloakSystem:toggle(ship.entity) == nil and not isOn(ship), "and off")
     self:runFor(STEP_S)
     self:check(#CloakMask.of(ship.entity:get(Fitting.Components.Slots)) == 0, "which hides nothing any more")
+    self:remove(ship)
+end
+
+---A cloak that was switched off by hand, with charge left, waits as long as any other before it runs again.
+function CloakTest:checkPause()
+    local ship, pause = self:build("Fighter"), CloakDefs.pauseS
+    fit(ship, "cloak-sm")
+    self:runFor(0.5)
+    fill(ship, 1)
+    self:check(CloakSystem:pauseLeft(ship.entity) == 0, "a cloak that never ran needn't wait")
+    CloakSystem:start(ship.entity)
+    self:runFor(1)
+    CloakSystem:toggle(ship.entity)
+    self:check(near(CloakSystem:pauseLeft(ship.entity), pause), "switched off, it rests for %.1f s: %.2f", pause,
+        CloakSystem:pauseLeft(ship.entity))
+    self:check(CloakSystem:toggle(ship.entity) == "resting" and not isOn(ship), "the key doesn't start it at once")
+    self:runFor(pause - 1)
+    self:check(CloakSystem:toggle(ship.entity) == "resting" and not isOn(ship), "nor a second before the pause is over")
+    self:check(near(CloakSystem:pauseLeft(ship.entity), 1, SLACK_S), "it says how long that takes: %.2f s",
+        CloakSystem:pauseLeft(ship.entity))
+    self:rest(ship)
+    self:check(CloakSystem:toggle(ship.entity) == nil and isOn(ship), "and then the key starts it again")
     self:remove(ship)
 end
 
@@ -334,7 +366,7 @@ function CloakTest:checkFire()
     self:check(stopped < 3, "its first shot stops it: after %.2f s", stopped)
     ship.battery:setTriggerHeld(false)
     self:runFor(1)
-    self:check(not isOn(ship), "and it stays off")
+    self:check(not isOn(ship) and CloakSystem:start(ship.entity) == "resting", "and it stays off")
     self:remove(ship)
 end
 
@@ -360,15 +392,16 @@ function CloakTest:checkBroken()
     self:check(not isOn(ship), "one that breaks stops")
     damage(ship, "cloak", 1)
     self:runFor(1)
-    self:check(not isOn(ship), "and stays off once it is mended")
+    self:check(not isOn(ship) and CloakSystem:start(ship.entity) == "resting", "and stays off once it is mended")
 
+    self:rest(ship)
     CloakSystem:start(ship.entity)
     ShipFit.switch(ship.entity, slotId, false)
     self:runFor(STEP_S)
     self:check(not isOn(ship) and CloakSystem:start(ship.entity) == "down", "one that is switched off stops")
     ShipFit.switch(ship.entity, slotId, true)
     self:run(function() return ship.power:runs(slotId) end)
-
+    self:rest(ship)
     self:check(CloakSystem:start(ship.entity) == nil, "back on, it runs again")
     damage(ship, "capacitor", 0)
     self:runFor(STEP_S)
@@ -384,6 +417,7 @@ end
 ---@return number heard metres, cloaked
 function CloakTest:hearCloaked(ship, id, thrust)
     CloakSystem:stop(ship.entity)
+    self:rest(ship)
     ship.input:setThrustForward(thrust)
     self:runFor(3)
     fill(ship, 1)
@@ -546,8 +580,8 @@ function CloakTest:onInit()
     CameraManager:registerCamera("CloakTest", CameraEntity())
     CameraManager:setActiveCamera("CloakTest")
     -- One that stops with an error leaves the others their turn.
-    for _, name in ipairs({ "checkMasks", "checkPool", "checkTwo", "checkFire", "checkBroken", "checkFound",
-        "checkHunters", "checkCard" }) do
+    for _, name in ipairs({ "checkMasks", "checkPool", "checkPause", "checkTwo", "checkFire", "checkBroken",
+        "checkFound", "checkHunters", "checkCard" }) do
         local done, problem = pcall(self[name], self)
         self:check(done, "%s stopped: %s", name, tostring(problem))
     end

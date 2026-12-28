@@ -24,10 +24,11 @@ local COVERED_AFTER = 2
 -- And behind the pause menu, where it shows: until what is gathered over several frames (soft light, the ground)
 -- is whole.
 local PAUSED_AFTER = 16
--- What the player is told when the ship can't cloak (`CloakRefusal`).
+-- What the player is told when the ship can't cloak (`CloakRefusal`); the number is the seconds it still rests.
 local CLOAK_REFUSALS = {
     none = "This ship has no cloak", down = "The cloak has no power, or is broken",
     capacitor = "The cloak needs a capacitor that works", empty = "The capacitor is empty",
+    resting = "The cloak can start again in %d s",
 }
 
 ---@param LimitTheoryRedux table
@@ -54,7 +55,9 @@ return function(LimitTheoryRedux)
         PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and inSpace)
         if inSpace and ShipActions.Cloak:isPressed() then
             local refusal = CloakSystem:toggle(self.playerShip)
-            if refusal then UIViewInGame:notice(CLOAK_REFUSALS[refusal]) end
+            if refusal then
+                UIViewInGame:noticef(CLOAK_REFUSALS[refusal], math.ceil(CloakSystem:pauseLeft(self.playerShip)))
+            end
         end
     end
 

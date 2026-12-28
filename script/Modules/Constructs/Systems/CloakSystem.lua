@@ -2,8 +2,9 @@
 ---for (`CloakMask`), and all of them on the charge its weapons fire from and its boost feeds on
 ---(`WeaponCapacitorComponent`): each takes a share of the full pool a second (its design's `lasts`), and the pool
 ---doesn't recharge meanwhile. They stop when it is empty, when the ship fires, and when the last of them breaks or
----loses its power; nothing starts them again but the pilot. From the reactor they draw the same whether they run or
----not, so what a ship gives off never grows because it cloaks.
+---loses its power; nothing starts them again but the pilot, and not before a pause (`CloakDefs.pauseS`), which
+---follows a stop by the pilot's own hand too: that would be a way round it. From the reactor they draw the same
+---whether they run or not, so what a ship gives off never grows because it cloaks.
 ---
 ---It also keeps how far off a cloaked ship can still be found, by what it goes on giving off. Who asks goes
 ---through `CloakedTargets`.
@@ -29,6 +30,7 @@ local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 ---| "none" It has no cloak
 ---| "down" Its cloak is broken, switched off or without power
 ---| "capacitor" It has no capacitor that works
+---| "resting" Its cloak stopped a moment ago (`pauseLeft`)
 ---| "empty" Its capacitor is
 
 ---@class RunningCloak
@@ -48,11 +50,13 @@ local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local CloakSystem = Class("CloakSystem", function(self)
     ---@type table<integer, RunningCloak> By ship id
     self.running = {}
+    ---@type table<integer, number> Ship id -> when it can cloak again, by the system's clock
+    self.readyAt = {}
     self.clock = 0
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     CombatEvents:subscribe(self)
     -- Ships of another game may get the same ids.
-    SaveGame.onBegin("cloaks", function() self.running = {} end)
+    SaveGame.onBegin("cloaks", function() self.running, self.readyAt = {}, {} end)
 end)
 
 ---@param e EventData
@@ -94,6 +98,13 @@ local function poolOf(ship)
     return most > 0 and capacitor or nil, charge, most
 end
 
+---How long a ship still has to wait after its cloaks stopped before it can cloak again.
+---@param ship Entity
+---@return number seconds 0 when it needn't
+function CloakSystem:pauseLeft(ship)
+    return math.max(0, (self.readyAt[ship.id] or 0) - self.clock)
+end
+
 ---Why a ship can't cloak now; nil when it can.
 ---@param ship Entity
 ---@return CloakRefusal|nil
@@ -103,6 +114,7 @@ function CloakSystem:refusalOf(ship)
     if not drain then return "down" end
     local capacitor, charge = poolOf(ship)
     if not capacitor then return "capacitor" end
+    if self:pauseLeft(ship) > 0 then return "resting" end
     return charge <= 0 and "empty" or nil
 end
 
@@ -121,12 +133,14 @@ function CloakSystem:start(ship)
     return nil
 end
 
----Switches a ship's cloaks off.
+---Switches a ship's cloaks off, and starts the pause before they can run again.
 ---@param ship Entity
 function CloakSystem:stop(ship)
     if not self.running[ship.id] then return end
-    self.running[ship.id] = nil
-    if Registry:hasEntity(ship) then ShipPower.report(ship, "cloak", 0) end
+    self.running[ship.id], self.readyAt[ship.id] = nil, nil
+    if not Registry:hasEntity(ship) then return end
+    self.readyAt[ship.id] = self.clock + Defs.pauseS
+    ShipPower.report(ship, "cloak", 0)
 end
 
 ---Switches a ship's cloaks on, or off when they run.

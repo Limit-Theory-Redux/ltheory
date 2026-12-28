@@ -4,7 +4,8 @@
 -- - the cloak key switches on the cloak in the player's free slot: a few seconds later the fighter has let the
 --   player go, its guns too, while the capacitor drains;
 -- - close by it finds the player again, and further off loses it once more;
--- - a shot of the player's own guns ends the cloak, and the fighter is after the player at once.
+-- - a shot of the player's own guns ends the cloak, and the fighter is after the player at once;
+-- - the key doesn't start the cloak again so soon, and says how long it takes.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Factions/CloakedFightTest
@@ -30,6 +31,7 @@ local CloakDefs = require('Shared.Definitions.CloakDefs')
 local CombatEvents = require('Shared.Helpers.CombatEvents')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
 local EntityPosition = require('Shared.Helpers.EntityPosition')
+local InGame = require('UI.HmGui.Views.Gameplay.InGame')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class CloakedFightTest: LimitTheoryRedux
@@ -63,7 +65,7 @@ end
 
 function CloakedFightTest:finish()
     self.done = true
-    ShipActions.Cloak.isPressed = nil
+    ShipActions.Cloak.isPressed, InGame.notice = nil, self.notice or InGame.notice
     Log.Info("CloakedFightTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
@@ -152,6 +154,11 @@ function steps.start(self)
         self.pressed = nil
         return pressed == true
     end
+    self.notice = InGame.notice
+    InGame.notice = function(view, text)
+        if text:find("cloak") then self.told = text end
+        return self.notice(view, text)
+    end
     self:go("provoke")
 end
 
@@ -202,6 +209,7 @@ function steps.away(self)
     local gun = Presence.DormantShips:batteryOf(self.playerShip).turrets[1]
     CombatEvents:shot(self.playerShip, WeaponSystem:resolveWeapon(gun.component), self.at)
     self:check(CloakSystem:of(self.playerShip.id) == nil, "the player's own shot ends the cloak")
+    self:pressCloak()
     self:go("shown")
 end
 
@@ -210,6 +218,9 @@ function steps.shown(self)
     local captain, guns = self:hunted()
     self:check(captain and guns, "and the fighter is after the player again: captain %s, guns %s", tostring(captain),
         tostring(guns))
+    local told = tostring(self.told)
+    self:check(CloakSystem:of(self.playerShip.id) == nil and told:find("in " .. CloakDefs.pauseS .. " s") ~= nil,
+        "pressed again, the key starts no cloak and says: %s", told)
     self:finish()
 end
 
