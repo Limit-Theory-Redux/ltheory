@@ -80,6 +80,17 @@ local function usable(row) return not row.enabled or row.enabled() end
 ---@return boolean whether it can be picked
 local function pickable(row) return row.kind ~= "section" and row.kind ~= "note" end
 
+---Whether a row of `rows[from]` to `rows[to]` can be picked.
+---@param rows MenuRow[]
+---@param from integer
+---@param to integer
+local function anyPickable(rows, from, to)
+    for i = from, to do
+        if pickable(rows[i]) then return true end
+    end
+    return false
+end
+
 ---@param rows MenuRow[]
 ---@private
 function MenuRows:refresh(rows)
@@ -138,8 +149,14 @@ function MenuRows:follow(keys)
             self.picked, self.open = self.shown[to], nil
             local listed = to - self.pinnedCount
             if listed > 0 then
-                -- (with its section's name when it is the first of it)
-                Style.showRow(self.id, by < 0 and max(1, listed - 1) or listed)
+                -- (with its section's name when it is the first of it, and with the words over the first row
+                -- that can be picked or under the last, which the keys would not reach otherwise)
+                local shownFirst = by < 0 and max(1, listed - 1) or listed
+                if not anyPickable(self.shown, self.pinnedCount + 1, to - 1) then shownFirst = 1 end
+                Style.showRow(self.id, shownFirst)
+                if not anyPickable(self.shown, to + 1, #self.shown) then
+                    Style.showRow(self.id, #self.shown - self.pinnedCount)
+                end
                 Style.showRow(self.id, listed)
             end
         end
@@ -168,8 +185,8 @@ end
 ---@param row MenuRow
 local function toggle(row)
     if not usable(row) then
-        -- (as wide as the two buttons, so what stands before it stays in line)
-        Style.cell(row.get() and "On" or "Off", 128, 14, C.Ink3, F.Medium, AlignHorizontal.Center, 28)
+        -- (as wide as the two joined buttons draw, so what stands before it stays in line)
+        Style.cell(row.get() and "On" or "Off", 133, 14, C.Ink3, F.Medium, AlignHorizontal.Center, 28)
         return
     end
     local on = Style.segmented(ONOFF, row.get() and true or false, 64, 28)
