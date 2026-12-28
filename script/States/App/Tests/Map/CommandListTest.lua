@@ -1,7 +1,7 @@
 -- The Command screen's list and its wings (doc/script/map.md, "Command"): starts the game into the default scenario
 -- with its economy, buys three ships, opens the Command tab and works the list through the map's own input (the test
 -- answers the game's `Input` reads for its keys and its pointer; everything else reads the devices). Checks the
--- list's rows, that a wing is made from picked ships and named by typing, that a ship dragged onto it joins it and one
+-- list's rows, what clicks with Shift and Ctrl pick, that a faction hunting the player shows red, that a wing is made from picked ships and named by typing, that a ship dragged onto it joins it and one
 -- dropped on "no wing" leaves, that the menus offer what they should, that joining, changing numbers and ending a wing
 -- keep every ship, that an order goes to the whole wing, that Expand, a fold, a pin and the names last through a
 -- save, that a right click on a free spot of the system offers to build a station there and puts one on the Projects
@@ -212,6 +212,74 @@ steps[#steps + 1] = function(self)
     map:openListMenu(nil, 100, 100)
     self:check(itemOf(map.menu.items(), "Create wing") ~= nil, "the list's own menu makes a wing")
     map.menu = nil
+    -- The ships' rows from the top.
+    self.listed = {}
+    for _, row in ipairs(m.rows) do if row.kind == "ship" then self.listed[#self.listed + 1] = row.entity end end
+    return #self.listed == 3
+end
+
+---A click on a row with a key held, by the mouse, and what is picked then (`want`: places in the list from the top).
+local function clicks(at, modifier, want, what)
+    steps[#steps + 1] = function(self)
+        pointer = onRow(self:map(), key(self.listed[at]))
+        if not pointer then return end
+        if modifier then held[modifier] = true end
+        held[LEFT], tapped[LEFT] = true, true
+        return true
+    end
+    steps[#steps + 1] = function()
+        held[LEFT] = nil
+        return true
+    end
+    steps[#steps + 1] = function(self)
+        if modifier then held[modifier] = nil end
+        local ships = {}
+        for _, i in ipairs(want) do ships[#ships + 1] = self.listed[i] end
+        self:check(sameShips(PlayerFleet:selected(), ships), "%s (%s)", what, names(PlayerFleet:selected()))
+        return true
+    end
+end
+clicks(1, nil, { 1 }, "a click picks one ship")
+clicks(3, Button.KeyboardShiftLeft, { 1, 2, 3 }, "a Shift click picks all from there to it")
+clicks(2, Button.KeyboardShiftLeft, { 1, 2 }, "another one nearer picks fewer, from the same row")
+clicks(3, Button.KeyboardControlLeft, { 1, 2, 3 }, "a Ctrl click adds one")
+clicks(1, Button.KeyboardControlLeft, { 2, 3 }, "and takes a picked one out")
+-- Picked elsewhere since, the range goes from there.
+steps[#steps + 1] = function(self)
+    PlayerFleet:select({ self.listed[2] })
+    return true
+end
+clicks(1, Button.KeyboardShiftLeft, { 1, 2 }, "after a pick on the map a Shift click goes from that ship")
+
+-- A faction that hunts the player: its station is an enemy's in every mode of Command.
+steps[#steps + 1] = function(self)
+    local map = self:map()
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    local HOSTILE = require("Modules.Map.Command.CommandMarks").HOSTILE
+    local entry
+    for _, e in ipairs(map.entries) do
+        if e.kind == "station" and not e.own and e.stance and e.stance ~= "hostile" and FactionManager:factionOf(e.entity) then entry = e end
+    end
+    if not self:check(entry ~= nil, "the map has a station of a faction at peace") then return self:finish() end
+    local function red(mode)
+        local out = { r = 0, g = 0, b = 0, a = 1 }
+        mode.body(map.data, entry, out)
+        if out.r == HOSTILE[1] and out.g == HOSTILE[2] and out.a >= 1 then return true end
+        local ringed = false
+        mode.zones(map, function(z) ringed = ringed or z.at == entry and z.color[1] == HOSTILE[1] and z.color[2] == HOSTILE[2] end)
+        return ringed
+    end
+    local before = 0
+    for _, mode in ipairs(map.modes) do if red(mode) then before = before + 1 end end
+    self:check(before == 0, "it is not marked as an enemy's (%d modes)", before)
+    local hunts, faction = FactionManager.hunts, FactionManager:factionOf(entry.entity)
+    FactionManager:setHunts({ [FactionManager:teamOf(self.playerShip)] = { [faction.id] = true } })
+    map:scanBodies()
+    entry = map:entryOf(entry.entity)
+    self:check(entry.stance == "hostile", "hunted by its faction the map shows it hostile (%s)", tostring(entry.stance))
+    for _, mode in ipairs(map.modes) do self:check(red(mode), "%s marks it red", mode.name) end
+    FactionManager:setHunts(hunts)
+    map:scanBodies()
     pointer = onRow(map, key(self.ships[1]))
     return pointer ~= nil
 end
@@ -412,13 +480,14 @@ local function freeSpot(map)
     return other
 end
 
--- A right click on a free spot offers to build a station there, once its realm lets the player.
+-- With no ship picked, a right click on a free spot offers to build a station there, once its realm lets the player.
 steps[#steps + 1] = function(self)
     for planet in Registry:view(Celestial.Planet) do
         local holder = ConstructionSites.holderOf(planet)
         if holder then Reputation:raise(holder, 0.5) end
     end
     CommandList:setExpanded(false)
+    PlayerFleet:select({})
     self:map().menu = nil
     return true
 end
@@ -598,6 +667,8 @@ function CommandListTest:onInput(data)
     for k in pairs(tapped) do tapped[k] = nil end
     if not ok then error(err, 0) end
     if self.done or not self.playerShip or self.historyTimelapse then return end
+    -- A loading screen draws thousands of frames a second: they don't count against a step.
+    if self.loadJob and not self.loadJob.done then return end
     self.frames = (self.frames or 0) + 1
     self.stepFrames = (self.stepFrames or 0) + 1
     if self.frames < 60 or self.stepFrames < STEP_FRAMES then return end

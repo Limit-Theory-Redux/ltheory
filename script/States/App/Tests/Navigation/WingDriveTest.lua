@@ -6,7 +6,9 @@
 --   4. a ship that pursues another (a Follow of a higher priority) is not of its wing;
 --   5. ships that find themselves in each other's places as the wing charges change back without touching;
 --   6. a ship that escorts a wingman flies with its ward's wing, on its place by the ward;
---   7. a stranger's ship is not waited for and doesn't slow the leader; one that keeps up leaves with it.
+--   7. a stranger's ship is not waited for and doesn't slow the leader; one that keeps up leaves with it;
+--   8. a wing whose leader switches its drive off at full speed drops out together;
+--   9. a huge ship, or two, that drops out beside a small one only nudges it (`JumpShockwaveSystem`).
 -- Logs each failed check, and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Navigation/WingDriveTest
@@ -19,6 +21,7 @@ local Economy               = require("Modules.Economy.Components")
 local EscortHire            = require("Modules.Economy.Managers.EscortHire")
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSystem")
+local JumpShockwaveSystem   = require("Modules.Constructs.Systems.JumpShockwaveSystem")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 local FlightScene           = require("States.App.Tests.Support.FlightScene")
@@ -28,6 +31,7 @@ local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 local WingDriveTest = Subclass("NavigationWingDriveTest", Application)
 
 local STEP = 1 / 60
+local STEP_EVENT = { deltaTime = function() return STEP end }
 local LEADER, FAST, SLOW = Enums.FlightProfile.Corvette, Enums.FlightProfile.Corvette, Enums.FlightProfile.Cruiser
 -- The slots (metres: right, up, forward), the leg the leader flies, and how far off its slot a ship may be.
 local SLOTS = { Vec3d(600, 0, -600), Vec3d(-600, 0, -600) }
@@ -42,6 +46,11 @@ local WAITED_S = 25
 local NEARLY_FULL = 0.9
 -- A ship closer to its slot than this is on its own side of the leader (the slots are 600 m to each side).
 local OWN_SIDE_M = 600
+-- The radius of the huge ship that drops out beside a small one, how far off that is, and the most of its own top
+-- speed the small one may be given.
+local HUGE_M, BESIDE_M, NUDGED = 1000, 3000, 0.06
+-- How long a wing flies before its leader switches the drive off, and the most the drop out may take (seconds).
+local DROPPED_AFTER_S, DROPPED_S = 32, 2
 -- Real seconds a plan may take.
 local PLAN_WAIT_S = 10
 
@@ -103,6 +112,7 @@ function WingDriveTest:step()
     Nav.update(STEP)
     TravelDriveSystem:update(STEP, self.world:getSolverSubsteps())
     ShipFlightSystem:update()
+    JumpShockwaveSystem:onPreSim(STEP_EVENT)
     self.world:update(STEP)
 end
 
@@ -298,6 +308,60 @@ function WingDriveTest:runStrangersAlong()
     self:endWing(wing)
 end
 
+---The leader switches its drive off at full speed, as a player does.
+function WingDriveTest:runDroppedOut()
+    local wing = self:wing(900e3)
+    local leader, fast, slow = wing.leader, wing.ships[1], wing.ships[2]
+    self:flyUntil(LEAVE_S, function() return driveOf(leader):isActive() end)
+    self:flyUntil(DROPPED_AFTER_S, function() return false end)
+    local speed = leader.rb:getSpeed()
+    local offFast, offSlow = offSlot(wing, fast), offSlot(wing, slow)
+    leader.entity:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)
+    self:check(self:flyUntil(DROPPED_S, function()
+        return driveOf(leader):getState() == "idle" and driveOf(fast):getState() == "idle"
+            and driveOf(slow):getState() == "idle"
+    end), "the wing drops out when its leader's drive is switched off")
+    Log.Info("NavigationWingDriveTest: dropped out at %.0f km/s, %.0f and %.0f m off before it, %.0f and %.0f m after",
+        speed / units(1000), offFast, offSlow, offSlot(wing, fast), offSlot(wing, slow))
+    self:check(math.max(offSlot(wing, fast), offSlot(wing, slow)) < 2 * OFF_SLOT_M, "its ships drop out on their slots")
+    self:endWing(wing)
+end
+
+---A small ship at rest with a huge one, then two at once, dropping out of the drive beside it.
+function WingDriveTest:runNudged()
+    local function spawn(x, kind, radius)
+        return FlightScene.spawnShip(self.world, Position(units(800e3 + x), 0, 0),
+            { profile = FlightProfileRegistry:get(kind), radius = radius and units(radius) })
+    end
+    for count = 1, 2 do
+        local small = spawn(0, FAST)
+        local ships = { small }
+        for i = 1, count do
+            local huge = spawn(i == 1 and BESIDE_M or BESIDE_M + 3 * HUGE_M, Enums.FlightProfile.Capital, HUGE_M)
+            driveOf(huge):setState("active")
+            huge.entity:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)
+            ships[#ships + 1] = huge
+        end
+        self.world:update(STEP)
+        local fastest = 0
+        self:flyUntil(1, function()
+            fastest = math.max(fastest, small.rb:getSpeed())
+            return false
+        end)
+        local top = FlightProfileRegistry:get(FAST).maxSpeed
+        self:check(fastest > 0, "a ship is nudged by %d arrivals beside it", count)
+        self:check(fastest < NUDGED * top, "and no more than nudged (%.0f m/s, its top speed is %.0f m/s)",
+            fastest / units(1), top / units(1))
+        Log.Info("NavigationWingDriveTest: %d huge ships drop out beside a small one: it is given %.1f m/s",
+            count, fastest / units(1))
+        FlightScene.despawn(self.world, ships)
+    end
+    local fighter, corvette, battleship = JumpShockwaveSystem:jolt(units(15)), JumpShockwaveSystem:jolt(units(100)),
+        JumpShockwaveSystem:jolt(units(HUGE_M))
+    self:check(fighter < corvette and corvette < battleship and battleship < 1,
+        "a larger ship's arrival jolts the camera more (%.2f, %.2f, %.2f)", fighter, corvette, battleship)
+end
+
 function WingDriveTest:onInit()
     self.passed, self.failed = 0, 0
     local tuning = Config.game.physics
@@ -313,6 +377,8 @@ function WingDriveTest:onInit()
     self:runGuarded()
     self:runStranger()
     self:runStrangersAlong()
+    self:runDroppedOut()
+    self:runNudged()
     Nav.detach()
     Log.Info("NavigationWingDriveTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

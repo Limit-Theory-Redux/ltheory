@@ -60,6 +60,7 @@ return MapMode {
         return entry.heat ~= nil and bandOf(entry.heat).key == key
     end,
     zones = function(view, add)
+        CommandMarks.ringHostiles(view, add)
         local byId = heat(view)
         for _, e in ipairs(CommandMarks.assets(view)) do
             local hot = byId[e.entity.id] or 0

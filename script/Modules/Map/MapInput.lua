@@ -536,7 +536,7 @@ return function(MapView)
             if self.typing and (self.typing.kind == "wing" or not button) then self:endTyping() end
             if button and button.row and not menu then
                 ScreenEvents:report("click")
-                self:pressRow(button.row, shift or ctrl, px, py)
+                self:pressRow(button.row, ctrl, shift, px, py)
             elseif button then
                 press(button)
             elseif menu then
