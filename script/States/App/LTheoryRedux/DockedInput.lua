@@ -11,6 +11,7 @@ local PlayerCalls = require('Modules.Player.Managers.PlayerCalls')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem = require('Modules.Player.Systems.PlayerSalvageSystem')
 local ShipActions = require('Input.ActionBindings.ShipActions')
+local ShipSwitch = require('Modules.Player.Managers.ShipSwitch')
 local StationViewSystem = require('Modules.Cameras.Systems.StationViewSystem')
 local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local StationMenu = require('UI.HmGui.Views.Gameplay.Docked.StationMenu')
@@ -41,16 +42,19 @@ return function(LimitTheoryRedux)
     --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
     --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
     --- docking still on its way in, and the answer key says what the radio line offers. The salvage key,
-    --- held, cuts into the wreck in reach. None act while text is typed, and the station's menu keeps the
+    --- held, cuts into the wreck in reach; the dock key, held on a picked ship of the player's, takes them over to it.
+    --- None act while text is typed, and the station's menu keeps the
     --- pad's A (the undock button) for its entries.
     function LimitTheoryRedux:updateDocking()
         if not self:hasLetterKeys() or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
             PlayerSalvageSystem:cut(false)
             PlayerCalls:letGo()
+            ShipSwitch:letGo()
             return
         end
         PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
         if not PlayerDockingSystem.waitingAt and PlayerCalls:answer(ShipActions.Answer) then return end
+        if ShipSwitch:update(ShipActions.FlyShip) then return end
         if ShipActions.Dock:isPressed() then
             if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
         elseif ShipActions.Undock:isPressed()

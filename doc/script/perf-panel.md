@@ -23,6 +23,9 @@ the flag and the tour still do.
 - the main thread's, the render thread's and the GPU's time a frame, the GPU's share of the frame
   and the draw calls. Windows doesn't give a process the driver's GPU usage: the share of the frame
   the GPU worked is the nearest figure the game has;
+- what the render thread's time goes to: the command buffers submitted and the time that took, uploads,
+  and shaders made while the frame waited for them. Below it what it waits for, which is not in its
+  bar: the GPU, and the picture's turn on the screen;
 - the GPU's three heaviest render passes and their time a frame (without GPU timing, none);
 - the process's memory since the panel was shown, with a tick at each of the tour's legs, the Lua
   heap, the textures' memory and the entities;

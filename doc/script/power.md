@@ -52,8 +52,8 @@ out, but a ship that boosts away has less left to shoot with, and nothing once i
   let go and pressed again.
 - **The engines work as hard** whatever feeds them, so the ship is as hot and as loud, as `useOf` and `getUse` say.
 
-The numbers are `PowerDefs.boost`. It costs any ship the same that asks for boost in its `ControlInput`; today only
-the player does. `WeaponCapacitorComponent:getChargeShare()` says how full the pool is.
+The numbers are `PowerDefs.boost`. It costs any ship the same that asks for boost in its `ControlInput`: the
+player's, and AI ships in a fight, which keep a reserve for their guns ([Battle AI](battle-ai.md#boost)). `WeaponCapacitorComponent:getChargeShare()` says how full the pool is.
 
 A ship without a pool boosts on its reactor from the start: one that carries no weapons, or whose capacitor is
 broken, off or taken out.

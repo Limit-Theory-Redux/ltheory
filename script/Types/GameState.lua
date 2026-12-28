@@ -58,6 +58,8 @@ GameState.render = {
     bloom               = Config.render.postFx.bloom.enable,
     smoothing           = Config.render.postFx.fxaa.enable,
     filmGrain           = Config.render.postFx.film.enable,
+    -- How far the exposure follows the view, times the config's `strength`: 0 not at all, 1 as set there
+    autoExposure        = 1,
     localExposure       = Config.render.postFx.autoExposure.localExposure.enable,
     textureQuality      = Config.render.general.textureQuality,
     effectQuality       = Config.render.general.effectQuality,

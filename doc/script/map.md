@@ -61,8 +61,10 @@ nearer than the body's closest. The wheel closes on the selection and draws it t
 is. A body, ship or mark gives way to another system pointed at in the galaxy, which the wheel then closes
 on. With nothing selected it closes on the mark under the cursor, else on the point under the cursor
 (on the active plane, the ecliptic or the galaxy's middle plane), which keep their place on the screen
-(`MapCamera:hold`), and zooming out keeps following. A galaxy system counts as the selection only while the
-galaxy shows. During a flight the wheel changes how close the flight ends, and the flight goes on. A
+(`MapCamera:hold`), and zooming out keeps following. On Command, where the ships picked stay selected, the wheel
+closes on the selection only while the view is focused on it (`MapView:isFocusedOn`: it goes along with it, in the
+middle, as after F or a double click); else it zooms to the cursor, in and out. A galaxy system counts as the
+selection only while the galaxy shows. During a flight the wheel changes how close the flight ends, and the flight goes on. A
 selection that is gone (a ship destroyed or out of contact) is deselected at the next scan, and a selected
 search area moves as a scan narrows it.
 
@@ -285,7 +287,7 @@ there:
 - **The system**: a body, station, field or zone shows once located; until surveyed it carries its
   kind for a name ("Planet") and no owner. A heard thing is a fuzz ring round its search area and a
   cross, a located signal a diamond, both with their distance (`DiscoveryRenderSystem.drawMarks`,
-  drawn after the mission marks). Ships show only within contact range of the player's ship.
+  drawn after the mission marks). Ships show only within contact range of a ship of the player's.
 - **The panels**: an uncharted system's panel says so and gives its distance; a located thing's
   panel says how well it is known and that flying close surveys it. The title line counts what the
   last scan found against what is known.
@@ -393,7 +395,9 @@ leaving it gives back the view as it was.
   at its right what is wrong: under fire, badly hit, lost, waiting, idle. NEEDS YOU and IDLE show only
   those, FIND by name. `OutlinerRows` makes the rows, only when `PlayerAssets` made its list again or
   `CommandList` changed; only the rows in view are drawn, and no row changes its place while the pointer
-  is over the list. `CommandList` keeps the player's choices, saved with the game.
+  is over the list. `CommandList` keeps the player's choices, saved with the game. A click picks a row, Ctrl + click
+  adds it to the picked ones or takes it out, and Shift + click picks every ship from the row clicked last to this one
+  (`MapView:pickRange`).
 - **The card** (left) is about the one thing picked: the map's own panel, a fleet ship's with its orders
   under it, or `MapCommandCard`'s for a wing, several ships, a mission, a project or another system. A fleet
   ship's begins with what it does and why ([economy.md](economy.md#why-a-ship-does-what-it-does)); in the list a
@@ -418,11 +422,14 @@ leaving it gives back the view as it was.
 
 | Mode | In the player's system | Legend | Panel | At the galaxy |
 |---|---|---|---|---|
-| Assets | the player's ship, fleet and stations in amber, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
+| Assets | the player's ship, fleet and stations in amber, enemies in red, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
 | Sensors | round each asset the ranges at which its array hears, classes and identifies a frigate; every other ship and station by how well the best asset senses it | ships by tier (unseen, heard, classed, identified) | an asset's array and ranges; another's tier and who senses it | the system the player is in |
 | Heat | every ship from cold to white hot; round each asset how far a sensor that hears the whole axis hears its heat now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
 | Threat | hostiles and their weapons' reach, a line from each to what it fights, danger hotspots, war fronts' gates, assets at risk ringed red | assets at risk, hostiles, danger zones, fronts | an asset's danger and attackers; a hostile's reach and target | Security's |
 | Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
+
+Enemies, a faction that hunts the player among them (`PlayerStance`), are red in every mode; Sensors and Heat, whose
+colours tell something else, ring them (`CommandMarks.ringHostiles`).
 
 The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`, asked by
 `Command/CommandMarks.lua`): in play only the ship the player flies carries a live sensor
@@ -523,7 +530,7 @@ again when the map scans its bodies, not every frame.
 | M | open and close the map (the game menu's Map tab) |
 | I, K, Y, L | the game menu's Ship, Command, Missions and Universe tabs |
 | Q / E, or the tab bar | the game menu's previous and next tab |
-| scroll | zoom, towards the selection; with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
+| scroll | zoom, towards the selection (on Command only while it is centred, else towards the cursor); with nothing selected, or another system pointed at in the galaxy, towards what is under the cursor |
 | right drag | turn and tilt |
 | middle drag, WASD | pan (the view no longer follows the selection) |
 | Space (Command) | the next that needs you, or with none the next idle ship: picked, and the view flies there |
@@ -540,7 +547,7 @@ again when the map scans its bodies, not every frame.
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it; on Command over a free spot, Build here |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), for a ship of yours [Fly this ship](player.md#flying-another-of-your-ships) and its orders, fly the view to it; on Command over a free spot, Build here. With ships of yours picked, a right click on Command gives them an order instead, and holding the button opens the menu (over a free spot: Move here, Build here). The order is what the thing is for, shown at the cursor first: go to a free spot, attack a hostile ship or station, guard another station or one of your ships (unarmed ones dock or follow), follow the ship you fly, jump at a gate. Where an attack would break a truce, and on anything else, the menu opens |
 | the Assets button (Map) | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know and over no link you know to be closed (`GalaxyRoute`, ai/inter-system-travel.md), and on to a thing selected in a system you left |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |

@@ -60,8 +60,8 @@ key and the station's name.
   keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
   small pointer, and a faint frame runs round the screen's edge. The object under the pointer gets
   thin brackets, its name as far as the player knows it, and its distance. A right click opens its
-  menu (autopilot to it or cancel, dock when in reach, target or select it, an own ship's standing
-  orders). A click on a ship, a drone or a station targets it. A click on anything else selects it:
+  menu (autopilot to it or cancel, dock when in reach, target or select it, and for an own ship
+  [Fly this ship](#flying-another-of-your-ships) and its standing orders). A click on a ship, a drone or a station targets it. A click on anything else selects it:
   its brackets stay while flying, until Clear target (Backspace), until it is gone, or until the
   player has a target. A click on the mission tracker, the assets panel or the exploration strip does
   what its key does (Y, K, the system scan). A right click on empty space or on a world that fills
@@ -259,8 +259,9 @@ What the player can do now, or is doing, is one short line beside the reticle, t
 key in a cap with one verb ("R mine"). A key to hold has a round cap. A thin line shows how far something under
 way has come, and amber text says why it can't go on.
 
-- **Sources**: docking, the radio, a gate's toll, salvage, the scan and mining (`PlayerDockingSystem`, `PlayerCalls`,
-  `GateEntrySystem`, `PlayerSalvageSystem`, `PlayerScan`, `MiningGuide`), each with `action(ship)`, which gives its
+- **Sources**: docking, the radio, a gate's toll, salvage, going over to another own ship, the scan and mining
+  (`PlayerDockingSystem`, `PlayerCalls`, `GateEntrySystem`, `PlayerSalvageSystem`, `ShipSwitch`, `PlayerScan`,
+  `MiningGuide`), each with `action(ship)`, which gives its
   `PlayerAction` or nil. One under way goes before one
   offered; else the sources' order decides, so there is never more than one. A new system joins with
   `PlayerActions:addSource` rather than drawing a prompt of its own.
@@ -442,8 +443,11 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
   after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
   all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
   ship patrols a 150 m circle round its spot, so it still fights, unless told to hold its fire;
-  another flies back to its spot and holds there), to **attack** the player's target (armed ships only, a hostile target: the
-  `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
+  another flies back to its spot and holds there), to **move** to a point and hold there (a hold with a
+  place, `FleetOrders.spots`: several ships stand round the point in rows across their way, each on its own
+  spot, in the order they come in, moved out of planets, moons, stations and a star's heat; while a ship is more
+  than 500 m off, `headingFor` gives the point and the lists say it is moving; on the map's Command
+  tab), to **attack** the player's target (armed ships only, a hostile target: the `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
   their standing orders), to **assault** a hostile station or ship (armed ships only: a patrol 6 km round it, in
   wings of eight, that fights what defends it as well as the target, until that is gone; on the map's menu), to
   **guard** a ship (an escort of it), a station or a gate (a patrol round it): the
@@ -493,21 +497,33 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
 
 ## Flying another of your ships
 
-While the player is docked, the Fleets screen offers **Fly this ship** for one of their ships docked at
-the same station (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A ship
-elsewhere has to come to the station first. A [captured ship](surrender.md#a-ship-taken-over) is flown as any
-other and keeps the look it was built with. `PlayerShipSwap:fly` swaps the two, and calls off a departure
-either of them had asked for. (In open space only the [developer tools](dev-tools.md) swap ships, by
-`PlayerShipSwap:flyInSpace`: the same steps, and the ship left holds where it is.)
+The player can go over to any ship of their own in the system, near or far, without a station (`ShipSwitch`). Ships a
+realm lent them are not theirs to fly. **Fly this ship** is offered:
+
+- **On the map and Command**: in the menu of one of the player's ships.
+- **In flight**: in the free cursor's menu of the ship, and with the ship as the picked target by a key the action
+  line names, held (F, the gamepad's North: the dock key, which is the station's while one is in reach). A short press
+  does nothing.
+
+Both ships have to be out of their ports, neither may be opening a wormhole or going through a gate, and the travel
+drive of the ship flown has to be off (`PlayerShipSwap:spaceBlocker`: "docked", "jump", "travel", "wreck"). Else the
+menu's row is greyed and says why, and so does the action line while the key is held. `PlayerShipSwap:flyInSpace` swaps
+the two: a ship far off is brought into the scene first, the drive its captain had on stops, a journey plotted for the
+ship left ends, and the ship left holds where it is. The open map stays as it is (`MapView:setPlayerShip`).
+
+While the player is docked, the Fleets screen offers the same for one of their ships docked at the same station, and so
+does the ship's menu on the map (`PlayerShipSwap:blocker` says why not: "undocked", "none", "away", "wreck"). A
+[captured ship](surrender.md#a-ship-taken-over) is flown as any other and keeps the look it was built with.
+`PlayerShipSwap:fly` swaps the two, and calls off a departure either of them had asked for.
 
 - **The ship boarded** leaves the fleet: its captain's order, job, standing orders and project end with
   the crew, who stay on the player's books with no ship. A contract its captain worked is given up, and the
   notice says so. The player gets its controls (autopilot, flight
-  control, sensors) and its weapons, fired by hand, and it stays in its port until they undock. Its hold
+  control, sensors) and its weapons, fired by hand, and one in a port stays there until they undock. Its hold
   is its own: the size and the cargo stay with the ship.
-- **The ship left** stays docked there as a fleet ship, with its hold and cargo, its weapons on their own
-  AI. It is crewed again (the people just taken off the other ship first) and its captain holds a dock
-  order marked `moored`: the ship keeps its port where an ordered ship would give it up to traders, stays
+- **The ship left** stays where it is as a fleet ship, with its hold and cargo, its weapons on their own
+  AI. It is crewed again (the people just taken off the other ship first). In open space its captain is told to hold;
+  in a port they get a dock order marked `moored`: the ship keeps its port where an ordered ship would give it up to traders, stays
   through the player's jumps, and earns nothing until ordered again (Resume, or any direct order). Left in
   another system it runs no risk of loss while it sits there; an order that sends it off ends that.
   A ship that never had a name gets one. The one New Game built flies in the fleet as a fighter.

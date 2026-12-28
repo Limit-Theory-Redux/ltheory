@@ -16,7 +16,7 @@ local DrawEx = require("UI.DrawEx")
 ---  tracker, the assets, the exploration strip) it does what the panel's key does; on a ship or
 ---  station it targets it (`PlayerAim:pick`), its details on the target panel; on any other object it
 ---  selects it (`select`).
----- **Right click**: on an object, its menu (autopilot to it, dock, an own ship's orders); elsewhere, and on
+---- **Right click**: on an object, its menu (autopilot to it, dock, fly or order an own ship); elsewhere, and on
 ---  a world that fills the view, the cursor steers again, from the screen's middle, the ship not turning.
 ---- **Esc** steers again too (`close`). The gamepad's right stick moves the pointer.
 ---The selected object keeps its bracket while flying, until it is deselected or gone, or the player has a
@@ -178,7 +178,7 @@ end
 ---What an object's menu offers: rows of a label and what choosing it does.
 ---@param object FlightObject
 ---@param actions table `update`'s
----@return table[] { label, fn }
+---@return table[] { label, fn, off = why it can't be chosen now, or nil }
 function FlightPointer:itemsFor(object, actions)
     local items = {}
     local entity, pilot = object.entity, actions.pilot
@@ -203,7 +203,8 @@ function FlightPointer:itemsFor(object, actions)
     else
         items[#items + 1] = { "Select", function() self:select(object) end }
     end
-    -- One of the player's own ships: its standing orders, those it can carry out and has not now.
+    -- One of the player's own ships: to fly it, and its standing orders, those it can carry out and has not now.
+    if entity and actions.flyRow then items[#items + 1] = actions.flyRow(entity) end
     for _, o in ipairs(entity and actions.ordersFor and actions.ordersFor(entity) or {}) do items[#items + 1] = o end
     return items
 end
@@ -260,6 +261,7 @@ function FlightPointer:press(player, button, x, y, actions)
     if button == "primary" then
         local row = self:menuRowAt(x, y)
         if row then
+            if self.menu.items[row].off then return end
             local fn = self.menu.items[row][2]
             self.menu = nil
             fn()
@@ -310,7 +312,7 @@ end
 ---the clicks, the gamepad's stick, what is under the pointer, and whether the selection still stands.
 ---@param player PlayerController
 ---@param actions table What the game does: `pilot` (`MapPilot`), `missions`, `assets`, `scan`
----(functions), `isGate(entity)`, `dockable(entity)`, `dock()`, `ordersFor(entity)` (menu rows)
+---(functions), `isGate(entity)`, `dockable(entity)`, `dock()`, `ordersFor(entity)`, `flyRow(entity)` (menu rows)
 ---@param dt number Real seconds
 function FlightPointer:update(player, actions, dt)
     local free = player:isCursorFree()
@@ -452,8 +454,13 @@ function FlightPointer:draw(player, w, h, shown)
         local over = self:menuRowAt(px, py)
         for r, item in ipairs(menu.items) do
             local ry = my + head + (r - 1) * row
-            if r == over then DrawEx.SimpleRect(mx + 1, ry, mw - 2, row, MapStyle.color(C.Raise)) end
-            MapStyle.text(item[1], 13, mx + 12 * k, ry, mw - 24 * k, row, r == over and C.Cyan or C.Ink, 1, F.Medium)
+            local lit = r == over and not item.off
+            if lit then DrawEx.SimpleRect(mx + 1, ry, mw - 2, row, MapStyle.color(C.Raise)) end
+            MapStyle.text(item[1], 13, mx + 12 * k, ry, mw - 24 * k, row, item.off and C.Ink3 or lit and C.Cyan or C.Ink,
+                1, F.Medium)
+            if item.off then
+                MapStyle.text(item.off, 11, mx + 12 * k, ry, mw - 24 * k, row, C.Ink3, 1, F.Regular, 1)
+            end
         end
     end
     local px, py = self:position()

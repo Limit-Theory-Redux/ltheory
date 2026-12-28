@@ -27,18 +27,24 @@ function PlayerStance.between(playerFaction, faction)
     return "neutral"
 end
 
----An entity's stance to the player in the ship they fly: a faction that hunts them is hostile, whatever
----its relations.
+---A faction's stance to the player in the ship they fly: one that hunts them is hostile, whatever its relations.
+---@param faction Entity|nil (nil: an independent)
+---@param playerShip Entity
+---@return Stance
+function PlayerStance.ofFaction(faction, playerShip)
+    if faction and Registry:hasEntity(playerShip) and FactionManager:engages(faction, playerShip) then
+        return "hostile"
+    end
+    return PlayerStance.between(FactionManager:factionOf(playerShip), faction)
+end
+
+---An entity's stance to the player in the ship they fly: their own, else its faction's.
 ---@param entity Entity
 ---@param playerShip Entity
 ---@return Stance
 function PlayerStance.of(entity, playerShip)
     if Reputation:isPlayersOwn(entity) then return "own" end
-    local faction = FactionManager:factionOf(entity)
-    if faction and Registry:hasEntity(playerShip) and FactionManager:engages(faction, playerShip) then
-        return "hostile"
-    end
-    return PlayerStance.between(FactionManager:factionOf(playerShip), faction)
+    return PlayerStance.ofFaction(FactionManager:factionOf(entity), playerShip)
 end
 
 return PlayerStance

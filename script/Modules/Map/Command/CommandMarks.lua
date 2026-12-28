@@ -17,6 +17,8 @@ local CommandMarks = {}
 CommandMarks.ACCENT = { 1.0, 0.72, 0.28 }
 -- What is not the player's, stepped back.
 CommandMarks.OTHER = { 0.5, 0.56, 0.66 }
+-- The player's enemies, in every mode.
+CommandMarks.HOSTILE = { 1.0, 0.51, 0.533 }
 
 ---Metres to game units and back (`SensorSystem`'s scale).
 function CommandMarks.toGame(metres) return metres * ScaleConfig.globalScale end
@@ -25,6 +27,23 @@ function CommandMarks.toMetres(units) return units / ScaleConfig.globalScale end
 ---Whether an entry is the player's: its ship, or an asset it owns.
 function CommandMarks.isAsset(entry)
     return entry.kind == "player" or entry.own == true
+end
+
+---Whether an entry is a ship or station hostile to the player.
+function CommandMarks.isHostile(entry)
+    return entry.stance == "hostile" and (entry.kind == "ship" or entry.kind == "station")
+end
+
+---Rings the enemies, for a mode whose colours tell something else of them.
+---@param view MapView
+---@param add fun(mark: table)
+function CommandMarks.ringHostiles(view, add)
+    local c = CommandMarks.HOSTILE
+    for _, e in ipairs(view.entries or {}) do
+        if CommandMarks.isHostile(e) then
+            add({ at = e, roundGlyph = true, px = 12, color = { c[1], c[2], c[3], 0.9 }, width = 1.6 })
+        end
+    end
 end
 
 ---A distance in metres to read, as the game writes distances (`UniverseScaleConfig:formatDistance`).

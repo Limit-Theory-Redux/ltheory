@@ -21,11 +21,11 @@ local ShipData = ConstructComponents.ShipData
 
 -- Design: doc/script/player.md ("Flying another of your ships")
 
----The player flies another of their ships: one docked at the station the player is docked at (`fly`), or for
----testing one in open space (`flyInSpace`). The ship they leave joins the fleet with its hold: docked, with a
----captain on a dock order (`moored`), or holding where it is. The ship they board leaves the fleet, its captain,
----orders and project. What was the player's about the old ship follows them: the taken contract, escorts, Follow
----and Guard orders, escort projects.
+---The player flies another of their ships: one docked at the station the player is docked at (`fly`), or with
+---both in open space one near or far (`flyInSpace`; `ShipSwitch` offers it). The ship they leave joins the fleet
+---with its hold: docked, with a captain on a dock order (`moored`), or holding where it is. The ship they board
+---leaves the fleet, its captain, orders and project. What was the player's about the old ship follows them: the
+---taken contract, escorts, Follow and Guard orders, escort projects.
 ---
 ---A ship keeps how it is built and saved whoever flies it. Each has the spawner's entry: a fleet ship in
 ---the spawner's ships, the flown one here (`flown`; none for the ship New Game built while the player
@@ -122,7 +122,8 @@ function PlayerShipSwap:blocker(ship)
 end
 
 ---Why the player can't take over `ship` in open space (`flyInSpace`): "docked" while either ship is at a port,
----"travel" with the travel drive on, else as `blocker`; nil when they can.
+---"travel" with the travel drive of the ship flown on, "jump" while either opens a wormhole or goes through a gate,
+---else as `blocker`; nil when they can.
 ---@param ship Entity
 ---@return string|nil
 function PlayerShipSwap:spaceBlocker(ship)
@@ -131,8 +132,11 @@ function PlayerShipSwap:spaceBlocker(ship)
     if not flown or not require("Modules.Player.Managers.PlayerFleet"):owns(ship) then return "none" end
     if DockingSystem:phaseOf(flown) or DockingSystem:phaseOf(ship) then return "docked" end
     local drive = flown:get(ConstructComponents.TravelDrive)
-    if drive and drive:isActive() then return "travel" end
+    if drive and (drive:isActive() or drive:getState() == "charging") then return "travel" end
+    local WormholeDriveSystem = require("Modules.Travel.Systems.WormholeDriveSystem")
+    local GatePassageSystem = require("Modules.Travel.Systems.GatePassageSystem")
     for _, one in ipairs({ flown, ship }) do
+        if WormholeDriveSystem:isBusy(one) or GatePassageSystem:isPassing(one) then return "jump" end
         local health = one:get(CoreComponents.Health)
         if health and health:isDestroyed() then return "wreck" end
     end
@@ -335,14 +339,26 @@ function PlayerShipSwap:fly(ship)
     return self:swapTo(ship, require("Modules.Player.Systems.PlayerDockingSystem"):station())
 end
 
----The player, in open space, flies `ship` from now on (`spaceBlocker`), wherever it is; the ship they flew holds
----where it is, in the fleet. For testing (`DevSpawner`): the game's own way is `fly`, at a station.
+---The player, in open space, flies `ship` from now on (`spaceBlocker`), wherever it is in the system; the ship they
+---flew holds where it is, in the fleet. A journey plotted for the ship left ends, and a travel drive the captain of
+---`ship` had on stops: its way is the player's now.
 ---@param ship Entity
 ---@return boolean done
 ---@return string|nil gaveUp As `fly`
 function PlayerShipSwap:flyInSpace(ship)
     if self:spaceBlocker(ship) then return false end
-    return self:swapTo(ship, nil)
+    require("Modules.Travel.Managers.GalaxyRoute"):clear()
+    local done, gaveUp = self:swapTo(ship, nil)
+    if not done then return false end
+    local drive, input = ship:get(ConstructComponents.TravelDrive), ship:get(ConstructComponents.ControlInput)
+    if drive:getState() ~= "idle" then
+        drive:setHeld(false)
+        drive:setPace(nil, nil)
+        input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
+    end
+    -- The camera is in another place: the ships there wake now.
+    require("Modules.Presence").DormantShips:lookAgain()
+    return true, gaveUp
 end
 
 ---The player goes from the ship they fly to `ship`.
