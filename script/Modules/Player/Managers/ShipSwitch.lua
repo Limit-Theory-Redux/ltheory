@@ -74,9 +74,11 @@ function ShipSwitch:fly(ship)
     return true
 end
 
----The ship the key is for: the picked target, when it is the player's.
+---The ship the key is for: the picked target, when it is the player's. None while they dock or are docked: the dock
+---key is the port's then.
 ---@return Entity|nil
 function ShipSwitch:target()
+    if require("Modules.Player.Systems.PlayerDockingSystem"):isInPort() then return nil end
     local picked = require("Modules.Player.Managers.PlayerAim"):getPicked()
     return picked and Registry:hasEntity(picked) and picked:get(ConstructComponents.ShipData) and isOwn(picked)
         and picked or nil
