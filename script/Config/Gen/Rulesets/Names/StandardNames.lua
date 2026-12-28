@@ -78,7 +78,7 @@ return {
     -- Star systems; their planets carry the name on ("Halvik II").
     systems = weighted { { "{word}", 80 }, { "{fore}{aft}", 7 }, { "New {word}", 4 }, { "{word} Prime", 2 },
         { "{word} Major", 1 }, { "{word} Minor", 1 }, { "{family}'s Rest", 1 }, { "{family}'s Hope", 1 },
-        { "Port {word}", 2 } },
+        { "Port {word}", 2 }, { "{nodstar}", 0.5 } },
     systemLetters = 14,
     -- How many names of its own a system has ready for its worlds, and how likely a world of a type has one; the others
     -- are called by the system and their number.
@@ -87,24 +87,26 @@ return {
 
     -- Stations, before their kind: "Cold Harbour Refinery".
     stations = weighted { { "{word}", 12 }, { "{look} {site}", 4 }, { "{family}'s", 2 }, { "New {word}", 1 },
-        { "{fore}{aft}", 2 } },
+        { "{fore}{aft}", 2 }, { "{nodsite}", 0.2 } },
     stationLetters = 16,
 
     -- Civilian ships, after their kind, by how their people tell their history: "Hauler Patient Heron".
     ships = {
         annals = weighted { { "{word}", 5 }, { "{trait} {thing}", 5 }, { "{thing}", 2 }, { "{family}'s {luck}", 3 },
-            { "{given} {family}", 1 } },
+            { "{given} {family}", 1 }, { "{nodship}", 0.2 } },
         grand = weighted { { "{word}", 4 }, { "Star of {word}", 2 }, { "Pride of {word}", 2 }, { "{trait} {thing}", 4 },
-            { "{family}'s {luck}", 2 } },
-        terse = weighted { { "{word}", 6 }, { "{thing}", 4 }, { "{trait} {thing}", 2 } },
+            { "{family}'s {luck}", 2 }, { "{nodship}", 0.2 } },
+        terse = weighted { { "{word}", 6 }, { "{thing}", 4 }, { "{trait} {thing}", 2 }, { "{nodship}", 0.15 } },
     },
     -- The kinds of ship that dig: {thing} is one of `dig` for them.
     diggers = { Miner = true, MiningBarge = true, IndustryShip = true },
     -- Warships large enough for a name of their own.
     warships = {
-        annals = weighted { { "{word}", 4 }, { "{family}", 3 }, { "{virtue}", 2 } },
-        grand = weighted { { "{virtue}", 6 }, { "Glory of {word}", 1 }, { "Wrath of {word}", 1 }, { "{word}", 1 } },
-        terse = weighted { { "{force}", 5 }, { "{word}", 3 } },
+        annals = weighted { { "{word}", 4 }, { "{family}", 3 }, { "{virtue}", 2 },
+            { "{nodwar}", 0.15 } },
+        grand = weighted { { "{virtue}", 6 }, { "Glory of {word}", 1 }, { "Wrath of {word}", 1 }, { "{word}", 1 },
+            { "{nodwar}", 0.15 } },
+        terse = weighted { { "{force}", 5 }, { "{word}", 3 }, { "{nodwar}", 0.15 } },
     },
     -- The most letters of a ship's name with its kind, and the fewest its own part is given.
     shipLetters = 28,
@@ -112,5 +114,5 @@ return {
 
     -- A realm's newspaper.
     papers = weighted { { "Herald", 3 }, { "Courier", 2 }, { "Gazette", 2 }, { "Tribune", 2 }, { "Observer", 2 },
-        { "Dispatch", 2 }, { "Chronicle", 1 } },
+        { "Dispatch", 2 }, { "Chronicle", 1 }, { "Devlog", 0.1 } },
 }

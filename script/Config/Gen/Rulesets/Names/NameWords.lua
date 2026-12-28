@@ -43,4 +43,13 @@ return {
         Iron, White, Lost, Second, Last, Red]],
     site = list [[Harbour, Reach, Lantern, Anchorage, Crossing, Hollow, Landing, Watch, Beacon, Haven, Spindle, Terrace,
         Shoal, Threshold, Meridian, Horizon, Cradle, Crown, Hearth, Pillar]],
+    -- Nods to where the game comes from, seldom drawn: Josh Parnell, who began Limit Theory; the mathematics of
+    -- limits; and those whose methods generated worlds are made with.
+    nodstar = list [[Parnell, Parnell, Parnell, Parnell, Parnell, Limit, Epsilon Delta, Lemma, Zeno, Cauchy,
+        Weierstrass, Bolzano, Asymptote, Convergence, Infinity, Perlin, Voronoi, Mandelbrot, Lindenmayer]],
+    nodsite = list [[Parnell's Dream, Parnell's Reach, Upper Bound, Lower Bound, Central Limit, Convergence,
+        Vanishing Point, Backers' Rest]],
+    nodship = list [[Parnell's Dream, Limit Theory, Procedural Dream, Patient Backer, Open Source, Unlicensed,
+        Zeno's Arrow, Epsilon, Approaching Zero, Random Seed, Perlin's Noise, Nearly Infinite, Squeeze Theorem]],
+    nodwar = list [[Limitless, Without Limit, Divergence, Upper Bound, Epsilon Delta, Infinity, Asymptote]],
 }

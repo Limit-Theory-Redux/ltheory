@@ -1,3 +1,4 @@
+local Alike = require("Shared.Names.Alike")
 local CivRates = require("Shared.History.CivRates")
 local NameCulture = require("Shared.History.NameCulture")
 local Ways = require("Shared.History.Ways")
@@ -580,12 +581,13 @@ function CivModel:link(a, b)
     b.links[#b.links + 1] = a.id
 end
 
----Whether a realm of this galaxy, living or gone, has a name of its own already ("Varn" of the Varn Compact).
+---Whether a realm of this galaxy, living or gone, has a name of its own already ("Varn" of the Varn Compact), or one
+---easily taken for it ("Varne").
 ---@return fun(stem: string): boolean
 function CivModel:realmNames()
     local stems = {}
-    for _, faction in pairs(self.factions) do stems[NameCulture.parts(faction.name)] = true end
-    return function(stem) return stems[stem] == true end
+    for _, faction in pairs(self.factions) do stems[#stems + 1] = (NameCulture.parts(faction.name)) end
+    return function(stem) return Alike.any(stem, stems) end
 end
 
 ---A new faction, from `parent`'s era, research and (drifting) naming culture when it splits off one,

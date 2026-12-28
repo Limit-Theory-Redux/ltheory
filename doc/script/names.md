@@ -18,6 +18,7 @@ Broken Threshold Refinery          Khaukhal Shipyard     New Leife Refinery
 | `Shared/Names/Tongue.lua` | roots, endings, words, and the choice of the best sounding |
 | `Shared/Names/Invent.lua` | the sounds of an invented tongue |
 | `Shared/Names/Unfit.lua` | words no name may be |
+| `Shared/Names/Alike.lua` | names easily taken for one another |
 | `Shared/Names/NameRandom.lua` | the random numbers of one name |
 | `Shared/Names/OldTongue.lua` | the tongues of older games |
 | `Rulesets/Names/Tempers.lua` | how invented tongues sound |
@@ -51,8 +52,19 @@ Several words are made for each one taken (`choices`). Each fault costs points (
 clusters, a sound soon said again, length), and a word's chance falls off with its points, as in maximum entropy
 grammars. A word that is English, rude, a name of Earth's, a plain human name or hard to say is never taken.
 
+No two systems of a cluster and no two realms of a history are easily **taken for one another** (`Alike`): one letter
+apart ("Tegu", "Temu"), or alike in their first five ("Ylethe", "Yletheini").
+
 A people that comes of another changes an onset, a middle, an ending and some roots, and keeps its vowels: kin sound
 related.
+
+## Nods
+
+A few names are nods to where the game comes from: Josh Parnell, who began Limit Theory, the mathematics of limits
+(Cauchy, Zeno's Arrow, Epsilon Delta) and the methods generated worlds are made with (Perlin, Voronoi). They are
+ordinary words of `NameWords` (`nodstar`, `nodsite`, `nodship`, `nodwar`) with small weights in the templates: about
+two systems of a galaxy of 300 and one ship in a hundred. Living people are never made a person of the game, only a
+place or a ship's name.
 
 ## Rules to keep
 
@@ -68,7 +80,7 @@ related.
 
 A culture saved without a `tongue` goes on with `OldTongue`, word for word, and so do those that come of it. A
 history without `naming` names peoples without a realm the same way. Systems, realms and people keep their saved
-names; worlds of a galaxy saved without `worlds` keep their numbers.
+names; worlds of a galaxy saved without `worlds` keep their numbers. A realm's paper is its Herald.
 
 `History/NameCultureTest` checks all this: thousands of words for faults, the one draw, the parts of realms' names,
 a galaxy without a name given twice, and words of the older tongues.

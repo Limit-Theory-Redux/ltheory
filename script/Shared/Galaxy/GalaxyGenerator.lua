@@ -36,27 +36,32 @@ local MIN_THICKNESS = 0.02
 local PLACED_TOLERANCE = 0.9
 
 ---Names the clusters and systems: each cluster's people name things their own way, drifted from the
----galaxy's (`NameCulture`), so a cluster's systems sound alike. No name is given twice in the galaxy, nor one that
----differs from another's by its vowels alone while others are to be had. Each system has some names ready for its
+---galaxy's (`NameCulture`), so a cluster's systems sound alike. No name is given twice in the galaxy, nor, while
+---others are to be had, one that differs from another's by its vowels alone, or one easily taken for another of its
+---cluster (`Alike`). Each system has some names ready for its
 ---worlds (`BodyNames.own`), kept with it, so that a newer generator does not rename them.
 ---@param graph GalaxyGraph
 ---@param rng RNG
 local function nameAll(graph, rng)
     local NameCulture = require("Shared.History.NameCulture")
+    local Alike = require("Shared.Names.Alike")
     local worldNames = require("Config.Gen.Rulesets.Names.StandardNames").worldNames
     local galaxy = NameCulture(rng)
     local used, sounds = {}, {}
     local function soundOf(name) return (name:lower():gsub("[aeiouy]+", "a"):gsub("(%a)%1", "%1")) end
-    local function isNear(name) return used[name] or sounds[soundOf(name)] end
+    local neighbours = {}
+    local function isNear(name) return used[name] or sounds[soundOf(name)] or Alike.any(name, neighbours) end
     local function isTaken(name) return used[name] end
     local function fresh(culture)
         local name = culture:systemName(rng, isNear) or culture:systemName(rng, isTaken)
             or culture:placeName(rng) .. " " .. (#graph.systems + #graph.clusters)
         used[name], sounds[soundOf(name)] = true, true
+        neighbours[#neighbours + 1] = name
         return name
     end
     for _, c in ipairs(graph.clusters) do
         local culture = NameCulture(rng, galaxy)
+        neighbours = {}
         c.name = fresh(culture)
         for _, id in ipairs(c.systems) do graph.systems[id].name = fresh(culture) end
         for _, id in ipairs(c.systems) do

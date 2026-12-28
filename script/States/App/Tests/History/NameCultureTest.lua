@@ -10,6 +10,8 @@
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr History/NameCultureTest
 local Application = require("States.Application")
 local BodyNames = require("Modules.CelestialObjects.BodyNames")
+local NameWords = require("Config.Gen.Rulesets.Names.NameWords")
+local Alike = require("Shared.Names.Alike")
 local NameCulture = require("Shared.History.NameCulture")
 local Unfit = require("Shared.Names.Unfit")
 
@@ -143,6 +145,27 @@ function NameCultureTest:realms()
         "a paper keeps its name")
 end
 
+---Names easily taken for one another, and the nods to the game's origins among many ships.
+function NameCultureTest:alike()
+    for _, pair in ipairs({ { "Tegu", "Temu" }, { "Netha", "Etha" }, { "Ylethe", "Yletheini" }, { "Varn", "varn" } }) do
+        self:check(Alike.names(pair[1], pair[2]) and Alike.names(pair[2], pair[1]), pair[1] .. " is like " .. pair[2])
+    end
+    for _, pair in ipairs({ { "Orsa", "Orsten" }, { "Varn", "Varenna" }, { "Miletham", "Milengi" } }) do
+        self:check(not Alike.names(pair[1], pair[2]), pair[1] .. " is not like " .. pair[2])
+    end
+    local isNod, nods, count = {}, 0, 6000
+    for _, name in ipairs(NameWords.nodship) do isNod[name] = true end
+    for seed = 1, count / 20 do
+        local rng = RNG.Create(seed)
+        local culture = NameCulture(rng)
+        for _ = 1, 20 do
+            if isNod[culture:shipName(rng, "Hauler", false)] then nods = nods + 1 end
+        end
+    end
+    self:check(nods > 0 and nods < count * 0.03, string.format("a nod is seldom (%d of %d ships)", nods, count))
+    self:check(NameCulture.paperOf("the Varn Compact", true) == "The Varn Herald", "an older game's papers are Heralds")
+end
+
 function NameCultureTest:galaxy()
     local Generator = require("Shared.Galaxy.GalaxyGenerator")
     local Graph = require("Shared.Galaxy.GalaxyGraph")
@@ -154,6 +177,16 @@ function NameCultureTest:galaxy()
         if #name > #longest then longest = name end
     end
     for _, c in ipairs(graph.clusters) do use(c.name) end
+    local near = {}
+    for _, c in ipairs(graph.clusters) do
+        for i, a in ipairs(c.systems) do
+            for k = i + 1, #c.systems do
+                local one, other = graph.systems[a].name, graph.systems[c.systems[k]].name
+                if Alike.names(one, other) then near[#near + 1] = one .. " and " .. other end
+            end
+        end
+    end
+    self:check(#near == 0, "no two neighbours are taken for one another: " .. table.concat(near, ", "))
     for _, s in ipairs(graph.systems) do
         use(s.name)
         for _, world in ipairs(s.worlds) do use(world) end
@@ -179,6 +212,7 @@ function NameCultureTest:onInit()
     self:words()
     self:draws()
     self:realms()
+    self:alike()
     self:galaxy()
     Log.Info("HistoryNameCultureTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

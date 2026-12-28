@@ -168,9 +168,10 @@ end
 
 ---The name of a realm's newspaper, always the same one: "The Varn Courier".
 ---@param realm string
+---@param isOld boolean|nil In a history of the older tongues, where each is a Herald
 ---@return string
-function NameCulture.paperOf(realm)
-    local title = RuleEvaluator.evaluate(NameRandom.of("paper/" .. realm), Rules.papers, nil, "names.papers")
+function NameCulture.paperOf(realm, isOld)
+    local title = isOld and "Herald" or RuleEvaluator.evaluate(NameRandom.of("paper/" .. realm), Rules.papers, nil, "names.papers")
     return "The " .. (NameCulture.parts(realm)) .. " " .. title
 end
 
