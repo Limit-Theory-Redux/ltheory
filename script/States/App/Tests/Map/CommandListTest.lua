@@ -480,13 +480,14 @@ local function freeSpot(map)
     return other
 end
 
--- A right click on a free spot offers to build a station there, once its realm lets the player.
+-- With no ship picked, a right click on a free spot offers to build a station there, once its realm lets the player.
 steps[#steps + 1] = function(self)
     for planet in Registry:view(Celestial.Planet) do
         local holder = ConstructionSites.holderOf(planet)
         if holder then Reputation:raise(holder, 0.5) end
     end
     CommandList:setExpanded(false)
+    PlayerFleet:select({})
     self:map().menu = nil
     return true
 end
