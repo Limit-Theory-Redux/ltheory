@@ -129,9 +129,10 @@ mode before.
 
 - **Switch modes by itself:** `auto`.
 - **Rules:** a row per rule, the rule in words ("When under fire") and the
-  mode it shows, with buttons to edit, move up or down, and remove it. The
-  rows dim while the rules are off. Under them, **Otherwise** (with the rules
-  off: **Start in**, the mode in use).
+  mode it shows, with buttons to edit, move up or down, and remove it; the help
+  at the right shows it in full. The words dim while the rules are off. Under
+  them, **Add a rule**, then **Otherwise** (with the rules off: **Start in**,
+  the mode in use).
 - **Conditions:** a row per condition, its label and its rule.
 - **Your pick holds:** `pickHolds`.
 

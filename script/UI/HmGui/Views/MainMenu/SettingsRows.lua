@@ -134,6 +134,9 @@ local function choiceOf(category, key, values, row, apply)
     return setting(category, key, row, apply)
 end
 
+-- For rows of the same settings that stand elsewhere (`SettingsHud`).
+SettingsRows.changed, SettingsRows.setting = changed, setting
+
 ------------------------------------------------------------------------------
 -- Interface
 

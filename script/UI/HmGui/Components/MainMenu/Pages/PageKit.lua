@@ -609,6 +609,7 @@ end
 ---@param look DockedButtonLook|nil
 ---@param key string|nil
 ---@return boolean clicked
+---@return boolean hovered
 function PageKit.action(title, look, key)
     look = look or Style.Button.Plain
     Gui:beginHorizontalContainer()
@@ -616,7 +617,8 @@ function PageKit.action(title, look, key)
     Gui:setPadding(18, 0)
     Gui:setSpacing(10)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    local over = look ~= Style.Button.Off and Style.hover()
+    local hovered = Style.hover()
+    local over = look ~= Style.Button.Off and hovered
     if over then ScreenEvents:hover(title) end
     Gui:setBackgroundColor(over and look.hover or look.ground)
     Gui:setBorderWidth(1)
@@ -624,9 +626,9 @@ function PageKit.action(title, look, key)
     Style.text(title, 15, look.text, F.Medium)
     if key then PageKit.keyCap(key) end
     Gui:endContainer()
-    if not (over and Style.pressed()) then return false end
+    if not (over and Style.pressed()) then return false, hovered end
     MenuStyle.playClick(look == Style.Button.Primary and "confirm" or nil)
-    return true
+    return true, hovered
 end
 
 ---Adds what the panel's right side says: a title over a text, and a dim line under it.
