@@ -1,13 +1,14 @@
 ---A ship's fit: changes the modules in its slots and gives the ship what they come to (`StatFold`): its
----mass and how it flies, its shield, the capacitor its weapons draw on, its hold, its drone bay, its sensor's dials and
----its mining lasers. What the rest of the game gives a ship of its kind (its flight profile, its hold's
----size) stands for its loadout of the starting designs; from there the fold moves each number by what its
----own modules give more or less. Run on every change of a module and of the power it gets
+---mass and how it flies, its shield, its armor, the capacitor its weapons draw on, its hold, its drone bay,
+---its sensor's dials and its mining lasers. What the rest of the game gives a ship of its kind (its flight
+---profile, its hold's size) stands for its loadout of the starting designs; from there the fold moves each
+---number by what its own modules give more or less. Run on every change of a module and of the power it gets
 ---(`ShipPowerSystem`), never each frame. A ship built without a
 ---loadout (a drone, a test's hull) is left as it is.
 ---Design: doc/script/fitting.md
 
 local Constructs = require("Modules.Constructs.Components")
+local CoreComponents = require("Modules.Core.Components")
 local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Physics = require("Modules.Physics.Components")
@@ -24,7 +25,7 @@ local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 
 local ShipFit = {}
 
-local LASER = "mining-laser"
+local LASER, PLATING = "mining-laser", "armor-plating"
 -- What a ship can't fly properly without: the reactor first, as it feeds the engines too.
 local TO_FLY = { "reactor", "engine" }
 -- Cargo that changes a ship's mass by less than this share of it waits for more: a hold filling unit by
@@ -80,6 +81,20 @@ local function applyShield(ship, stats, was)
     defense:setMaxShield(stats.maxShield)
     defense:setCurrentShield(charge)
     defense:setShieldRegen(stats.shieldRegen)
+end
+
+---A new ship's armor is whole. When its plates change, what is left of it stays, up to what they hold now: one that
+---wears holds less, and mended it has the room again but not the armor, which only repair gives back
+---(`DefenseComponent:repairArmor`).
+---@param ship Entity
+---@param stats FittedStats
+---@param was FittedStats|nil
+local function applyArmor(ship, stats, was)
+    local defense = ship:get(Constructs.Defense)
+    if not defense or (was and was.maxArmor or 0) == stats.maxArmor then return end
+    local left = was and defense:getArmor() or stats.maxArmor
+    defense:setMaxArmor(stats.maxArmor)
+    defense:setCurrentArmor(left)
 end
 
 ---Its weapons' capacitor, for a ship built with one of its own; else its armament's stays.
@@ -168,6 +183,7 @@ function ShipFit.refresh(ship)
     slots:setStats(stats)
     applyFlight(ship, slots, stats)
     applyShield(ship, stats, was)
+    applyArmor(ship, stats, was)
     applyCapacitor(ship, slots, stats)
     applyHold(ship, stats, was)
     applyDroneBay(ship, stats)
@@ -189,7 +205,47 @@ function ShipFit.refreshLoad(ship)
     applyFlight(ship, slots, stats)
 end
 
----Fits `module` into the ship's slot `id`, in place of what is in it.
+---The share of its armor a ship has left; 1 for one without.
+---@param ship Entity
+---@return number
+function ShipFit.armorLeft(ship)
+    local defense = ship:get(Constructs.Defense)
+    local most = defense and defense:getMaxArmor() or 0
+    return most > 0 and defense:getArmor() / most or 1
+end
+
+---What the hull of a ship and the plates its kind is built with take together: what a share of a ship's strength is
+---measured against, so that a plate taken out or added doesn't change what a point of damage to it counts for.
+---@param ship Entity
+---@return number
+function ShipFit.strengthOf(ship)
+    local health, slots = ship:get(CoreComponents.Health), slotsOf(ship)
+    return (health and health:getMaxHealth() or 0) + (slots and slots:getBuilt().maxArmor or 0)
+end
+
+---The armor of a plate, by its health; 0 for any other module, and for none.
+---@param module ShipModule|nil
+---@return number
+local function platingOf(module)
+    if not module or module.type ~= PLATING then return 0 end
+    return module.stats.armor * ShipModule.condition(module)
+end
+
+---Puts `module` in the slot `id`, or empties it (nil), and folds the ship. The armor left is spread evenly over a
+---ship's plates: the one that comes out takes its part along, and the one that goes in is whole.
+---@param ship Entity
+---@param slots SlotsComponent
+---@param id string
+---@param module ShipModule|nil
+local function change(ship, slots, id, module)
+    local defense, out, new = ship:get(Constructs.Defense), platingOf(slots:getModule(id)), platingOf(module)
+    local armor = defense and defense:getArmor() - out * ShipFit.armorLeft(ship) + new
+    slots:setModule(id, module)
+    ShipFit.refresh(ship)
+    if defense and out + new > 0 then defense:setCurrentArmor(armor) end
+end
+
+---Fits `module` into the ship's slot `id`, in place of what is in it. A new plate is whole.
 ---@param ship Entity
 ---@param id string
 ---@param module ShipModule
@@ -201,8 +257,7 @@ function ShipFit.fit(ship, id, module)
     if not slot then return false, "no slot " .. tostring(id) end
     local ok, why = FitRules.fits(FittingData.get(), slot, module)
     if not ok then return false, why end
-    slots:setModule(id, module)
-    ShipFit.refresh(ship)
+    change(ship, slots, id, module)
     return true, nil
 end
 
@@ -214,8 +269,7 @@ function ShipFit.unfit(ship, id)
     local slots = slotsOf(ship)
     local module = slots and slots:getModule(id)
     if not module then return nil end
-    slots:setModule(id, nil)
-    ShipFit.refresh(ship)
+    change(ship, slots, id, nil)
     return module
 end
 

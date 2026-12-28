@@ -8,6 +8,7 @@ local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local DamageEvents        = require("Shared.Helpers.DamageEvents")
 local CoreComponents      = require("Modules.Core.Components")
+local ShipFit             = require("Modules.Fitting.ShipFit")
 
 -- A drive switched off above this multiplier drops the ship out with a snap; below it (the
 -- autopilot's release at the end of its braking) it goes idle at once.
@@ -90,9 +91,9 @@ local function consumeRequest(drive, input, rb, profile)
 end
 
 --- The drive multiplier to approach while active: the zone cap at the ship's position and on
---- its way (a station ahead counts), lowered by a storm there (`WeatherSystem`), by the pilot's throttle (a share of that on a log scale, so each
---- step of it is the same factor of speed, near a planet as in open space), by the charge hits left it
---- and by the ship's cap.
+--- its way (a station ahead counts), lowered by a storm there (`WeatherSystem`), by the pilot's throttle
+--- (a share of that on a log scale, so each step of it is the same factor of speed, near a planet as in open
+--- space), by the charge hits left it and by the ship's cap.
 ---@param drive TravelDriveComponent|nil
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
@@ -340,7 +341,8 @@ function TravelDriveSystem:targetMultOf(ship)
     local rbCmp = ship:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if not rb then return 1.0 end
-    return targetMult(ship:get(ConstructComponents.TravelDrive), ship:get(ConstructComponents.ControlInput), rb, ConstructComponents.FlightProfile.ProfileOf(ship))
+    return targetMult(ship:get(ConstructComponents.TravelDrive), ship:get(ConstructComponents.ControlInput), rb,
+        ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
 --- Whether a station is so near the ship that its drive doesn't run or charge
@@ -361,10 +363,12 @@ function TravelDriveSystem:wayFromStations(ship)
     local rb = rbCmp and rbCmp:getRigidBody()
     if not rb then return 0 end
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
-    return GravityWellSystem:wayFromStations(rb:getPos(), FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
+    local gap = FlightProfileHelper.stationGap(profile, rb:getBoundingRadius())
+    return GravityWellSystem:wayFromStations(rb:getPos(), gap)
 end
 
---- The damage to its hull that empties a ship's full drive: its kind's, or the config's share of its hull.
+--- The damage past its shield that empties a ship's full drive: its kind's, or the config's share of what its hull
+--- and its plates take.
 ---@param ship Entity
 ---@param drive TravelDriveComponent
 ---@return number|nil strength Nil for a ship without a hull to damage
@@ -373,10 +377,10 @@ local function strengthOf(ship, drive)
     if strength then return strength end
     local health, targetable = ship:get(CoreComponents.Health), ship:get(ConstructComponents.Targetable)
     local shares = Config.game.travelDrive.hitShare
-    return health and health:getMaxHealth() * (shares[targetable and targetable:getSizeClass()] or shares.small)
+    return health and ShipFit.strengthOf(ship) * (shares[targetable and targetable:getSizeClass()] or shares.small)
 end
 
---- The damage to its hull that empties a ship's full drive.
+--- The damage past its shield that empties a ship's full drive.
 ---@param ship Entity
 ---@return number|nil strength Nil for a ship without a drive or a hull
 function TravelDriveSystem:strengthOf(ship)

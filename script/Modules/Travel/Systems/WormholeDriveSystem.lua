@@ -5,6 +5,7 @@ local Economy = require("Modules.Economy.Components")
 local Physics = require("Modules.Physics.Components")
 local Formations = require("Modules.Formations.Components")
 local Travel = require("Modules.Travel.Components")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
@@ -289,10 +290,9 @@ function WormholeDriveSystem:onHit(victim, amount, absorbed, heat)
     local ship = DamageEvents:rootOf(victim)
     local drive = self:driveOf(ship)
     if not ship or not drive or not drive:isCharging() then return end
-    local health = ship:get(CoreComponents.Health)
-    if not health then return end
+    if not ship:get(CoreComponents.Health) then return end
     local lost = TravelDriveMath.chargeLost(math.max(0, amount - absorbed), absorbed,
-        health:getMaxHealth() * config().hitShare, Config.game.travelDrive.shieldHitShare)
+        ShipFit.strengthOf(ship) * config().hitShare, Config.game.travelDrive.shieldHitShare)
     drive.charge = math.max(0, drive.charge - chargeOf(drive) * lost)
 end
 

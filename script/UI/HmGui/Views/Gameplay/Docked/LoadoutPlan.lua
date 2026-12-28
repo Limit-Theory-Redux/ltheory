@@ -72,6 +72,7 @@ local MEASURES = {
     { label = "Boost", of = function(s) return s.boost end, text = like("boost") },
     { label = "Shield", of = function(s) return s.maxShield end, text = LoadoutLook.number },
     { label = "Shield regen", of = function(s) return s.shieldRegen end, text = with("/s") },
+    { label = "Armor", of = function(s) return s.maxArmor end, text = LoadoutLook.number },
     { label = "Weapon charge", of = function(s) return s.charge end, text = LoadoutLook.number, needs = hasPool },
     { label = "Recharge", of = function(s) return s.recharge end, text = with("/s"), needs = hasPool },
     { label = "Hold", of = function(s) return s.hold end, text = tonnes },

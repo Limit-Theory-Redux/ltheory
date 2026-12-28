@@ -152,7 +152,7 @@ A leader and the ships on its slots use the drive as one: see [formations](forma
 
 A hit knocks charge out of a drive that charges or runs (`TravelDriveSystem:onHit`, told by `DamageEvents`). The reactor fills it again all the time, in `chargeRequired` seconds from empty.
 
-- **How much:** damage to the hull of `driveStrength` (`ShipKindDefs`; `travelDrive.hitShare` of the hull's strength for a kind without its own) empties a full drive (`TravelDriveMath.chargeLost`). What the shield takes counts `shieldHitShare` of that.
+- **How much:** damage past the shield of `driveStrength` (`ShipKindDefs`; for a kind without its own, `travelDrive.hitShare` of what its hull and the plates it is built with take, `ShipFit.strengthOf`) empties a full drive (`TravelDriveMath.chargeLost`). What the shield takes counts `shieldHitShare` of that.
 - **While it charges**, hits make it take longer. Enough of them hold the ship: it doesn't get away until its attackers stop, miss or are driven off.
 - **While it runs**, the charge left sets how fast it can go: that share of the full multiplier on a log scale (`TravelDriveMath.chargedMultiplier`), as the throttle does. An empty drive stops.
 - **What shows it:** the piece of the bar a hit costs lights up and falls away, and the ship's gas flickers and sparks (`travel-and-weather.md`).

@@ -32,6 +32,7 @@ local StatFold = {}
 ---@field roll number
 ---@field maxShield number
 ---@field shieldRegen number A second
+---@field maxArmor number What its plates take while they are whole
 ---@field charge number The one pool its weapons draw on
 ---@field recharge number A second
 ---@field hold number Cargo mass its pods hold
@@ -45,6 +46,7 @@ local StatFold = {}
 -- Stats that add up over the modules: module type -> its stat -> the fold's.
 local SUMS = {
     ["shield-generator"] = { maxShield = "maxShield", regen = "shieldRegen" },
+    ["armor-plating"] = { armor = "maxArmor" },
     capacitor = { capacity = "charge", recharge = "recharge" },
     ["cargo-pod"] = { capacity = "hold" },
 }

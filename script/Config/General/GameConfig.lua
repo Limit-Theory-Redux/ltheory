@@ -329,8 +329,9 @@ Config.game = {
     wormholeDrive = {
         chargeS    = 180,   -- seconds it charges, for each jump again
         gatherS    = 60,    -- the last of them, in which it shows
-        -- Damage to the hull of this share of its whole strength empties a full charge; what a shield takes counts
-        -- `travelDrive.shieldHitShare` of that. More than of the travel drive's: it charges 36 times as long
+        -- Damage past the shield of this share of what its hull and its own plates take (`ShipFit.strengthOf`) empties
+        -- a full charge; what a shield takes counts `travelDrive.shieldHitShare` of that. More than of the travel
+        -- drive's: it charges 36 times as long
         hitShare   = 0.25,
         -- None opens nearer than this to a station's hull (metres), nor within so many radii of a planet's, a moon's or
         -- a star's surface; at either end
@@ -352,9 +353,10 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
-        -- Hits knock charge out of a drive that charges or runs (`TravelDriveSystem:onHit`): damage to the hull of this
-        -- share of its whole strength, by the ship's size class, empties a full drive (a kind can have its own,
-        -- `ShipKindDefs`' `driveStrength`). What a shield takes counts `shieldHitShare` of that
+        -- Hits knock charge out of a drive that charges or runs (`TravelDriveSystem:onHit`): damage past the shield of
+        -- this share of what the hull and its own plates take (`ShipFit.strengthOf`), by the ship's size class, empties
+        -- a full drive (a kind can have its own, `ShipKindDefs`' `driveStrength`). What a shield takes counts
+        -- `shieldHitShare` of that
         hitShare        = { small = 0.12, medium = 0.08, large = 0.05 },
         shieldHitShare  = 1 / 3,
         -- The share of its turn rate a ship steered by hand keeps while the drive runs: a bit harder to

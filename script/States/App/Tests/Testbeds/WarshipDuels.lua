@@ -1,9 +1,9 @@
 -- Warships of one style in duels, each against the next larger class, all at once and far apart in the Battle testbed's
 -- scene; and two fights of a class at its own job: a corvette against a pair of fighters, whose price and upkeep it
 -- has, and a destroyer against five. Every ship is ordered on its foe and its captain fights as in the game. Checks
--- that both sides of each fight hit, that the larger ship of a duel has the larger share of its hull and shield left
--- when one is lost or the time is up, and that point defence aims only at what it can bring down in reasonable time.
--- Logs what each side has left and how much of its reactor each class used, each failed check, and ends with a
+-- that both sides of each fight hit, that the larger ship of a duel has the larger share of its hull, armor and shield
+-- left when one is lost or the time is up, and that point defence aims only at what it can bring down in reasonable
+-- time. Logs what each side has left and how much of its reactor each class used, each failed check, and ends with a
 -- failure exit code.
 --
 --   LTHEORY_DUELS_SECONDS   simulated seconds the fights have at most (default 240)
@@ -57,13 +57,15 @@ end
 
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
----A ship's hull and shield together, now and at most; 0 now for one that is lost.
+---A ship's hull, armor and shield together, now and at most; 0 now for one that is lost.
 local function strengthOf(ship)
     if not Registry:hasEntity(ship) then return 0 end
     local health, defense = ship:get(CoreComponents.Health), ship:get(ConstructComponents.Defense)
     if health:isDestroyed() then return 0 end
-    local shield, most = defense and defense:getCurrentShield() or 0, defense and defense:getMaxShield() or 0
-    return health:getCurrentHealth() + shield, health:getMaxHealth() + most
+    local left, most = health:getCurrentHealth(), health:getMaxHealth()
+    if not defense then return left, most end
+    return left + defense:getArmor() + defense:getCurrentShield(),
+        most + defense:getMaxArmor() + defense:getMaxShield()
 end
 
 function WarshipDuels:check(ok, fmt, ...)

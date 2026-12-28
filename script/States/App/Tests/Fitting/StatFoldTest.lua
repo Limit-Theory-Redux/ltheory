@@ -5,7 +5,8 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   the turning and the boost its machines give are the profile's, whatever number of nozzles its hull has,
   and its modules leave a fifth of its class's mass to its hull, with the most nozzles a design can have.
   It flies by the profile itself, its body at that mass.
-- A ship is built with what its loadout has: its shield, full, its drone bay and its mining lasers. What its
+- A ship is built with what its loadout has: its shield, full, its armor, whole, its drone bay and its mining lasers.
+  A warship's plates are a quarter of what it takes past its shield, and only warships have them. What its
   modules give is written down here for every kind (`AS_BUILT`), so a new design changes no ship by accident.
 - A ship saved before its kind had a shield is loaded with its module's, full, and loses it with the module.
 - A big working ship's hold is its pods' and nothing else: they add up to its kind's, at the smallest and
@@ -14,6 +15,9 @@ StatFoldTest: checks what a ship gets from the modules in its slots, on real hul
   part of the thrust and of the top speed, with the travel drive too. Repaired, the ship flies by its
   class's profile again. With an engine or all of them out, an order gets the thrust it counts on, ahead and
   astern.
+- A plate wears with its armor's room: half a plate holds half of it, and mended it has the room again but not the
+  armor, which repair gives back. Taken out it takes what is left of it along, and leaves the ship lighter; a new one
+  is whole, and is no mend for the others.
 - A module taken out leaves the ship lighter; one that doesn't fit its slot is refused.
 - Cargo makes a ship heavier and slower to turn, not slower; it counts once the hold has changed
   (`ShipLoadSystem`), and no longer when it is gone.
@@ -29,12 +33,14 @@ Logs "StatFoldTest: N checks passed, M failed"; a failure ends with an error (ex
 local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local SaveGame = require("Core.Save.SaveGame")
+local CoreComponents = require("Modules.Core.Components")
 local Constructs = require("Modules.Constructs.Components")
 local Drones = require("Modules.Drones.Components")
 local Economy = require("Modules.Economy.Components")
 local Fitting = require("Modules.Fitting")
 local Physics = require("Modules.Physics.Components")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local ShipRepair = require("Modules.Docking.Managers.ShipRepair")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
@@ -58,19 +64,21 @@ local SEED = 5791
 -- A profile's field -> the fold's: the forces in newtons, then the torques, in the profile's own units.
 local FORCES = { thrustForward = "thrust", thrustReverse = "reverse", thrustRight = "strafe", thrustUp = "lift" }
 -- What each kind's modules give it as it is built, in every style: its shield and what that recharges a second (how
--- many pirates hold a working ship hangs on these, doc/script/flight.md), its capacitor's charge and recharge, its
--- sensor's sensitivity, the seconds of a scan, and its drones.
+-- many pirates hold a working ship hangs on these, doc/script/flight.md), its armor, its capacitor's charge and
+-- recharge, its sensor's sensitivity, the seconds of a scan, and its drones.
 local AS_BUILT = {
-    Fighter = { 0, 0, 90, 50, 1, 6, 0 }, Bomber = { 500, 25, 24, 6, 1, 6, 0 },
-    Corvette = { 1000, 40, 54, 26, 1.5, 6, 0 }, Frigate = { 3000, 75, 54, 26, 1.5, 3, 4 },
-    Destroyer = { 6500, 120, 99, 47.7, 4, 4, 0 }, Cruiser = { 10000, 180, 108, 52, 4, 4, 6 },
-    Battleship = { 15000, 250, 172, 83, 4, 4, 8 }, Dreadnought = { 37500, 600, 365, 176, 4, 4, 16 },
-    Hauler = { 375, 15, 0, 0, 1, 6, 0 }, Miner = { 300, 12, 0, 0, 1, 6, 0 },
-    MiningBarge = { 1600, 45, 0, 0, 4, 6, 0 }, Freighter = { 1900, 50, 0, 0, 1.5, 6, 0 },
-    IndustryShip = { 3000, 65, 0, 0, 1.5, 6, 3 }, Tanker = { 3150, 65, 0, 0, 1.5, 6, 0 },
-    ContainerShip = { 4200, 80, 0, 0, 1.5, 6, 0 }, BulkFreighter = { 5000, 90, 0, 0, 1.5, 6, 0 },
-    ExpeditionShip = { 1900, 50, 0, 0, 1.5, 6, 3 },
+    Fighter = { 0, 0, 0, 90, 50, 1, 6, 0 }, Bomber = { 500, 25, 0, 24, 6, 1, 6, 0 },
+    Corvette = { 1000, 40, 750, 54, 26, 1.5, 6, 0 }, Frigate = { 3000, 75, 2500, 54, 26, 1.5, 3, 4 },
+    Destroyer = { 6500, 120, 5500, 99, 47.7, 4, 4, 0 }, Cruiser = { 10000, 180, 9500, 108, 52, 4, 4, 6 },
+    Battleship = { 15000, 250, 15000, 172, 83, 4, 4, 8 }, Dreadnought = { 37500, 600, 37500, 365, 176, 4, 4, 16 },
+    Hauler = { 375, 15, 0, 0, 0, 1, 6, 0 }, Miner = { 300, 12, 0, 0, 0, 1, 6, 0 },
+    MiningBarge = { 1600, 45, 0, 0, 0, 4, 6, 0 }, Freighter = { 1900, 50, 0, 0, 0, 1.5, 6, 0 },
+    IndustryShip = { 3000, 65, 0, 0, 0, 1.5, 6, 3 }, Tanker = { 3150, 65, 0, 0, 0, 1.5, 6, 0 },
+    ContainerShip = { 4200, 80, 0, 0, 0, 1.5, 6, 0 }, BulkFreighter = { 5000, 90, 0, 0, 0, 1.5, 6, 0 },
+    ExpeditionShip = { 1900, 50, 0, 0, 0, 1.5, 6, 3 },
 }
+-- The share of what a warship takes past its shield that its plates do.
+local PLATED = 0.25
 local TORQUES = { torquePitch = "pitch", torqueYaw = "yaw", torqueRoll = "roll" }
 
 function StatFoldTest:check(ok, what, ...)
@@ -154,6 +162,17 @@ local function heaviestFit(kindName, ship)
     return mass + (rules.engines.max + (rules.families.Pod and 4 or 2) - engines) * engine.mass
 end
 
+---A new ship's armor is whole, and a quarter of what it takes past its shield, if it has any (`AS_BUILT`).
+---@param name string
+---@param kind ShipKindDefinition
+---@param defense DefenseComponent The ship's
+function StatFoldTest:checkPlates(name, kind, defense)
+    local armor = defense:getMaxArmor()
+    self:check(defense:getArmor() == armor, "%s: its armor, whole (%g of %g)", name, defense:getArmor(), armor)
+    self:check(armor == 0 or near(armor, PLATED * (armor + kind.hullHealth)), "%s: plates of %g to a hull of %g", name,
+        armor, kind.hullHealth)
+end
+
 ---A ship of `kindName` as it is built, against its class.
 function StatFoldTest:checkAsBuilt(name, kindName, style)
     local kind = ShipKinds[kindName]
@@ -179,9 +198,10 @@ function StatFoldTest:checkAsBuilt(name, kindName, style)
     local defense, bay = ship:get(Constructs.Defense), ship:get(Drones.DroneBay)
     self:check(defense:getMaxShield() == stats.maxShield and defense:getCurrentShield() == stats.maxShield,
         "%s: its shield, full (%g of %g)", name, defense:getCurrentShield(), stats.maxShield)
+    self:checkPlates(name, kind, defense)
     local drones = stats.droneBay and stats.droneBay.capacity or 0
-    local gives = { defense:getMaxShield(), defense:getShieldRegen(), stats.charge, stats.recharge,
-        stats.sensor.sensitivity, stats.scanTime, drones }
+    local gives = { defense:getMaxShield(), defense:getShieldRegen(), defense:getMaxArmor(), stats.charge,
+        stats.recharge, stats.sensor.sensitivity, stats.scanTime, drones }
     self:check(table.concat(gives, ", ") == table.concat(AS_BUILT[kindName] or {}, ", "),
         "%s: its modules give what its kind has as built (%s)", name, table.concat(gives, ", "))
     self:check((bay and bay.capacity or 0) == drones, "%s: its drone bay", name)
@@ -260,6 +280,47 @@ function StatFoldTest:checkDamage(style)
     self:check(not ShipFit.fit(ship, engineId, generator), "a shield generator fits no engine slot")
     self:check(ShipFit.fit(ship, engineId, engine) and near(body:getMass(), class.mass, 1e-3),
         "the engine goes back in")
+    destroy(ship)
+end
+
+---A dreadnought's two plates, worn, mended, taken out and replaced.
+function StatFoldTest:checkArmor(style)
+    local ShipFit, ship = Fitting.ShipFit, build("Dreadnought", style, "Dreadnought")
+    local defense, body = ship:get(Constructs.Defense), bodyOf(ship)
+    local id, plate = moduleOf(ship, "armor-plating")
+    local whole, one, mass = defense:getMaxArmor(), plate.stats.armor, body:getMass()
+    local function has(left, most, what)
+        self:check(near(defense:getArmor(), left) and near(defense:getMaxArmor(), most), "%s: %g of %g, not %g of %g",
+            what, defense:getArmor(), defense:getMaxArmor(), left, most)
+    end
+    self:check(whole == 2 * one, "a dreadnought has two plates (%g of %g)", whole, one)
+    ShipFit.setHealth(ship, id, plate.health.max / 2)
+    has(1.5 * one, 1.5 * one, "half a plate holds half its armor")
+    ShipFit.setHealth(ship, id, plate.health.max)
+    has(1.5 * one, whole, "mended, it has room for the rest")
+    defense:repairArmor(whole)
+    has(whole, whole, "which repair fills")
+
+    local health = ship:get(CoreComponents.Health)
+    health:setMaxHealth(ShipKinds.Dreadnought.hullHealth)
+    health:setCurrentHealth(ShipKinds.Dreadnought.hullHealth)
+    defense:setCurrentArmor(0)
+    local points, strength, left = ShipRepair:damageOf(ship)
+    self:check(points == whole and near(points / strength, 0.25, 1e-9) and near(left, 0.75, 1e-9),
+        "all its armor is a quarter of a whole repair (%g of %g, %g left)", points, strength, left)
+    defense:setCurrentArmor(0.4 * whole)
+    self:check(ShipFit.unfit(ship, id) == plate and near(body:getMass(), mass - plate.mass, 1e-3),
+        "a plate taken out leaves it lighter (%.0f of %.0f kg)", body:getMass(), mass)
+    has(0.4 * one, one, "it takes its part of what is left along")
+    self:check(ShipFit.strengthOf(ship) == whole + (ship:get(CoreComponents.Health):getMaxHealth()),
+        "the ship is measured by what it is built with")
+    self:check(ShipFit.fit(ship, id, Fitting.ShipModule.create(Fitting.FittingData.get().designs["armor-xl"])),
+        "a heavier plate fits")
+    has(0.4 * one + 2 * one, 3 * one, "it comes whole, and mends no other")
+    ShipFit.setHealth(ship, id, 0)
+    has(one, one, "broken, it holds nothing")
+    ShipFit.unfit(ship, id)
+    has(one, one, "and takes nothing along")
     destroy(ship)
 end
 
@@ -406,6 +467,7 @@ function StatFoldTest:onInit()
         end
     end
     self:checkDamage(styled)
+    self:checkArmor(styled)
     self:checkCargo(styled)
     self:checkPods(styled)
     SaveGame.loadSchemas()

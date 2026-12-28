@@ -5,6 +5,7 @@
 ---hull built without a loadout (a station, a drone) has no fit to save.
 ---Design: doc/script/fitting.md
 
+local Constructs = require("Modules.Constructs.Components")
 local Drones = require("Modules.Drones.Components")
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingData = require("Modules.Fitting.FittingData")
@@ -14,8 +15,8 @@ local ShipModule = require("Modules.Fitting.ShipModule")
 local SavedFit = {}
 
 -- What the modules came to (`FittedStats`) that the ship's other components hold, and save themselves: its
--- shield, its hold's size and its mining lasers.
-local GIVEN = { "maxShield", "shieldRegen", "hold", "lasers", "laserModel" }
+-- shield, its armor, its hold's size and its mining lasers.
+local GIVEN = { "maxShield", "shieldRegen", "maxArmor", "hold", "lasers", "laserModel" }
 
 ---@class FitRecord
 ---@field modules table<string, ModuleRecord|false> By slot id; false for an empty slot
@@ -65,6 +66,32 @@ local function moduleOf(saved, slot, data, ctx)
     return nil
 end
 
+---The plate in place of a saved one that gave no armor yet. There was one plate for every hull of its size then, and
+---each kind has one for its weight now: its loadout's, in the slot already, worn as much as the saved one.
+---@param saved ShipModule
+---@param built ShipModule|nil What the ship's loadout puts there
+---@return ShipModule
+local function plateFor(saved, built)
+    if not built or built.type ~= saved.type then return saved end
+    built.health.current = built.health.max * ShipModule.condition(saved)
+    return built
+end
+
+---Puts what a ship was saved with into its slots, in place of what its loadout puts there.
+---@param slots SlotsComponent The ship's
+---@param record FitRecord
+---@param ctx SaveContext
+local function fill(slots, record, ctx)
+    local data, power, plated = FittingData.get(), slots:getPower(), record.gave.maxArmor ~= nil
+    for _, slot in ipairs(slots:getSlots()) do
+        local saved = record.modules[slot.id]
+        local module = saved and moduleOf(saved, slot, data, ctx)
+        if module and slot.type == "armor" and not plated then module = plateFor(module, slots:getModule(slot.id)) end
+        if module or saved == false then slots:setModule(slot.id, module or nil) end
+        if module and saved.off and power then power:setOff(slot.id, true) end
+    end
+end
+
 ---The fits a load has given back: what each ship's modules had given it when it was saved, by its id.
 local function restoredIn(ctx)
     ctx.cache.fits = ctx.cache.fits or {}
@@ -79,13 +106,7 @@ end
 ---@param ctx SaveContext
 function SavedFit.restore(ship, slots, record, ctx)
     if not slots:getBuilt() then return end
-    local data, power = FittingData.get(), slots:getPower()
-    for _, slot in ipairs(slots:getSlots()) do
-        local saved = record.modules[slot.id]
-        local module = saved and moduleOf(saved, slot, data, ctx)
-        if module or saved == false then slots:setModule(slot.id, module or nil) end
-        if module and saved.off and power then power:setOff(slot.id, true) end
-    end
+    fill(slots, record, ctx)
     for id, saved in pairs(record.modules) do
         if saved and not slots:getSlot(id) then ctx:missingContent("ship's slot", tostring(id)) end
     end
@@ -105,17 +126,25 @@ end
 
 ---Once all of the ship's components are loaded: when its modules don't come to what they did when it was
 ---saved (one is gone, or its design's numbers were migrated), what its other components hold is moved by
----the difference.
+---the difference. The armor keeps the share that was left of it.
 ---@param ship Entity
 ---@param slots SlotsComponent The ship's
 ---@param ctx SaveContext
 function SavedFit.settle(ship, slots, ctx)
-    local gave, stats = restoredIn(ctx)[ship.id], slots:getStats()
+    local gave, stats, defense = restoredIn(ctx)[ship.id], slots:getStats(), ship:get(Constructs.Defense)
     if not gave then return end
+    if not gave.maxArmor then
+        -- A save from before plates gave armor: the ship has what its own give, whole.
+        gave.maxArmor = stats.maxArmor
+        if defense then defense:setCurrentArmor(defense:getMaxArmor()) end
+    end
     for _, name in ipairs(GIVEN) do
         if gave[name] ~= stats[name] then
+            local armor = ShipFit.armorLeft(ship)
             slots:setStats(gave)
-            return ShipFit.refresh(ship)
+            ShipFit.refresh(ship)
+            if defense then defense:setCurrentArmor(defense:getMaxArmor() * armor) end
+            return
         end
     end
 end

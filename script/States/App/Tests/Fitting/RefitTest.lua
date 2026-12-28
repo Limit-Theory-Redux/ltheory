@@ -15,6 +15,8 @@ drawing.
 - A battleship takes modules of size XL: each moves the number of the ship it is for and weighs what it says,
   one of a type that does nothing yet only weighs, and the most demanding of them ask for its large reactor.
 - What a change would come to is worked out first without touching the ship, and is what it comes to.
+- A shot-up plate sells for what is left of its armor, so a new one is no cheap mend, and the ship has the armor of
+  the plate it gets. One taken out leaves it none, and a hull as it was.
 - The player's other ships docked there are refitted too, asleep or awake.
 - The warning beside Undock comes when the reactor or the last engine that works goes out of the ship flown, with
   what that leaves of its speed, and goes when one is fitted again. Another ship of the player's gives none.
@@ -80,7 +82,8 @@ local BIG = {
     { "cargo", "cargo-xl-light", "hold", 1 }, { "cargo", "cargo-xl", "hold", 1 },
     { "dronebay", "dronebay-xl", "drones", 1 }, { "dronebay", "dronebay-xl-quick", "rebuildS", -1 },
     { "free", "mining-m", "ore", 1 }, { "free", "mining-l", "ore", 1 },
-    { "armor", "armor-xl" }, { "repair", "repair-xl" }, { "heatsink", "heatsink-xl" }, { "comms", "comms-xl" },
+    { "armor", "armor-xl", "armor", 1 },
+    { "repair", "repair-xl" }, { "heatsink", "heatsink-xl" }, { "comms", "comms-xl" },
 }
 
 -- The running game's test ships, by kind.
@@ -134,8 +137,10 @@ local function stateOf(ship)
         local module = slotsOf(ship):getModule(slot.id)
         modules[#modules + 1] = module and string.format("%s %g", module.blueprint, module.health.current) or "-"
     end
-    return string.format("shield %.17g/%.17g, hold %.17g, lasers %s, speed %.17g, turn %.17g, %.17g kg, %s",
-        defense:getCurrentShield(), defense:getMaxShield(), inventory:getCapacity(),
+    return string.format("shield %.17g/%.17g, armor %.17g/%.17g, hold %.17g, lasers %s, speed %.17g, turn %.17g, "
+        .. "%.17g kg, %s",
+        defense:getCurrentShield(), defense:getMaxShield(), defense:getArmor(), defense:getMaxArmor(),
+        inventory:getCapacity(),
         laser and laser:getCount() .. " " .. laser:getModel() or "none", flight.maxSpeed, flight.pilotTurnRate,
         flight.mass, table.concat(modules, ", "))
 end
@@ -149,7 +154,7 @@ local function numbersOf(ship)
     local bay, laser = ship:get(Drones.DroneBay), ship:get(Economy.MiningLaser)
     return {
         mass = flight.mass, boost = flight.boostGain, turning = flight.torqueYaw, speed = flight.maxSpeed,
-        shield = defense:getMaxShield(), regen = defense:getShieldRegen(),
+        shield = defense:getMaxShield(), regen = defense:getShieldRegen(), armor = defense:getMaxArmor(),
         charge = stats.charge, recharge = stats.recharge, sensitivity = dials.sensitivity, scanTime = dials.scanTime,
         hold = ship:get(Economy.Inventory):getCapacity(), drones = bay.capacity, rebuildS = bay.rebuildS,
         ore = laser and laser:getRate() * laser:getCount() or 0,
@@ -342,8 +347,9 @@ function RefitTest:checkTrial()
     self:check(ShipFit.switch(ship, slotOf(ship, "dronebay"), false), "the drone bay is switched off")
     local before = stateOf(ship)
     -- The last two leave the ship short of power, and without any.
-    for _, change in ipairs({ { "shield", "shield-sm" }, { "free", "cargo-m" }, { "engine", "engine-sm" },
-        { "sensor", nil }, { "capacitor", "capacitor-sm" }, { "reactor", "reactor-sm" }, { "reactor", nil } }) do
+    for _, change in ipairs({ { "shield", "shield-sm" }, { "armor", "armor-m-light" }, { "free", "cargo-m" },
+        { "engine", "engine-sm" }, { "sensor", nil }, { "capacitor", "capacitor-sm" },
+        { "reactor", "reactor-sm" }, { "reactor", nil } }) do
         local id, design = slotOf(ship, change[1]), change[2] and designOf(change[2])
         local module = design and Fitting.ShipModule.create(design) or nil
         local trial = ShipFit.try(ship, id, module)
@@ -351,7 +357,8 @@ function RefitTest:checkTrial()
         self:check(stateOf(ship) == before, "trying a change of the %s leaves the ship as it is", change[1])
         self:check(self:refit(ship, id, change[2]), "the change of the %s is made", change[1])
         local stats, profile = slotsOf(ship):getStats(), Constructs.FlightProfile.ProfileOf(ship)
-        self:check(stats.maxShield == trial.stats.maxShield and stats.hold == trial.stats.hold
+        self:check(stats.maxShield == trial.stats.maxShield and stats.maxArmor == trial.stats.maxArmor
+            and stats.hold == trial.stats.hold
             and stats.charge == trial.stats.charge and profile.mass == trial.profile.mass
             and profile.maxSpeed == trial.profile.maxSpeed, "and comes to what was worked out")
         self:check(not stats.droneBay.on and not trial.stats.droneBay.on, "with the drone bay still off")
@@ -361,6 +368,33 @@ function RefitTest:checkTrial()
             and s.power.full == tried.power.full, "as the screen reads it (%g kg, %g)", tried.mass, s.mass)
         before = stateOf(ship)
     end
+end
+
+---A frigate's plate: sold whole and shot up, swapped and taken out.
+function RefitTest:checkPlates()
+    local ship = self:beginWorld("Frigate")
+    local id, defense, health = slotOf(ship, "armor"), ship:get(Constructs.Defense), ship:get(CoreComponents.Health)
+    local most, hull = defense:getMaxArmor(), health and health:getCurrentHealth()
+    local function refund() return PlayerRefit.quote(self.station, ship, id, designOf("armor-m-light")).refund end
+    local whole = refund()
+    self:check(most == designOf("armor-m").stats.armor and defense:getArmor() == most,
+        "a frigate has its plate's armor")
+    self:check(whole == PlayerRefit.worthOf(self.station, moduleIn(ship, "armor")), "whole, it sells as any module")
+    defense:setCurrentArmor(0.4 * most)
+    self:check(math.abs(refund() - 0.4 * whole) <= 1, "shot up, for what is left of it (%d of %d)", refund(), whole)
+    local mine, theirs = self:money()
+    local net = PlayerRefit.quote(self.station, ship, id, designOf("armor-m-light")).net
+    local light = designOf("armor-m-light").stats.armor
+    self:check(self:refit(ship, id, "armor-m-light") and self:paid(mine, theirs, net), "a lighter one goes in")
+    self:check(defense:getArmor() == light and defense:getMaxArmor() == light, "the ship has its armor (%g of %g)",
+        defense:getArmor(), defense:getMaxArmor())
+    defense:setCurrentArmor(0)
+    self:check(refund() == 0, "with none left it brings nothing")
+    self:check(self:refit(ship, id, nil) and defense:getMaxArmor() == 0 and defense:getArmor() == 0,
+        "taken out, the ship has none")
+    self:check((health and health:getCurrentHealth()) == hull, "and its hull is as it was")
+    self:check(self:refit(ship, id, "armor-m") and defense:getArmor() == most,
+        "a plate bought for the empty slot is whole")
 end
 
 ---The largest modules, on a battleship.
@@ -670,8 +704,8 @@ function RefitTest:onInit()
     self.passed, self.failed = 0, 0
     SaveGame.loadSchemas()
     for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkRefusals", "checkTrial",
-        "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick", "checkDrag",
-        "checkSave", "checkFoundSave", "checkFoundWear" }) do
+        "checkPlates", "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick",
+        "checkDrag", "checkSave", "checkFoundSave", "checkFoundWear" }) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end
     end
