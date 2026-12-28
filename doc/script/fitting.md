@@ -288,6 +288,10 @@ CloakSystem:of(ship.id)             -- the running cloak, or nil
 CloakSystem:secondsLeft(ship)       -- on what the pool holds now
 ```
 
+**On the HUD**, a running cloak shows on the capacitor: its segments turn into double violet lines, and a crossed-out
+eye with the seconds left stands over the percentage. On the radar, a filled violet ring is how close AI ships still
+find the ship (`foundWithin`).
+
 Which cloaks run isn't saved: after a load they are off. Today only the player has one to switch.
 
 **AI ships** don't use their sensors to pick a target, so a rule stands in for them, in one place

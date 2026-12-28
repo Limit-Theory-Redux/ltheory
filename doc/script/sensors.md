@@ -454,7 +454,8 @@ the arrow toward it, your heat once you run hot. The HUD itself is blue. On the 
 dashed rings show where the target would turn L2, L3 and L4 in open space (L1
 is as far as the signal ring hears), and the ring round the disc bulges where
 signals come from. A dashed ring shows how far your power draw is heard (a
-white one further out while you scan or just after a pulse), an arc round your
+white one further out while you scan or just after a pulse), a filled violet ring
+how close others still find you while your [cloak](fitting.md#cloaks) runs, an arc round your
 ship how hot it runs ([How a hull glows](#how-a-hull-glows)), longer as it runs
 hotter and pulsing white from 60%, and ripples over a contact that it heard your
 last pulse.

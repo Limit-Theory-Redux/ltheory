@@ -9,7 +9,9 @@ where a station ahead stops the drive it says how far that is, and asked for
 too near a station it says so; while a slower ship of your wing sets the
 drive's speed it says that; nothing about the drive blinks), the autopilot's line, the zone line, the camera label, the
 aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
-leads; `Hud/Aim/AimReticle.lua`), the capacitor that weapons and boost draw on, the missile warning
+leads; `Hud/Aim/AimReticle.lua`), the capacitor that weapons, boost and a cloak draw on (while a cloak runs, its
+segments are double violet lines, amber when it is low, and a crossed-out eye with the seconds left takes the place
+of its name, over the percentage), the missile warning
 under the reticle (a red triangle and LOCK DETECTED, blinking while a guided
 missile closes in on your ship, nothing while none does), the weapon groups
 (`Hud/Aim/WeaponGroupsRow.lua`), the action line beside the reticle (what the player can do now, see
@@ -158,8 +160,8 @@ works out how much it shows, from 0 to 1, and keeps that in `element.shown`:
   (`HudProfile.showing`).
 - **A popup** shows while it has news, and for the popup time after. News is
   one of the element's `news` events (see [HUD feeds](hud-feeds.md)), or its own
-  `hasNews()` if it has one: the radar has news while it's focused, the
-  capacitor while it isn't full, so while the ship boosts too.
+  `hasNews()` if it has one: the radar has news while it's focused or a cloak runs, the
+  capacitor while it isn't full, so while the ship boosts too, and while a cloak runs on it.
   - It fades in over `HudElement.FADE_IN` seconds (0.25) and out over
     `FADE_OUT` (1.2) once the popup time has passed.
   - New news brings it back from where it was.
@@ -205,7 +207,7 @@ The `HudElementTest` app checks:
 - the place maths: anchors on 16:9 and 21:9, and moves from the default place;
 - that every built-in element has its declaration, makes a component with its
   id and fields, and takes empty feeds; that the capacitor has news while it
-  isn't full; the missile warning is among them;
+  isn't full or a cloak runs on it; the missile warning is among them;
 - that elements follow the profile's mode: its items, an edit, another mode, a
   mode without them.
 
