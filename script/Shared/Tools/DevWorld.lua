@@ -10,6 +10,7 @@ local DevWorld = {}
 
 -- Systems a name list holds: more than its columns show at once can't be picked from.
 local PER_LIST = 40
+local NO_FIELD = "There is no ore field here"
 
 local function historyModel()
     local last = require("Modules.History").Genesis.last
@@ -31,16 +32,18 @@ function DevWorld.nearestField()
 end
 
 ---Next to the ore field's rock nearest its middle.
----@return boolean
+---@return boolean ok
+---@return string|nil why
 function DevWorld.toField()
     local at = DevWorld.nearestField()
-    if not at then return false end
+    if not at then return false, NO_FIELD end
     local rock, rockD
     for entity in Registry:view(Celestial.Asteroid) do
         local d = at:distance(EntityPosition.Get(entity))
         if not rockD or d < rockD then rock, rockD = entity, d end
     end
-    return rock ~= nil and DevTools:teleportTo(rock)
+    if not rock then return false, NO_FIELD end
+    return DevTools:teleportTo(rock)
 end
 
 ------------------------------------------------------------------------------
