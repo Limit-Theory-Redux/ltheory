@@ -80,7 +80,8 @@ local BIG = {
     { "cargo", "cargo-xl-light", "hold", 1 }, { "cargo", "cargo-xl", "hold", 1 },
     { "dronebay", "dronebay-xl", "drones", 1 }, { "dronebay", "dronebay-xl-quick", "rebuildS", -1 },
     { "free", "mining-m", "ore", 1 }, { "free", "mining-l", "ore", 1 },
-    { "armor", "armor-xl" }, { "repair", "repair-xl" }, { "heatsink", "heatsink-xl" }, { "comms", "comms-xl" },
+    { "armor", "armor-xl" }, { "repair", "repair-xl" }, { "heatsink", "heatsink-xl" },
+    { "comms", "comms-xl", "comms", 1 },
 }
 
 -- The running game's test ships, by kind.
@@ -90,6 +91,7 @@ local function slotsOf(ship) return ship:get(Fitting.Components.Slots) end
 
 local function designOf(id) return Fitting.FittingData.get().designs[id] end
 
+---A ship of a kind as it is built, but with its free slot empty: a small working ship has its relay there.
 local function build(kindName)
     local kind, hull = ShipKinds[kindName], HullClasses:sizeOf(kindName)
     local ship = ShipGenerator:create(SEED, Enums.ShipType.Fighter, {
@@ -97,6 +99,9 @@ local function build(kindName)
         scale = Config.game.shipHulls.scale[hull], position = Position(0, 0, 0), loadout = kindName,
         flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
     })
+    for _, slot in ipairs(slotsOf(ship):getSlots()) do
+        if slot.type == "free" then ShipFit.unfit(ship, slot.id) end
+    end
     ship:get(Economy.Inventory):setCapacity(HOLD)
     ships[kindName] = ship
     return ship
@@ -152,6 +157,7 @@ local function numbersOf(ship)
         shield = defense:getMaxShield(), regen = defense:getShieldRegen(),
         charge = stats.charge, recharge = stats.recharge, sensitivity = dials.sensitivity, scanTime = dials.scanTime,
         hold = ship:get(Economy.Inventory):getCapacity(), drones = bay.capacity, rebuildS = bay.rebuildS,
+        comms = stats.comms,
         ore = laser and laser:getRate() * laser:getCount() or 0,
     }
 end

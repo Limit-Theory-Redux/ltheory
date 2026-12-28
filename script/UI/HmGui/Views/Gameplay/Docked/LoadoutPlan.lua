@@ -79,6 +79,7 @@ local MEASURES = {
     { label = "Resolution", of = function(s) return s.sensor.resolution end, text = with("°"), fewer = true },
     { label = "Active power", of = function(s) return s.sensor.power end, text = LoadoutLook.number },
     { label = "Scan", of = function(s) return s.scanTime end, text = with(" s"), fewer = true },
+    { label = "Comms reach", of = function(s) return s.comms end, text = like("range") },
     { label = "Drones", of = function(s) return s.droneBay and s.droneBay.capacity or 0 end,
         text = LoadoutLook.number },
     { label = "Drone rebuild", of = function(s) return s.droneBay and s.droneBay.rebuildS end, text = with(" s"),

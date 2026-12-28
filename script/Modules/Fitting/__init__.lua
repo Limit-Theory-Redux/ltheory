@@ -1,6 +1,7 @@
 -- Fitting: ship modules and the slots they fit in. Players see "modules"; the code domain is Fitting,
 -- since script/Modules is the ECS's own folder. Design: doc/script/fitting.md
 return {
+    CommsReach = require("Modules.Fitting.CommsReach"),
     Components = require("Modules.Fitting.Components"),
     FittingData = require("Modules.Fitting.FittingData"),
     FitRules = require("Modules.Fitting.FitRules"),

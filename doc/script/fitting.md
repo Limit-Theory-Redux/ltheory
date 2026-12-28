@@ -211,9 +211,10 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | computers | the time to scan a contact | the fastest |
 | drone bays | the drones it carries | sum, with the first one's drones and timing |
 | mining lasers | how many fire, and the model | count, the first one's model |
+| comms relays | [how far the ship reaches](#what-a-comms-relay-reaches) by radio | the farthest, never less than the hull's transmitter |
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor, comms, cloak, repair and heat sink) change nothing yet. The reactor feeds them all
+(armor, cloak, repair and heat sink) change nothing yet. The reactor feeds them all
 ([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
@@ -258,6 +259,22 @@ there, or rises by much ([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
+
+### What a comms relay reaches
+
+Every hull has a transmitter that reaches 10 km (`BareHullDefs.comms`). A comms relay reaches farther, by its
+`range` and its health, while it runs; the farthest one counts. `CommsReach.of(ship)` says how far, in metres.
+
+An unarmed ship under fire calls the patrols of its faction within its own reach ([factions](factions.md)). Only the
+caller's reach counts: a patrol hears farther than it speaks.
+
+A relay works at full power for as long as it is in use (`CommsReach.use`), and idles else. So a ship that calls is
+heard by it ([Power](power.md)).
+
+Haulers and miners are built with the small relay, in their free slot. Measured over a few hours of the default
+game's trade, 6% of the freighters under way, 4% of the haulers and 3% of the miners have a free patrol of their
+own within 40 km, and hardly any more have one farther out: patrols stay near their stations. From the 30 km
+of the small relay nearly all of those can be called, from 10 km fewer than half of them.
 
 ## Wear and repair
 

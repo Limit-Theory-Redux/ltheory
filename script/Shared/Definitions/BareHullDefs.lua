@@ -9,6 +9,7 @@
 ---@field sensor { sensitivity: number, resolution: number, heatBand: boolean, power: number } What it
 ---makes out by eye, without a sensor array (`SensorDials`)
 ---@field scanTime number Seconds to read one tier of a contact without a computer
+---@field comms number How far the transmitter every hull has reaches without a comms relay, m
 
 ---@type BareHullDefinition
 local BareHull = {
@@ -16,6 +17,7 @@ local BareHull = {
     turn = 0.2,
     sensor = { sensitivity = 0.05, resolution = 1, heatBand = false, power = 20 },
     scanTime = 6,
+    comms = 10000,
 }
 
 return BareHull
