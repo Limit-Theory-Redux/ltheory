@@ -15,6 +15,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FleetGroupKeys = require("Modules.Player.Managers.FleetGroupKeys")
+local ShipSwitch = require("Modules.Player.Managers.ShipSwitch")
 local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 local DOUBLE_CLICK_SECONDS = 0.35
@@ -135,8 +136,9 @@ return function(MapView)
     end
 
     ---What the menu offers for the selection: rows of a label, what choosing it does and the binding
-    ---whose key does the same (the autopilot's and the travel drive's when the map flies the ship).
-    ---@return { [1]: string, [2]: fun(), [3]: ActionBinding }[]
+    ---whose key does the same (the autopilot's and the travel drive's when the map flies the ship). One with `off`, why
+    ---it can't be done now, is greyed and does nothing.
+    ---@return { [1]: string, [2]: fun(), [3]: ActionBinding, hint: string|nil, off: string|nil }[]
     function MapView:menuItems()
         local items, pilot = {}, self.pilot
         local entity = self:pilotTarget()
@@ -182,6 +184,7 @@ return function(MapView)
             for i, item in ipairs(self:sendRows(self:sendable(sel), sel)) do table.insert(items, i, item) end
         end
         local ships = fleet or asset and { asset.entity }
+        if asset then items[#items + 1] = ShipSwitch:row(asset.entity) end
         if ships and command then self:wingRows(items, ships) end
         if ships then self:orderRows(items, ships) end
         -- Command: the active plane to the selection's height.

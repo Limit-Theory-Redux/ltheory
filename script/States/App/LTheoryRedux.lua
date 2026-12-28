@@ -118,6 +118,7 @@ local PlayerMining             = require('Modules.Player.Managers.PlayerMining')
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local PlayerScan               = require('Modules.Player.Managers.PlayerScan')
 local PlayerScanView           = require('Modules.Player.Managers.PlayerScanView')
+local ShipSwitch               = require('Modules.Player.Managers.ShipSwitch')
 -- What the player knows of the battles in the system, and with it the system that finds them.
 require('Modules.Player.Managers.BattleReports')
 -- What the player can say in a fight.
@@ -1701,13 +1702,16 @@ end
 
 --- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its
 --- history and the player's system and ship, and made again when any of them is another than it was
---- made from (a rebuilt scene, a load, another ship).
+--- made from (a rebuilt scene, a load). While the ship it knew is still there, another one flown is told to it
+--- (`MapView:setPlayerShip`): the view stays as it is.
 ---@return MapView
 function LimitTheoryRedux:map()
     local last = require("Modules.History").Genesis.last
     local model = last and last.model
     local shipId = self.playerShip and self.playerShip.id
     local map = self.gameMap
+    local known = map and map.playerShip
+    if known and shipId and known.id ~= shipId and Registry:hasEntity(known) then map:setPlayerShip(self.playerShip) end
     if map and (map.data.graph ~= self.galaxy or map.data.model ~= model or map.here ~= self.galaxySystem
             or (map.playerShip and map.playerShip.id) ~= shipId) then
         map:close()
@@ -1835,6 +1839,7 @@ function LimitTheoryRedux:pointerActions()
             end
             return rows
         end,
+        flyRow = function(entity) return ShipSwitch:row(entity) end,
     }
     self.pointerActionsCache = actions
     return actions
