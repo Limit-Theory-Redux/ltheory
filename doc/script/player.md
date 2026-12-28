@@ -445,7 +445,7 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
   another flies back to its spot and holds there), to **move** to a point and hold there (a hold with a
   place, `FleetOrders.spots`: several ships stand round the point in rows across their way, each on its own
   spot, in the order they come in, moved out of planets, moons, stations and a star's heat; while a ship is more
-  than 1 km off, `headingFor` gives the point and the lists say it is moving; on the map's Command
+  than 500 m off, `headingFor` gives the point and the lists say it is moving; on the map's Command
   tab), to **attack** the player's target (armed ships only, a hostile target: the `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
   their standing orders), to **assault** a hostile station or ship (armed ships only: a patrol 6 km round it, in
   wings of eight, that fights what defends it as well as the target, until that is gone; on the map's menu), to

@@ -29,8 +29,8 @@ local Game = require('States.App.LTheoryRedux')
 local FleetMoveTest = Subclass("FleetMoveTest", Game)
 
 local SHOTS = os.getenv('LTHEORY_MOVE_SHOTS')
--- Simulated seconds a step may take, and how long the ships then hold.
-local STEP_S, HOLD_S = 900, 30
+-- Simulated seconds a step may take, how long the ships have to come to rest, and how long they then hold.
+local STEP_S, SETTLE_S, HOLD_S = 900, 30, 60
 -- How far the ships are sent, and how far a held one may stray (metres).
 local AWAY_M, HOLD_M = 40000, 500
 
@@ -242,7 +242,7 @@ function FleetMoveTest:onPreSim(data)
         for _, ship in ipairs(self.ships) do if PlayerFleet:headingFor(ship) then return end end
         self:check(true, "all three arrive (%.0f s)", self:elapsed())
         EventBus:setTimeScale(1)
-        self.farthest = 0
+        self.overshoot, self.farthest, self.isSteady = 0, 0, true
         self:go("holding")
     elseif step == "holding" then
         for _, ship in ipairs(self.ships) do
@@ -251,10 +251,18 @@ function FleetMoveTest:onPreSim(data)
                 self:check(false, "%s keeps its order", tostring(ship))
                 return self:finish()
             end
-            self.farthest = math.max(self.farthest, metres(EntityPosition.Get(ship):distance(place)))
+            local off = metres(EntityPosition.Get(ship):distance(place))
+            if self:elapsed() < SETTLE_S then
+                self.overshoot = math.max(self.overshoot, off)
+            else
+                self.farthest = math.max(self.farthest, off)
+                self.isSteady = self.isSteady and PlayerFleet:doing(ship) == "holding"
+            end
         end
-        if self:elapsed() < HOLD_S then return end
-        self:check(self.farthest <= 2 * HOLD_M, "and hold there (at most %.0f m off)", self.farthest)
+        if self:elapsed() < SETTLE_S + HOLD_S then return end
+        Log.Info("FleetMoveTest: at most %.0f m off while they came to rest", self.overshoot)
+        self:check(self.farthest <= HOLD_M, "and hold there (at most %.0f m off)", self.farthest)
+        self:check(self.isSteady, "never said to be moving again")
         self:check(PlayerFleet:doing(self.ships[1]) == "holding", "and say so (%s)", PlayerFleet:doing(self.ships[1]))
         self:finish()
     end

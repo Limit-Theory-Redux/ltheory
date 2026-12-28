@@ -32,7 +32,7 @@ local AgentCommands = {
     waitM = 3e3,
     holdPoints = 6,
     -- One told to hold is on its way there while it is farther off than this (metres).
-    placeM = 1000,
+    placeM = 500,
     -- The shape of a wing following a leader (`FormationDefs`).
     wingShape = "Wedge",
     -- A guarded station is patrolled this many of its radii out, on this many points (as a guard job's).
