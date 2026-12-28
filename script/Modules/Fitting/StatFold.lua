@@ -183,7 +183,6 @@ function StatFold.of(slots)
         end
     end
     stats.boost = stats.thrust > 0 and stats.boost / stats.thrust or 0
-    if power then stats.boost = stats.boost * power:boostSupply() end
     stats.sensor, stats.droneBay = sensorOf(arrays), droneBayOf(bays)
     return stats
 end

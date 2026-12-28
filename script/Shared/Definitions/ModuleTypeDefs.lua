@@ -68,10 +68,10 @@ local ModuleTypes = {
     },
     capacitor = {
         name = "Capacitor",
-        about = "Holds the charge the ship's weapons fire on, in one pool, and refills it.",
-        without = "the weapons have nothing to fire on.",
+        about = "Holds the charge the ship's weapons and boost draw on, in one pool, and refills it.",
+        without = "the weapons have nothing to fire on, and boost runs on the reactor alone.",
         stats = {
-            capacity = { kind = "number", about = "Charge it adds to the ship's one pool, which its weapons draw on" },
+            capacity = { kind = "number", about = "Charge it adds to the one pool that weapons and boost draw on" },
             recharge = { kind = "number", about = "Charge the pool regains a second" },
         },
     },

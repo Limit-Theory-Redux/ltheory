@@ -268,12 +268,12 @@ function WeaponBattery:getCapacitorSummary()
     return summary
 end
 
----@return boolean Whether its capacitor has charge to regain
+---@return boolean Whether its capacitor regains charge: it isn't full, and boost doesn't draw on it
 function WeaponBattery:isRecharging()
-    for _, bank in ipairs(self.weaponCapacitor and self.weaponCapacitor:getBanks() or {}) do
-        if bank.charge < bank.maxCharge then return true end
-    end
-    return false
+    local capacitor = self.weaponCapacitor
+    if not capacitor or capacitor:isHeld() then return false end
+    local charge, maxCharge = capacitor:getPool()
+    return charge < maxCharge
 end
 
 ---The target surface and target-point seed of a contact: weapons aim at points on a ship's hull

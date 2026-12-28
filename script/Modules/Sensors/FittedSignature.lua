@@ -1,8 +1,8 @@
 -- What a ship or a station gives off and reflects, from what is in it. This is
 -- the one place where that is added up into a spectrum at 10 km (`addUp`):
 --
--- - each module, and each production line of a station, by the power it draws
---   now, in its own shape (`ModuleSpectra`);
+-- - each module, and each production line of a station, by the power it works on
+--   now, from the reactor or from the capacitor, in its own shape (`ModuleSpectra`);
 -- - the glow of its hull, by the heat they give off (`ShipHeat`, `HullGlow`);
 -- - what its sensor shouts while it scans;
 -- - the light its hull reflects, of each star by how far off it is.
@@ -72,7 +72,7 @@ local function lineModule(line, serial)
     return { type = "production", maker = line.module.name, revision = 1, serial = serial }
 end
 
----Counts in what the modules draw now.
+---Counts in what the modules work on now.
 ---@return number mw All of it
 ---@return table<string, number> levels How hard the hardest working module of a type works, 0 to 1
 function FittedSignature:addModules()
@@ -81,10 +81,10 @@ function FittedSignature:addModules()
         local module = self.slots:getModule(slot.id)
         local shape = module and self:shapeOf(slot.id, module)
         if shape then
-            local draw = self.power:drawOf(slot.id)
-            mw = mw + draw
+            local use = self.power:useOf(slot.id)
+            mw = mw + use
             levels[module.type] = math.max(levels[module.type] or 0, self.power:levelOf(slot.id))
-            self:part(shape, ModuleSpectra.strength(draw))
+            self:part(shape, ModuleSpectra.strength(use))
         end
     end
     return mw, levels
@@ -154,7 +154,7 @@ local function activityOf(levels)
     return (levels.engine or 0) > THRUST_LEVEL and "thrust" or "idle"
 end
 
----Brings `object` up to what its modules do now: its power draw, how hot it runs, a ship's activity, and its
+---Brings `object` up to what its modules do now: the power they work on, how hot it runs, a ship's activity, and its
 ---spectrum.
 ---@param object SensorObject
 ---@param lights BodyLight[] The light it is in (`StarLight.at`)

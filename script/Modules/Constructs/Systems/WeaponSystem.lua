@@ -789,16 +789,14 @@ local function releaseReservation(capacitor, requestId, ownerKey)
     return removeReservation(capacitor, storageKey) ~= nil
 end
 
+---Recharges the banks over the last `dt`, but for the time that boost drew on them (`rechargeTime`).
 ---@param capacitor table
 ---@param dt number
 function WeaponSystem:rechargeCapacitors(capacitor, dt)
     assert(capacitor and dt >= 0)
-    local banks = getCapacitorBanks(capacitor)
-    for _, bank in ipairs(banks or {}) do
-        bank.charge = clamp(
-            (bank.charge or 0) + (bank.chargeRate or 0) * dt,
-            0,
-            bank.maxCharge or 0)
+    local seconds = capacitor.rechargeTime and capacitor:rechargeTime(dt) or dt
+    for _, bank in ipairs(getCapacitorBanks(capacitor) or {}) do
+        bank.charge = clamp((bank.charge or 0) + (bank.chargeRate or 0) * seconds, 0, bank.maxCharge or 0)
     end
     self:refreshCapacitorReservations(capacitor)
 end

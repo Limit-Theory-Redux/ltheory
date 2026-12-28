@@ -5,6 +5,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local BoostCharge = require("Modules.Constructs.Managers.BoostCharge")
 local InstanceList = require("Render.InstanceList")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
@@ -76,7 +77,7 @@ local plumeList, flareList = InstanceList(), InstanceList()
 local shipPos, shipRot, back, onHull, offset = Position(), Quat(), Vec3f(), Vec3f(), Vec3f()
 local AFT = Vec3f(0, 0, 1)
 
----How hard a ship's engines burn now: its forward thrust and the boost on it (`ShipFlightSystem`), followed
+---How hard a ship's engines burn now: its forward thrust and the boost it gets on it (`ShipFlightSystem`), followed
 ---within moments, so a plume grows and dies down rather than jumps.
 ---@param ship Entity
 ---@param input ControlInputComponent
@@ -86,6 +87,7 @@ local AFT = Vec3f(0, 0, 1)
 function EngineExhaustSystem:burnOf(ship, input, now)
     local thrust = Math.Clamp01(input:getThrustForward() or 0)
     local boost = thrust * Math.Clamp01(input:getBoost() or 0)
+    if boost > 0 then boost = boost * BoostCharge.shareOf(ship) end
     local drive = ship:get(Constructs.TravelDrive)
     if drive and drive:isActive() then thrust, boost = math.max(thrust, DRIVE_POWER), 0 end
     local burn = self.burns[input]

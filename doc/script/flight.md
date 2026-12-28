@@ -11,7 +11,7 @@ Every ship flies from one data path: whoever steers it writes a `ControlInputCom
 | `thrustForward`, `thrustRight`, `thrustUp` | `ControlAxis`, [-1, 1] | Fraction of the ship's profile thrust along its axes |
 | `pitch`, `yaw`, `roll` | `ControlAxis`, [-1, 1] | Fraction of the ship's profile torque about its axes |
 | `turnGain` | (0, 1], or nil | The share of the torque the turning axes were worked out for (`ShipFlightSystem:turnGain`), so the travel drive's start or stop doesn't jolt a turn; nil is the share the ship has as they act |
-| `boost` | [0, 1] | Forward thrust is multiplied by `1 + boostGain·boost` (the flight profile's: twice the thrust and the top speed at full boost) |
+| `boost` | [0, 1] | Forward thrust is multiplied by `1 + boostGain·boost` (the flight profile's: twice the thrust and the top speed at full boost). The ship's capacitor feeds it, then its reactor ([Power](power.md#boost)) |
 | `driveRequest` | `Enums.TravelDriveRequest` | `Engage` or `Disengage` the travel drive; `None` when nothing is pending |
 | `driveSpeedCap` | multiplier ≥ 1, or nil | Highest drive multiplier the ship asks for; nil is no cap |
 | `driveThrottle` | (0, 1], or nil | The pilot's share of the drive's speed on a log scale: the drive approaches its cap raised to this power; nil is full |
@@ -108,7 +108,7 @@ The rates and the response are in `Config.game.playerFlight`. `Constructs/Flight
 
 ## Actuation
 
-A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt, substeps)`, then `ShipFlightSystem:update()`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
+A frame writes control input at `PreSim` and actuates it at `Sim`. The writers (`PlayerController:update(dt)`, which writes only while manual input owns the ship, and `NavOrderSystem`, which writes the ships that orders own, the autopilot's among them) run in the app's `PreSim` handler. The app's `Sim` handler then moves the bodies (orbits, asteroid follow), applies the gravity wells' carry force (`GravityWellSystem:update(dt, substeps)`), runs `TravelDriveSystem:update(dt, substeps)`, then `ShipFlightSystem:update(dt)`, then the physics step. The `Sim` handler calls them in this order because `EventBus:subscribe` gives no ordering inside a stage, and the bodies must have moved before the ships are actuated. Both actuation systems process every ship that has the components they need.
 
 ```mermaid
 flowchart TD
@@ -130,7 +130,7 @@ flowchart TD
 - `TravelDriveSystem` runs the drive's states: idle, charging, active, decelerating. An engage request starts charging an idle drive; after `chargeRequired` seconds the drive is active. A disengage request moves a charging or active drive to decelerating. While active, the multiplier approaches `min(zone limit, driveSpeedCap)`: upward geometrically, doubling every `driveDoubleS` seconds of the ship's profile whatever the target (`TravelDriveMath.rise`), downward exponentially with time constant `1 / rampDownSpeed`. Decelerating from above ×4 (the player switching it off), it brakes the ship down to `maxSpeed` in `snapOutS`, hardest first (`TravelDriveMath.snapOutSpeed`), then goes idle once it is down to that speed (a step or two later for a very fast ship, whose last braking single precision leaves short); from lower (the autopilot's release at the end of its braking law) it goes idle at once. All ramps are functions of elapsed time, so the result does not depend on the frame rate.
   - **The drive's drag**: under an active drive the ship's velocity follows its nose with `Config.game.travelDrive.drag` (1/s) instead of the profile's `linearDrag`: a response time of 1 s for every ship. The body keeps its own drag, which its gravity well's carry counts on; the drive's force makes up the difference, on the velocity less what the well carries. The planner, the zone limit and the estimates use the same number.
   - **After the release** the drive's drag goes on until the ship is down to its `maxSpeed` (`TravelDriveMath.settleTime`, about a second at the end of the autopilot's braking, where the ship still flies at about three times that). With its own drag alone a battleship would coast past its goal. A profile whose drag is no lower than the drive's needs none of this, and boost in normal flight is not held back.
-- `ShipFlightSystem` also tells the ship's power how hard the engines and thrusters work ([Power](power.md)).
+- `ShipFlightSystem` also takes what boost costs from the ship's capacitor, and tells the ship's power how hard the engines and thrusters work ([Power](power.md)).
 
 ```mermaid
 stateDiagram-v2

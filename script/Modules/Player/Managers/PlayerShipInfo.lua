@@ -65,7 +65,7 @@ local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 ---@field cargoCapacity number
 ---@field mounts PlayerShipMount[]
 ---@field sizeClass integer|nil Its hull's size class (`SlotsComponent`); nil without slots
----@field capacitor PlayerShipCapacitor|nil The one pool its weapons draw on; nil without a capacitor
+---@field capacitor PlayerShipCapacitor|nil The one pool its weapons and boost draw on; nil without a capacitor
 ---@field power PlayerShipPower|nil What its reactors supply and its modules draw; nil without modules
 ---@field groups PlayerShipGroup[] Its weapon groups, in the order the wheel picks them
 ---@field picked integer The weapon group the trigger fires

@@ -1,6 +1,6 @@
 -- What the ships and stations of the game have for a signature to be added up from: the modules in their
--- slots, and a station's production. And the power those draw and how hot the hull runs with them, for what
--- needs only that.
+-- slots, and a station's production. And the power those work on and how hot the hull runs with them, for
+-- what needs only that.
 
 local Economy = require("Modules.Economy.Components")
 local FittingComponents = require("Modules.Fitting.Components")
@@ -19,7 +19,7 @@ function HullSignatures.of(entity)
     return FittedSignature(slots, entity:get(Economy.Production))
 end
 
----The power a hull's modules and production draw now.
+---The power a hull's modules and production work on now, from its reactor or from its capacitor.
 ---@param entity Entity
 ---@return number mw 0 for a hull built without modules
 function HullSignatures.drawOf(entity)
@@ -27,7 +27,7 @@ function HullSignatures.drawOf(entity)
     local power = slots and slots:getPower()
     if not power then return 0 end
     local production = entity:get(Economy.Production)
-    return power:getLoad() + FittedSignature.productionDraw(production)
+    return power:getUse() + FittedSignature.productionDraw(production)
 end
 
 ---How hot a hull runs now, by what its modules and production give off.

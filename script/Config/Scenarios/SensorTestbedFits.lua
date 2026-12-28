@@ -9,6 +9,7 @@ local FittingData = require("Modules.Fitting.FittingData")
 local Loadouts = require("Modules.Fitting.Loadouts")
 local ShipPower = require("Modules.Fitting.ShipPower")
 local SlotLayout = require("Modules.Fitting.SlotLayout")
+local StatFold = require("Modules.Fitting.StatFold")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 
@@ -76,7 +77,7 @@ function SensorTestbedFits.work(fit, activity)
     for _, moduleType in ipairs(ALWAYS[fit.loadout] or {}) do fit.power:ask(moduleType, 1) end
     for moduleType, level in pairs(WORK[activity]) do fit.power:ask(moduleType, level) end
     fit.power:ask("shield-generator", fit.recharges and 1 or 0)
-    fit.power:askBoost(activity == "boost" and 1 or 0)
+    fit.power:askBoost(activity == "boost" and 1 or 0, fit.stores)
     fit.power:balance(0)
 end
 
@@ -85,6 +86,7 @@ end
 ---@field signature FittedSignature
 ---@field activity string What a ship was last told to do
 ---@field recharges boolean Whether its shield recharges all the time
+---@field stores boolean Whether it has a capacitor, which feeds its boost
 ---@field loadout string
 
 ---A loadout at work.
@@ -98,7 +100,7 @@ function SensorTestbedFits.new(loadout, activity, shield)
     power:measure()
     slots:setPower(power)
     local fit = { power = power, signature = FittedSignature(slots, isStation and production() or nil),
-        recharges = (shield or 1) < 1, loadout = loadout }
+        recharges = (shield or 1) < 1, stores = StatFold.of(slots).charge > 0, loadout = loadout }
     SensorTestbedFits.work(fit, activity or "thrust")
     return fit
 end

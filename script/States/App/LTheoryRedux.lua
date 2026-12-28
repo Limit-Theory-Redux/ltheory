@@ -2160,7 +2160,7 @@ function LimitTheoryRedux:onSim(data)
 
     TravelDriveSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
-    ShipFlightSystem:update()
+    ShipFlightSystem:update(dt)
     SubscriberProfile:mark("ship flight", t) t = Engine:getTime()
     if self.scenario.update then self.scenario.update(self, dt) end
     -- Weapons: targets and turrets before the physics step, AI, aim and
