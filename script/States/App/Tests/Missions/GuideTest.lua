@@ -84,6 +84,8 @@ local RAID_S = 3600
 local SHOT_FRAMES = 45
 -- Simulated seconds a phase may take.
 local PHASE_S = 90
+-- The port may be in a rock: the wait for its lane, then the glide in (`DockingSystem.maxCaveGlideS`).
+local PORT_S = 480
 -- How far off a rock's surface the ship mines it from, in metres.
 local MINE_GAP_M = 300
 -- How far off a find's site its picture is taken, in metres, and the simulated seconds its making may take.
@@ -277,7 +279,7 @@ function GuideTest:step()
         if self.frames >= SETTLE_FRAMES then self:begun() end
         return
     end
-    if MarketplaceSystem:now() - self.since > PHASE_S then
+    if MarketplaceSystem:now() - self.since > (phase == "port" and PORT_S or PHASE_S) then
         local kind, _, step, line = current()
         self:check(false, "phase %s ends in time (%s, %s: %s)", phase, tostring(kind), tostring(step), tostring(line))
         return self:finish()
@@ -343,8 +345,8 @@ function GuideTest:on_fly()
     local at = QueryKinds.get("field").props.position.get(self.field)
     if step == "Approach" and not self.tried then
         self.tried = true
+        -- (Not clear of stations: the field may lie so near one that this would take the ship past it.)
         placeAt(at, playerPosition():distance(at) - units(2e3))
-        clearOfStations(PlayerManager:getShip())
     elseif step == "Drive" and self.tried ~= "drive" then
         self.tried = "drive"
         self:besideStation()

@@ -124,6 +124,21 @@ function DensePlacesTest:ore()
         end
     end
     self:check(bad == 0, "no ore rock in the mine's clearance or lane (%d are)", bad)
+    -- Where missions send the player for ore.
+    local marked, off = { seed = 77, centre = { 5, 6, 7 } }, 0
+    for k, v in pairs(plain) do marked[k] = v end
+    local c = OreField.mark(marked)
+    self:check(c.x == 5 and c.y == 6 and c.z == 7, "a field without a mine is marked at its middle")
+    for seed = 1, 100 do
+        local spec = { halfExtent = 1, count = 8, minRadius = 0.06, maxRadius = 0.1, gap = 0.25, seed = seed }
+        DensePlaces.oreRound(spec, { 5, 6, 7 }, CLEARANCE, { x = 0.6, y = 0, z = 0.8, radiusM = 750 }, nil)
+        local at, onRock = OreField.mark(spec), false
+        for _, p in ipairs(OreField.layOut(RNG.Create(seed), spec)) do
+            onRock = onRock or at:distance(Position(5 + p.x, 6 + p.y, 7 + p.z)) < 1e-6
+        end
+        if not onRock then off = off + 1 end
+    end
+    self:check(off == 0, "a mine's field is marked at one of its rocks (%d are not)", off)
     self:check(few == 0, "a mine's field keeps all its rocks (%d fields are short)", few)
 end
 
