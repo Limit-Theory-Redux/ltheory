@@ -729,7 +729,7 @@ function MapOverlay:drawReticles()
             local text = view:quickText(view.hovered.entry)
             if text then
                 local tw, th = widthOf(text, 10, F.Semibold) + 12 * k, 17 * k
-                local tx, ty = math.min(hx + 12 * k, cam.w - tw - 4 * k), math.max(hy - hs - th - 4 * k, 4 * k)
+                local tx, ty = math.min(hx + 12 * k, cam.w - tw - 4 * k), math.max(hy - hs - th - 9 * k, 4 * k)
                 DrawEx.SimpleRect(tx, ty, tw, th, MapStyle.color(C.Void, 0.93))
                 MapStyle.text(text, 10, tx, ty, tw, th, C.UpInk, 1, F.Semibold, 0.5)
             end
