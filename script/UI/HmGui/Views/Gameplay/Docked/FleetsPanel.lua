@@ -301,8 +301,12 @@ end
 ---@param w number
 local function holdTile(row, w)
     beginTile("Hold", w)
-    outOf(row.cargoMass, row.cargoCapacity, C.Ink)
-    FleetsLook.bar(row.cargoCapacity > 0 and row.cargoMass / row.cargoCapacity or 0, w - 24, 4, C.Holo)
+    if row.cargoCapacity then
+        outOf(row.cargoMass, row.cargoCapacity, C.Ink)
+    else
+        Style.text("no limit", 18, C.Ink3, F.Number)
+    end
+    FleetsLook.bar(row.cargoCapacity and row.cargoCapacity > 0 and row.cargoMass / row.cargoCapacity or 0, w - 24, 4, C.Holo)
     local what = row.cargoWhat and Items:getDefinition(row.cargoWhat)
     Style.text(what and what.name or "empty", 10, C.Ink3, F.Regular)
     Gui:endContainer()
