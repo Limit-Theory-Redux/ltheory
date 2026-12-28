@@ -69,9 +69,8 @@ function FightFitTest:checkRuns(name, fit)
         self:check(fit.releaseM < fit.standoffM and out < LONGEST_RUN_S, "%s: %.0f s out between two runs", name, out)
     end
     if fit.holdM then
-        self:check(fit.holdMinM < fit.holdM and fit.holdM < fit.holdMaxM and fit.holdMaxM < REACH_M
-            and fit.holdMaxM < fit.approachM, "%s holds %.0f m, from %.0f to %.0f, and starts at %.0f", name,
-            fit.holdM, fit.holdMinM, fit.holdMaxM, fit.approachM)
+        self:check(fit.holdMinM < fit.holdM and fit.holdM < fit.holdMaxM and fit.holdMaxM < REACH_M,
+            "%s holds %.0f m, from %.0f to %.0f", name, fit.holdM, fit.holdMinM, fit.holdMaxM)
     end
 end
 

@@ -6,11 +6,6 @@
 ---@class FightFit
 local FightFit = {}
 
--- The seconds of flight at its top speed within which a ship flies its maneuvers; from farther it comes under its
--- travel drive.
-local APPROACH_S = 100
--- And so many times the range from which it closes, for one that fights from afar.
-local APPROACH_HOLD = 1.3
 -- How many seconds of flight away a ship that breaks off aims.
 local RETREAT_S = 60
 -- The least distance of a wingman from its lead, in its own hull's radii.
@@ -36,7 +31,6 @@ local HOLD_FAR = 1.2
 ---@field turnRadiusM number Of its tightest turn at its combat speed
 ---@field halfTurnS number Seconds it takes to come about
 ---@field minManeuverS number
----@field approachM number How near its target it starts its maneuvers
 ---@field retreatM number How far away it aims when it breaks off
 ---@field runM number|nil
 ---@field breakM number|nil
@@ -61,16 +55,6 @@ local HOLD_FAR = 1.2
 ---@return number|nil
 local function times(share, unit)
     return share and share * unit or nil
-end
-
----How near its target a ship starts its maneuvers, in metres.
----@param doctrine CombatDoctrine
----@param topMS number Its top speed
----@param reachM number How far its guns reach
----@return number
-function FightFit.approach(doctrine, topMS, reachM)
-    local closes = doctrine.holdReach and doctrine.holdReach * doctrine.holdMax * reachM or 0
-    return math.max(APPROACH_S * topMS, closes * APPROACH_HOLD)
 end
 
 ---@param out FightFigures|table Filled and returned
@@ -101,7 +85,6 @@ function FightFit.fit(out, doctrine, flight)
         out.holdMinM, out.holdMaxM = hold * doctrine.holdMin, hold * doctrine.holdMax
         out.farM, out.boostM = out.holdMaxM * HOLD_FAR, out.holdMaxM * HOLD_FAR
     end
-    out.approachM = FightFit.approach(doctrine, top, flight.reachM)
     out.retreatM = RETREAT_S * top
     return out
 end

@@ -80,8 +80,7 @@ function CombatAgentSystem:registerVars()
     self.waitRange = ScaleConfig:toGameUnits(RaiderConfig.arrivedM, "starSystem")
     -- Followers keep this far behind their target, in metres.
     self.followGapM = 1500
-    -- A ship with a doctrine flies its maneuvers within this of its target at most, and follows it from farther. It
-    -- starts them nearer (`flownNear`).
+    -- A ship with a doctrine flies its maneuvers within this of its target, and follows it from farther.
     self.tacticsRange = ScaleConfig:toGameUnits(50e3, "starSystem")
     -- How much farther a target seems for each other ship engaging it: 0.6 makes one with two
     -- attackers already about as good as a free one twice as far.
@@ -640,22 +639,6 @@ function CombatAgentSystem:reconsider(ship, agent, target, from, own, now)
     return best and score < current * self.switchAt and best or target
 end
 
----Whether a ship is near enough to its target to fly its maneuvers. It comes under its travel drive to where they
----start, by how fast it is (`FightFit`), and keeps them up to `tacticsRange` from then on: one that breaks off or
----gives chase is not to turn round, or leap after the other, for getting a little farther away.
----@param ship Entity
----@param agent CombatAgentComponent
----@param target Entity
----@param away number Its distance, in game units
----@return boolean
-function CombatAgentSystem:flownNear(ship, agent, target, away)
-    if away > self.tacticsRange then return false end
-    local tactics = ship:get(Factions.CombatTactics)
-    if tactics and agent.orderKind == "tactics" and (agent.target == target.id or tactics.brokeOff) then return true end
-    local approachM = CombatTacticsSystem:approachOf(ship)
-    return not approachM or away <= ScaleConfig:toGameUnits(approachM, "starSystem")
-end
-
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param now number
@@ -736,7 +719,7 @@ function CombatAgentSystem:decide(ship, agent, now)
     if target then
         -- Maneuvers are flown near the target; one farther off is followed under the travel drive first.
         -- Prey is not fought: raiders keep beside it.
-        local near = not holdsUp and self:flownNear(ship, agent, target, distance(pos, positionOf(target)))
+        local near = not holdsUp and distance(pos, positionOf(target)) <= self.tacticsRange
         if not near and agent.orderKind == "tactics" then
             CombatTacticsSystem:release(ship)
             agent.orderKind = nil

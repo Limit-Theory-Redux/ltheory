@@ -79,10 +79,6 @@ bomber is back for its next run in about 35 s.
 A ship fights a little below its top speed, where it turns tighter. It uses all of it to break off, and to catch up
 with a target farther than `farR`. A wingman flies at its lead's speed once it is in its slot, faster to get there.
 
-A ship comes to a fight under its travel drive and starts its maneuvers within about 100 s of flight of its target (or
-a little outside the range it holds, when that is farther). From then on it keeps them up to `tacticsRange`: a ship
-that breaks off isn't followed by a leap.
-
 ### Boost
 
 A ship boosts (`CombatTacticsSystem:tendBoost`) on what its capacitor holds, the pool its weapons fire from too

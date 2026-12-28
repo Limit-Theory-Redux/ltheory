@@ -325,19 +325,6 @@ function CombatTacticsSystem:fitOf(ship, tactics, name, now)
     return tactics.fit
 end
 
----How near its target a ship starts its maneuvers, in metres, by the doctrine it has now or would have; nil for one
----without any.
----@param ship Entity
----@return number|nil
-function CombatTacticsSystem:approachOf(ship)
-    local tactics = ship:get(CombatTactics)
-    if tactics and tactics.fit then return tactics.fit.approachM end
-    local name = self:doctrineOf(ship)
-    if not name then return nil end
-    local profile, doctrine = ConstructComponents.FlightProfile.ProfileOf(ship), Doctrines[name]
-    return FightFit.approach(doctrine, ScaleConfig:toRealMeters(profile.maxSpeed, "starSystem"), DEFAULT_REACH_M)
-end
-
 ---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the
 ---target, the distance in metres and that from hull to hull (`gapM`), how far the target is off the nose (a cosine),
 ---its hull share and whether it was hit since the last look.
