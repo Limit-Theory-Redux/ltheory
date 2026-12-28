@@ -99,12 +99,15 @@ local function signOf(asset)
 end
 
 local ORDER_WORDS = { follow = "follow you", hold = "hold", attack = "attack", assault = "assault", guard = "guard",
-    dock = "dock", jump = "jump" }
+    dock = "dock", jump = "jump", move = "move" }
 
 ---@param asset PlayerAssetRow
 ---@return string|nil
 local function ordersOf(asset)
-    if asset.command then return "your order: " .. (ORDER_WORDS[asset.command] or asset.command) end
+    if asset.command then
+        local command = PlayerFleet:headingFor(asset.entity) and "move" or asset.command
+        return "your order: " .. (ORDER_WORDS[command] or command)
+    end
     return asset.orders and (AssetsRenderSystem.OrderNames[asset.orders] or asset.orders):lower() or nil
 end
 

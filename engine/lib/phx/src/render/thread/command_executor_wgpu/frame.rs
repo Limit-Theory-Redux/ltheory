@@ -68,8 +68,10 @@ impl WgpuCommandExecutor {
         self.suspend_pass();
         if let Some(encoder) = self.encoder.take() {
             if self.recorded {
+                let started = Instant::now();
                 let index = self.queue.submit([encoder.finish()]);
                 self.frame_counters.submits += 1;
+                self.frame_counters.submit_us += started.elapsed().as_micros() as u64;
                 self.diag_submitted();
                 if self.diag.wait || self.capturing() != GpuCapture::Off {
                     let _ = self.device.poll(wgpu::PollType::Wait {
@@ -99,6 +101,7 @@ impl WgpuCommandExecutor {
     /// `write_buffer` is ordered after every earlier submission, and the main
     /// thread never reuses a region within a frame.
     pub(super) fn upload_ring(&mut self, slot: usize, chunks: &mut [RingChunk], vertex: bool) {
+        let started = Instant::now();
         for chunk in chunks.iter_mut() {
             if !vertex {
                 self.diag_ring_upload(slot, chunk.at.buffer, chunk.at.offset, chunk.data());
@@ -140,6 +143,7 @@ impl WgpuCommandExecutor {
                 bytes: std::mem::take(&mut chunk.bytes),
             });
         }
+        self.frame_counters.upload_us += started.elapsed().as_micros() as u64;
     }
 
     // =====================================================================
@@ -316,12 +320,14 @@ impl WgpuCommandExecutor {
         let slot = slot as usize % MAX_FRAMES_IN_FLIGHT;
         self.frame_slot = slot;
         if let Some(index) = self.slot_done[slot].take() {
+            let started = Instant::now();
             if let Err(error) = self.device.poll(wgpu::PollType::Wait {
                 submission_index: Some(index),
                 timeout: Some(Duration::from_secs(5)),
             }) {
                 error!("wgpu: BeginFrame: slot {slot} was not finished by the GPU: {error}");
             }
+            self.frame_counters.gpu_wait_us += started.elapsed().as_micros() as u64;
         }
         self.poll_readbacks();
         self.timer_begin_frame(slot);
@@ -465,6 +471,12 @@ impl WgpuCommandExecutor {
             shader_redundant_binds: c.pipeline_redundant,
             shader_distinct_programs: c.pipeline_binds,
             passes: c.passes,
+            submits: c.submits,
+            gpu_wait_us: c.gpu_wait_us,
+            submit_us: c.submit_us,
+            upload_us: c.upload_us,
+            pipelines_made: c.pipelines_made,
+            pipeline_us: c.pipeline_us,
             bind_group_switches: c.bind_group_switches,
             pipelines_cached: self.variants.len() as u64,
             samplers: self.samplers.len() as u64,

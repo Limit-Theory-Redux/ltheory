@@ -59,7 +59,8 @@ function onDef_EventBus_t(t, mt)
     end
 
     mt.__index.nextEvent = function(self)
-        local eventData = Core.ManagedObject(libphx.EventBus_NextEvent(self), libphx.EventData_Free)
+        -- The bus's own object, good until the next call: nothing here to free.
+        local eventData = libphx.EventBus_NextEvent(self)
         if eventData == nil then
             return nil, nil
         end

@@ -9,7 +9,7 @@ local Economy = require("Modules.Map.Modes.Economy")
 -- goods, margin, hold, trips and earnings. Out at the galaxy, wealth and trade lanes as the Map's
 -- Economy mode draws them.
 
-local A, OTHER = CommandMarks.ACCENT, CommandMarks.OTHER
+local A, OTHER, HOSTILE = CommandMarks.ACCENT, CommandMarks.OTHER, CommandMarks.HOSTILE
 local JOBS = {
     trade = { 0.98, 0.698, 0.098, "Trading" },
     sale = { 1.0, 0.86, 0.52, "Selling" },
@@ -70,6 +70,8 @@ return MapMode {
     body = function(_, entry, out)
         if CommandMarks.isAsset(entry) then
             out.r, out.g, out.b, out.a = A[1], A[2], A[3], 1.1
+        elseif CommandMarks.isHostile(entry) then
+            out.r, out.g, out.b, out.a = HOSTILE[1], HOSTILE[2], HOSTILE[3], 1.1
         elseif entry.kind == "station" then
             out.r, out.g, out.b, out.a = OTHER[1], OTHER[2], OTHER[3], 0.8
         elseif entry.kind == "ship" then

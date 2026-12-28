@@ -3,12 +3,15 @@ local Physics = require("Modules.Physics.Components")
 local Constructs = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 ---The arrival's shockwave (Config.render.travelFx.shockwave): a flown ship dropping out of its drive
----pushes the ships near it away, harder the nearer they are, and their flight answers the shove as
----it would any (the shock rocks them; their pilots steer back). The player's camera jolts if the
----player is near. Only arrivals are looked at, one neighbour query each, so its cost is per jump,
----never per ship; a virtual ship's arrival happens far from anyone and pushes nothing.
+---nudges the ships near it away, more the nearer they are, and their flight answers it as it would
+---any push (the shock rocks them; their pilots steer back). However large the ship that arrives, it gives
+---another no more than a small share of its own top speed, and ships that arrive together push once.
+---The player's camera jolts if the player is near, more for a larger ship. Only arrivals are looked at, one
+---neighbour query each, so its cost is per jump, never per ship; a virtual ship's arrival happens far from
+---anyone and pushes nothing.
 ---@class JumpShockwaveSystem
 ---@overload fun(self: JumpShockwaveSystem): JumpShockwaveSystem class internal
 ---@overload fun(): JumpShockwaveSystem class external
@@ -23,6 +26,16 @@ function JumpShockwaveSystem:registerEvents()
     JumpEvents:subscribe(function(kind, ship, pos, _, virtual)
         if kind == JumpEvents.Arrive and not virtual then self:onArrive(ship, pos) end
     end)
+end
+
+---How hard an arrival jolts the player's camera right beside it.
+---@param radius gameunit The arriving ship's
+---@return number trauma
+function JumpShockwaveSystem:jolt(radius)
+    local shake = Config.render.travelFx.shockwave.shake
+    local from, to = shake.sizes[1], shake.sizes[2]
+    local size = math.log(math.max(from, ScaleConfig:toRealMeters(radius, "starSystem")) / from) / math.log(to / from)
+    return shake.small + (shake.large - shake.small) * math.min(1, size)
 end
 
 ---Pushes the ships round an arrival away from it, and jolts the player's camera.
@@ -40,15 +53,19 @@ function JumpShockwaveSystem:onArrive(ship, pos)
         return entity:get(Constructs.ControlInput) ~= nil and not WingDrive.together(ship, entity)
     end)
     if ok then
+        local pushed = {}
+        for _, push in ipairs(self.pushes) do pushed[push.entity.id] = true end
         for _, n in ipairs(neighbours) do
+            local flight = n.entity:get(Constructs.FlightProfile)
             local body = n.entity:get(Physics.RigidBody):getRigidBody()
             local p = body:getPos()
             local dx, dy, dz = p.x - pos.x, p.y - pos.y, p.z - pos.z
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            if d > 1e-6 then
+            if flight and d > 1e-6 and not pushed[n.entity.id] then
                 -- The speed it is given, spread over `time` as a force. A ship heavier than the one that arrives gets
                 -- as much less of it.
-                local dv = cfg.speed * rbc:getRadius() * math.max(0, 1 - d / radius)
+                local most = math.min(cfg.speed * rbc:getRadius(), cfg.most * flight:getProfile().maxSpeed)
+                local dv = most * math.max(0, 1 - d / radius)
                 local f = math.min(body:getMass(), rbc:getRigidBody():getMass()) * dv / cfg.time / d
                 self.pushes[#self.pushes + 1] = { body = body, entity = n.entity, fx = dx * f, fy = dy * f, fz = dz * f, left = cfg.time }
             end
@@ -62,7 +79,15 @@ function JumpShockwaveSystem:onArrive(ship, pos)
     local ex, ey, ez = eye.x - pos.x, eye.y - pos.y, eye.z - pos.z
     local reach = 3 * radius
     local felt = 1 - math.sqrt(ex * ex + ey * ey + ez * ez) / reach
-    if felt > 0 then CameraManager:getShake():addTrauma(cfg.shake * felt * felt) end
+    if felt <= 0 then return end
+    local shake = CameraManager:getShake()
+    if ship == require("Modules.Player.Managers.PlayerManager"):getShip() then
+        shake:addTrauma(cfg.shake.own * felt * felt)
+    else
+        -- Of ships that arrive together, the one felt most counts.
+        local intensity = require("Modules.Rendering.Systems.SpeedFeelSystem"):getIntensity()
+        shake:addTrauma(intensity * self:jolt(rbc:getRadius()) * felt * felt - shake.trauma)
+    end
 end
 
 ---Applies the pushes still running; the physics step after this one moves the ships by them.

@@ -15,11 +15,14 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FleetGroupKeys = require("Modules.Player.Managers.FleetGroupKeys")
+local ShipSwitch = require("Modules.Player.Managers.ShipSwitch")
 local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 -- A left drag over empty space longer than this (pixels at scale 1) is a box, not a click.
 local BOX_MIN_PX = 6
+-- A right button held still for this long (seconds) opens the menu where a click gives the picked ships an order.
+local HOLD_SECONDS = 0.35
 
 ---Installs the input methods on the map class (after its helpers are exported).
 ---@param MapView table
@@ -133,8 +136,9 @@ return function(MapView)
     end
 
     ---What the menu offers for the selection: rows of a label, what choosing it does and the binding
-    ---whose key does the same (the autopilot's and the travel drive's when the map flies the ship).
-    ---@return { [1]: string, [2]: fun(), [3]: ActionBinding }[]
+    ---whose key does the same (the autopilot's and the travel drive's when the map flies the ship). One with `off`, why
+    ---it can't be done now, is greyed and does nothing.
+    ---@return { [1]: string, [2]: fun(), [3]: ActionBinding, hint: string|nil, off: string|nil }[]
     function MapView:menuItems()
         local items, pilot = {}, self.pilot
         local entity = self:pilotTarget()
@@ -180,6 +184,7 @@ return function(MapView)
             for i, item in ipairs(self:sendRows(self:sendable(sel), sel)) do table.insert(items, i, item) end
         end
         local ships = fleet or asset and { asset.entity }
+        if asset then items[#items + 1] = ShipSwitch:row(asset.entity) end
         if ships and command then self:wingRows(items, ships) end
         if ships then self:orderRows(items, ships) end
         -- Command: the active plane to the selection's height.
@@ -461,17 +466,32 @@ return function(MapView)
         else
             self.dragging = false
         end
-        -- A right click that does not turn the view opens the menu of what is under the cursor.
-        if MapActions.Drag:isPressed() then self.rightClick = { x = px, y = py, moved = 0 } end
+        -- A right click that does not turn the view opens the menu of what is under the cursor. With ships picked it
+        -- gives them the order for it (over a free spot: to go there), and held it opens the menu.
+        if MapActions.Drag:isPressed() then self.rightClick = { x = px, y = py, moved = 0, seconds = 0 } end
         local rc = self.rightClick
         if rc then
+            rc.seconds = rc.seconds + dt
             rc.moved = math.max(rc.moved, math.abs(px - rc.x) + math.abs(py - rc.y))
             if MapActions.Drag:isReleased() then
                 local button = command and self:overControls(px, py)
+                -- A body that fills the view is a free spot to send ships to, as it is for a box.
+                local on = self.hovered and self.hovered.entry
+                local isOrder = #self:quickOrders(on) > 0
+                local isFree = not self.hovered or self.hovered.surface and not isOrder
                 if rc.moved >= 5 * MapStyle.scale then
                     -- It turned the view.
                 elseif button and button.list then
                     self:openListMenu(button.row, px, py)
+                elseif not button and rc.seconds < HOLD_SECONDS and (isOrder or isFree and self:moveSpot(px, py)) then
+                    -- With a menu open it only closes that.
+                    if self.menu then
+                        self.menu = nil
+                    elseif isOrder then
+                        self:orderShipsTo(on)
+                    else
+                        self:moveShipsTo(px, py)
+                    end
                 elseif self.hovered or button or not self:openSpotMenu(px, py) then
                     self:openMenu(self.hovered, px, py)
                 end
@@ -519,7 +539,7 @@ return function(MapView)
             if self.typing and (self.typing.kind == "wing" or not button) then self:endTyping() end
             if button and button.row and not menu then
                 ScreenEvents:report("click")
-                self:pressRow(button.row, shift or ctrl, px, py)
+                self:pressRow(button.row, ctrl, shift, px, py)
             elseif button then
                 press(button)
             elseif menu then

@@ -51,7 +51,7 @@ local SPOKE = { 1.0, 0.72, 0.28, 0.11 }
 local MOVE = { 0.31, 0.84, 0.72, 0.85 }
 local ATTACK = { 1.0, 0.36, 0.38, 0.85 }
 ---@type table<string, number[]> A ship's colour by whose side it is on
-local SIDES = { own = CommandMarks.ACCENT, hostile = { 1.0, 0.51, 0.533 }, other = CommandMarks.OTHER }
+local SIDES = { own = CommandMarks.ACCENT, hostile = CommandMarks.HOSTILE, other = CommandMarks.OTHER }
 
 -- How strong the hologram's pieces are over the close scene (the map's `VIEWS`, by the same names).
 local LOOK = { backdrop = 0, grid = 0, bodies = 0, glyphs = 1, orbits = 0.12 }

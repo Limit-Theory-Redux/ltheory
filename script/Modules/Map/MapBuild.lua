@@ -41,7 +41,10 @@ return function(MapView)
         local _, _, _, at = self:cursorOnPlane(x, y)
         if not at then return false end
         self:openItems("Free spot", function()
-            return { { "Build here", function() self:openKinds(at, x, y) end, hint = "\u{203a}" } }
+            local items = { { "Build here", function() self:openKinds(at, x, y) end, hint = "\u{203a}" } }
+            local move = self:moveRow(at)
+            if move then table.insert(items, 1, move) end
+            return items
         end, x, y)
         return true
     end

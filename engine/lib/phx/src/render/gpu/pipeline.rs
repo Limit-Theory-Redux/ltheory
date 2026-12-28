@@ -125,6 +125,22 @@ impl PipelineDesc {
 }
 
 impl PipelineDesc {
+    /// The state by number, tab after tab: blend, cull, depth test and write (`T` or `F`), depth
+    /// compare, topology, vertex. What the game keeps of a pipeline across runs, beside its shader.
+    pub fn encode_state(&self) -> String {
+        let flag = |on| if on { "T" } else { "F" };
+        format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            self.blend as u32,
+            self.cull as u32,
+            flag(self.depth.test),
+            flag(self.depth.write),
+            self.depth.compare as u32,
+            self.topology as u32,
+            self.vertex as u32
+        )
+    }
+
     /// A description for the current program of `shader`: its resource and
     /// generation, so a hot reload makes a different (new) pipeline.
     pub fn for_shader(shader: &Shader) -> Self {
@@ -198,6 +214,13 @@ impl PipelineCache {
         (id, true)
     }
 
+    /// What `id` was made from.
+    pub fn desc_of(&self, id: PipelineId) -> Option<&PipelineDesc> {
+        self.map
+            .iter()
+            .find_map(|(desc, &made)| (made == id).then_some(desc))
+    }
+
     pub fn len(&self) -> usize {
         self.map.len()
     }
@@ -249,6 +272,7 @@ mod tests {
 
         let d = PipelineDesc::new(ResourceId(2));
         assert_ne!(cache.get_or_insert(&d).0, ida);
+        assert_eq!(cache.desc_of(idc), Some(&b));
         assert_eq!(cache.len(), 3);
     }
 

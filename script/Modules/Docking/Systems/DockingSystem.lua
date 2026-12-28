@@ -10,6 +10,7 @@ local DockPath = require("Shared.Helpers.DockPath")
 local SimClock = require("Shared.Helpers.SimClock")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Constructs = require("Modules.Constructs.Components")
+local PresenceComponents = require("Modules.Presence.Components")
 
 -- Design: doc/script/docking.md
 
@@ -103,7 +104,7 @@ end
 ---@param ship Entity
 ---@return boolean
 local function virtual(ship)
-    return require("Modules.Presence").DormantShips:isDormant(ship)
+    return ship:get(PresenceComponents.Dormant) ~= nil
 end
 
 ---@param entity Entity
@@ -1125,18 +1126,30 @@ function DockingSystem:runTraffic(station, waiting, leaving)
         if a[2].wantsOutSince ~= b[2].wantsOutSince then return a[2].wantsOutSince < b[2].wantsOutSince end
         return a[1].id < b[1].id
     end)
+    -- The smallest ship of either class (`fits`) no port was free for: none is for a larger one of it.
+    local noSmall, noBig = math.huge, math.huge
     for _, e in ipairs(waiting) do
         local docking = e[2]
         if not docking:getPort() then
-            local index = freePort(station, ports, docking.radiusM, e[1])
-            if index then
-                ports:getPort(index).occupant = e[1].id
-                docking.port = index
+            local radiusM = docking.radiusM or 0
+            local big = radiusM >= DockingSystem.berthShipM
+            if radiusM < (big and noBig or noSmall) then
+                local index = freePort(station, ports, docking.radiusM, e[1])
+                if index then
+                    ports:getPort(index).occupant = e[1].id
+                    docking.port = index
+                elseif big then
+                    noBig = radiusM
+                else
+                    noSmall = radiusM
+                end
             end
         end
         if docking:getPort() and docking.arrived and virtual(e[1]) then
             self:holdBody(e[1])
             self:arrive(e[1], docking, station)
+            -- (Whoever hears of it may free a port.)
+            noSmall, noBig = math.huge, math.huge
         end
     end
     if laneHeld(traffic, station.id) then return end
@@ -1268,11 +1281,12 @@ function DockingSystem:updateDocking(ship, docking, dt)
 
     if phase == Enums.DockingPhase.Docked then
         -- A virtual ship's body is out of the scene: it is placed in its port when it comes back.
+        local body = bodyOf(ship)
         if virtual(ship) then
-            bodyOf(ship):setPos(toWorld(pos, rot, inPort))
-            bodyOf(ship):setRot(rot:mul(facing))
+            body:setPos(toWorld(pos, rot, inPort))
+            body:setRot(rot:mul(facing))
         else
-            bodyOf(ship):setKinematicTarget(toWorld(pos, rot, inPort), rot:mul(facing))
+            body:setKinematicTarget(toWorld(pos, rot, inPort), rot:mul(facing))
         end
         return
     end

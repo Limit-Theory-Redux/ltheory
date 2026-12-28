@@ -73,6 +73,10 @@ the two back into a flat view after fetching. Keys:
 | `render.last_frame_time_us` | Render-thread recv + execute time for the last frame. **Excludes** the blocking buffer swap - that's `present_wait_us`, reported separately; the true frame period is the sum of the two |
 | `render.present_wait_us` | Time spent presenting at `SwapBuffers`: acquiring the swapchain image, the blit and the present (vsync/vblank wait) |
 | `render.recv_wait_us` / `render.recv_wait_count` | Producer starvation: render thread blocked waiting for commands |
+| `render.gpu_wait_us` | Part of the frame time the render thread waited for the GPU to free the frame's ring memory: the GPU is behind, not the render thread |
+| `render.submits` / `render.submit_us` | Command buffers submitted, and the time closing and submitting them took (the driver's work) |
+| `render.upload_us` | Time spent writing buffers and textures |
+| `render.pipelines_made` / `render.pipeline_us` | Pipelines and shaders the frame waited for, and how long: a stall the first time something is drawn (see "Pipelines made ahead" in engine/renderer.md) |
 | `main_thread_wait_us` | Time the producer blocked in `end_frame_triple_buffered` (fence throttling) |
 | `send_blocked_us` / `send_block_count` | Producer blocked pushing commands onto the channel |
 | `channel_high_water` | Peak command-queue depth this frame (buffering health) |

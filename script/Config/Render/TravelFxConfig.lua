@@ -95,13 +95,16 @@ Config.render.travelFx = {
         },
     },
 
-    -- The arrival's shockwave pushes ships near it away (JumpShockwaveSystem)
+    -- The arrival's shockwave nudges ships near it away (JumpShockwaveSystem)
     shockwave = {
         radius   = 40,   -- ship radii of the arriving ship
         speed    = 25,   -- arriving-ship radii a second given to a ship at its centre, falling to 0 at the edge
                          -- (a heavier ship than the arriving one gets as much less)
+        most     = 0.05, -- and at most this share of the top speed of the ship pushed, however large the other is
         time     = 0.35, -- seconds the push is spread over
-        shake    = 0.6,  -- the player's camera jolt at its centre (trauma), falling off out to 3x the radius
+        -- The player's camera jolt at its centre (trauma), falling off out to 3x the radius: by the arriving ship's
+        -- radius in metres, `small` up to the first, `large` from the second on; `own` at the player's own arrival
+        shake    = { small = 0.15, large = 0.75, sizes = { 30, 1000 }, own = 0.6 },
     },
 }
 

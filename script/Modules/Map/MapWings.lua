@@ -20,6 +20,10 @@ local FleetOdds = require("Modules.Player.Managers.FleetOdds")
 local DOUBLE_CLICK_SECONDS = 0.35
 -- How far the pointer moves with the button held before it drags (pixels at scale 1).
 local DRAG_MIN_PX = 6
+-- What a quick order is called at the cursor.
+local QUICK_NAMES = { attack = "ATTACK", guard = "GUARD", dock = "DOCK", follow = "FOLLOW", jump = "JUMP" }
+-- How far from the star ships can be sent to a point, in radii of the system as the map frames it.
+local MOVE_REACH = 2
 -- The most characters typed into the list's search.
 local FIND_LENGTH = 24
 
@@ -69,7 +73,7 @@ return function(MapView)
     end
 
     ---Picks a row as a click does: a ship to take orders (with `add`, beside those picked), a wing with all its
-    ---ships, or whatever else it stands for.
+    ---ships, or whatever else it stands for. One already picked is taken out by `add`.
     ---@param row OutlinerRow
     ---@param add boolean|nil
     function MapView:pickRow(row, add)
@@ -78,6 +82,7 @@ return function(MapView)
                 local ships = PlayerFleet:selected()
                 for _, ship in ipairs(row.ships) do ships[#ships + 1] = ship end
                 PlayerFleet:select(ships)
+                self.listPicked = nil
                 if row.ships[1] then self:selectEntity(row.ships[1], true) end
                 return
             end
@@ -90,14 +95,64 @@ return function(MapView)
             self:setPick(row)
         elseif row.kind == "ship" then
             self.listPicked = nil
-            if add then PlayerFleet:togglePicked(row.entity) else PlayerFleet:select({ row.entity }) end
-            selectOnMap(self, row.entity)
+            local at = row.entity
+            if not add then
+                PlayerFleet:select({ at })
+            elseif not PlayerFleet:togglePicked(at) then
+                -- Taken out: the card is about one that is still picked.
+                local left = PlayerFleet:selected()
+                at = left[#left]
+            end
+            if at then selectOnMap(self, at) else self:select(nil) end
         elseif row.entity then
             selectOnMap(self, row.entity)
         elseif row.kind == "project" or row.kind == "mission" or row.kind == "far" then
             self.selected = nil
             self:setPick(row)
         end
+    end
+
+    ---Picks every ship from the row clicked last to this one, as the list has them now, with those that were picked
+    ---when that row was clicked. With ships picked elsewhere since (the map, a group key) it goes from the last of them.
+    ---@param row OutlinerRow
+    function MapView:pickRange(row)
+        local from = self.rangeFrom
+        if not from or from.selection ~= PlayerFleet.selection then
+            local picked = PlayerFleet:selected()
+            from = { key = #picked > 0 and CommandList.assetKey(picked[#picked]) or nil, ships = picked }
+        end
+        local rows = MapOutliner.model(self.overlay).rows
+        local first, last = nil, nil
+        for i, other in ipairs(rows) do
+            if other.key == from.key then first = i end
+            if other.key == row.key then last = i end
+        end
+        if not (first and last) then
+            self:pickRow(row, true)
+            return self:startRange(row)
+        end
+        local ships = {}
+        for _, ship in ipairs(from.ships) do ships[#ships + 1] = ship end
+        for i = math.min(first, last), math.max(first, last) do
+            local other = rows[i]
+            for _, ship in ipairs(other.kind == "wing" and other.ships or other.kind == "ship" and { other.entity } or {}) do
+                ships[#ships + 1] = ship
+            end
+        end
+        if #ships == 0 then return self:pickRow(row) end
+        PlayerFleet:select(ships)
+        local at = row.kind == "wing" and row.ships[1] or row.entity
+        if at then selectOnMap(self, at) end
+        self.listPicked = nil
+        -- The next one starts at the same row.
+        self.rangeFrom = { key = from.key, ships = from.ships, selection = PlayerFleet.selection }
+    end
+
+    ---Has the next range (`pickRange`) begin at a row.
+    ---@param row OutlinerRow
+    function MapView:startRange(row)
+        local ships = (row.kind == "ship" or row.kind == "wing") and PlayerFleet:selected() or {}
+        self.rangeFrom = { key = row.key, ships = ships, selection = PlayerFleet.selection }
     end
 
     ---Flies the view to what a row stands for.
@@ -111,15 +166,21 @@ return function(MapView)
         if row.kind == "wing" then self:setPick(row) end
     end
 
-    ---A click on a row.
+    ---A click on a row: with Ctrl it is picked beside the others or taken out, with Shift all from the last one to it.
     ---@param row OutlinerRow
-    ---@param add boolean Whether Shift or Ctrl was held
-    function MapView:clickRow(row, add)
+    ---@param add boolean Whether Ctrl was held
+    ---@param range boolean Whether Shift was held
+    function MapView:clickRow(row, add, range)
         if row.kind == "group" then return CommandList:toggleFold(row.key) end
         if self.typing then self:endTyping() end
         if self.adding and row.kind == "ship" then return self:addToWing({ row.entity }) end
+        if range then
+            self.lastRow = nil
+            return self:pickRange(row)
+        end
         local again = not add and self.lastRow == row.key and self.time - (self.lastRowAt or -1) < DOUBLE_CLICK_SECONDS
         self:pickRow(row, add)
+        self:startRange(row)
         if again then self:flyToRow(row) end
         self.lastRow, self.lastRowAt = row.key, self.time
     end
@@ -312,6 +373,112 @@ return function(MapView)
         return items
     end
 
+    ---What a right click on a thing of the map has the picked ships do, each what it can: attack a hostile ship or
+    ---station; guard any other station or a ship of the player's, or unarmed dock there or follow it; follow the
+    ---player's ship; jump at a gate. None for anything else, or where an attack would break a truce: there the menu
+    ---opens.
+    ---@param entry table|nil
+    ---@return { kind: string, target: Entity|integer, ships: Entity[] }[] orders
+    ---@return integer picked How many ships are picked
+    function MapView:quickOrders(entry)
+        local ships = entry and not entry.remembered and self:sendable(entry) or {}
+        local orders = {}
+        if #ships == 0 or not entry then return orders, 0 end
+        local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+        local left = ships
+        ---Gives the order to those of the ships still without one that can take it.
+        local function offer(kind, target)
+            local able, rest = {}, {}
+            for _, ship in ipairs(left) do
+                local list = AgentCommands:canTake(ship, kind, target) and rest or able
+                list[#list + 1] = ship
+            end
+            if #able > 0 then orders[#orders + 1] = { kind = kind, target = target, ships = able } end
+            left = rest
+        end
+        if entry.kind == "gate" then
+            if entry.gateToward then offer("jump", entry.gateToward) end
+        elseif entry.kind == "player" then
+            offer("follow", entry.entity)
+        elseif entry.kind == "ship" or entry.kind == "station" then
+            if entry.stance == "hostile" then
+                offer("attack", entry.entity)
+            elseif entry.kind == "station" then
+                offer("guard", entry.entity)
+                if entry.entity:get(require("Modules.Docking.Components").DockingPorts) then offer("dock", entry.entity) end
+            elseif entry.own then
+                offer("guard", entry.entity)
+                offer("follow", entry.entity)
+            end
+        end
+        return orders, #ships
+    end
+
+    ---Gives the picked ships what a right click on a thing has them do.
+    ---@param entry table|nil
+    ---@return boolean ordered
+    function MapView:orderShipsTo(entry)
+        local orders = self:quickOrders(entry)
+        for _, order in ipairs(orders) do PlayerFleet:command(order.ships, order.kind, order.target) end
+        if #orders > 0 then PlayerAssets:rebuild() end
+        return #orders > 0
+    end
+
+    ---What a right click on a thing does, for the cursor: "ATTACK: 3 OF 4 SHIPS"; nil when it opens the menu.
+    ---@param entry table|nil
+    ---@return string|nil
+    function MapView:quickText(entry)
+        local orders, picked = self:quickOrders(entry)
+        if #orders == 0 then return nil end
+        local parts = {}
+        for i, order in ipairs(orders) do
+            local n = #order.ships
+            parts[i] = string.format("%s: %s", QUICK_NAMES[order.kind],
+                #orders == 1 and n < picked and string.format("%d OF %d SHIPS", n, picked) or shipsText(n):upper())
+        end
+        return table.concat(parts, "    ")
+    end
+
+    ---The point of the active plane under the cursor that the picked ships can be sent to: none without picked
+    ---ships, outside the player's system, or far past its edge.
+    ---@param x number
+    ---@param y number
+    ---@return Position|nil at, Entity[] ships
+    function MapView:moveSpot(x, y)
+        if self.away or not self:planeShown() then return nil, {} end
+        local ships = PlayerFleet:selected()
+        if #ships == 0 then return nil, ships end
+        local mx, _, mz, at = self:cursorOnPlane(x, y)
+        if not mx then return nil, ships end
+        local cx, _, cz = self:systemCenter()
+        local reach = MOVE_REACH * (self.sysRadius or 1)
+        if (mx - cx) ^ 2 + (mz - cz) ^ 2 > reach * reach then return nil, ships end
+        return at, ships
+    end
+
+    ---Sends the picked ships to the point of the active plane under the cursor, to hold there.
+    ---@param x number
+    ---@param y number
+    ---@return boolean ordered
+    function MapView:moveShipsTo(x, y)
+        local at, ships = self:moveSpot(x, y)
+        if not at or #PlayerFleet:command(ships, "move", at).ordered == 0 then return false end
+        PlayerAssets:rebuild()
+        return true
+    end
+
+    ---The menu row that sends the picked ships to a point; nil when none is picked.
+    ---@param at Position
+    ---@return { [1]: string, [2]: fun() }|nil
+    function MapView:moveRow(at)
+        local ships = PlayerFleet:selected()
+        if #ships == 0 then return nil end
+        return { string.format("Move here (%s)", shipsText(#ships)), function()
+            PlayerFleet:command(ships, "move", at)
+            PlayerAssets:rebuild()
+        end }
+    end
+
     ---The picked ships a menu on `entry` can send to it: none when it is one of them.
     ---@param entry table|nil
     ---@return Entity[]
@@ -432,14 +599,15 @@ return function(MapView)
 
     ---Holds the mouse button down on a row.
     ---@param row OutlinerRow
-    ---@param add boolean Whether Shift or Ctrl is held
-    function MapView:pressRow(row, add, x, y)
+    ---@param add boolean Whether Ctrl is held
+    ---@param range boolean Whether Shift is held
+    function MapView:pressRow(row, add, range, x, y)
         local ships, name, wing = row.ships, row.name, row.wing
         if row.kind == "ship" and PlayerFleet:isPicked(row.entity) then
             ships = PlayerFleet:selected()
             if #ships > 1 then name = shipsText(#ships) end
         end
-        self:pressOn(x, y, ships, name, wing, function() self:clickRow(row, add) end)
+        self:pressOn(x, y, ships, name, wing, function() self:clickRow(row, add, range) end)
     end
 
     ---Follows a button held down on a ship or a wing: the drag begins, moves on, or drops.

@@ -163,9 +163,16 @@ function Panel:readRenderer()
     local rtFrame = tonumber(Renderer:statsFrameCount())
     if rtFrame ~= self.rtFrame then
         self.rtFrame = rtFrame
-        -- The render thread's frame time counts its wait for the main thread's commands too.
-        local exec = tonumber(Renderer:statsFrameTimeUs()) - tonumber(Renderer:statsRecvWaitUs())
+        -- The render thread's frame time counts its waits for the main thread's commands and for the GPU too.
+        local wait = tonumber(Renderer:statsGpuWaitUs())
+        local exec = tonumber(Renderer:statsFrameTimeUs()) - tonumber(Renderer:statsRecvWaitUs()) - wait
         self.renderMs = follow(self.renderMs, math.max(0, exec) / 1000)
+        self.gpuWaitMs = follow(self.gpuWaitMs, wait / 1000)
+        self.submitMs = follow(self.submitMs, tonumber(Renderer:statsSubmitUs()) / 1000)
+        self.uploadMs = follow(self.uploadMs, tonumber(Renderer:statsUploadUs()) / 1000)
+        self.pipelineMs = follow(self.pipelineMs, tonumber(Renderer:statsPipelineUs()) / 1000)
+        self.presentMs = follow(self.presentMs, tonumber(Renderer:statsPresentWaitUs()) / 1000)
+        self.submits = tonumber(Renderer:statsSubmits())
         self.draws = tonumber(Renderer:statsDrawCalls())
     end
     local gpuFrame = tonumber(Renderer:statsGpuFrames())
@@ -370,7 +377,12 @@ function Panel:drawThreads(x, y, w)
     local frameMs = self.frameMs or 0
     bar("main", self.mainMs, frameMs, colors.cpu, x, y, w)
     bar("render", self.renderMs, frameMs, colors.cpu, x, y + 18, w)
-    y = y + 36
+    -- What the render thread's time goes to, and what it waits for on top of it.
+    text(string.format("%d submits %.1f · uploads %.1f · shaders %.1f", self.submits or 0, self.submitMs or 0,
+        self.uploadMs or 0, self.pipelineMs or 0), 12, x + 70, y + 36, w - 70, MUTED)
+    text(string.format("waits: GPU %.1f · picture shown %.1f", self.gpuWaitMs or 0, self.presentMs or 0), 12, x + 70,
+        y + 54, w - 70, MUTED)
+    y = y + 72
     if self.gpuMs then
         bar("GPU", self.gpuMs, frameMs, colors.gpu, x, y, w)
         local busy = frameMs > 0 and math.min(100, 100 * self.gpuMs / frameMs) or 0
@@ -454,7 +466,7 @@ end
 function Panel:draw()
     if not self.active or not self.frameMs then return end
     local size = Window:size()
-    local w, h = WIDTH, 356 + (self.gpuMs and PASSES_H or 0)
+    local w, h = WIDTH, 392 + (self.gpuMs and PASSES_H or 0)
     local x0, y0 = size.x - w - 14, size.y - h - 14
     Imm.Rect(x0, y0, w, h, colors.bg)
     Imm.Border(1, x0, y0, w, h, colors.border)

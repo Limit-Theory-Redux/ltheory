@@ -8,11 +8,15 @@
 --
 -- The wheel closes on the selection; with nothing selected on the mark under the cursor, else on the
 -- point under the cursor, and those keep their place on the screen (`MapCamera:hold`). Zooming out keeps
--- following. During a flight the wheel only changes how close the flight ends.
+-- following. During a flight the wheel only changes how close the flight ends. On Command the wheel closes on the
+-- selection only while the view is focused on it, else always on what is under the cursor.
 
 -- How far off the point under the cursor may be, in the camera's distances, to be taken from the plane:
 -- nearer or farther (a grazing look at it), the point is as far as the focus.
 local NEAR_PLANE, FAR_PLANE = 0.25, 4
+-- A followed thing this near the middle, in the camera's distances (a pixel or two on the screen), is what the view is
+-- focused on.
+local FOCUSED = 0.002
 
 return function(MapView)
     local same, posOf = MapView.same, MapView.posOf
@@ -181,13 +185,35 @@ return function(MapView)
         return math.min(2, self.camera.dist / math.max(self:eyeTo(e), 1e-30))
     end
 
-    ---The selection the wheel closes on: a body, ship or mark, or a galaxy system while the galaxy shows.
+    ---Whether the view is focused on an entry: it goes along with it, and has it in the middle or is drawing it there.
+    ---@param e table|nil
+    ---@return boolean
+    function MapView:isFocusedOn(e)
+        local cam, f = self.camera, self.follow
+        if not (e and f and same(f.entity, e.entity)) then return false end
+        local a = cam.anchor
+        if a and a.pull and a.entry and same(a.entry.entity, e.entity) then return true end
+        -- Where it was when the focus last moved along with it (`trackFocus`): a fast ship is past that by now.
+        local was = self.followAt
+        local x, y, z
+        if was and e.entity and was.id == e.entity.id then
+            x, y, z = was[1], was[2], was[3]
+        else
+            x, y, z = self:toMap(posOf(e))
+        end
+        local at, near = cam.focus, cam.dist * FOCUSED
+        return (x - at[1]) ^ 2 + (y - at[2]) ^ 2 + (z - at[3]) ^ 2 <= near * near
+    end
+
+    ---The selection the wheel closes on: a body, ship or mark, or a galaxy system while the galaxy shows. On Command
+    ---only one the view is focused on; else the wheel is the cursor's, as ships picked stay selected there.
     ---A body, ship or mark gives way to another system pointed at in the galaxy, and stays out of the way
     ---(`zoomedAway`) while the view closes in there.
     ---@return table|nil target
     function MapView:zoomSelection()
         local s = self.selected
         if not s then return nil end
+        if self.modeSet == "command" and not self:isFocusedOn(s.entry) then return nil end
         if s.entry then
             local system = self.hovered and self.hovered.system
             if system then
@@ -231,11 +257,14 @@ return function(MapView)
         if cam:flying() then return end
         local selection = self:zoomSelection()
         local target = selection or self.hovered
+        -- Close to the player's ships, a body behind them is only what lies past the point under the cursor.
+        if not selection and target and target.surface and self:closeAlpha() > 0 then target = nil end
         -- A belt or ring in front of a body's disc is nearer than the body.
         local front = target and target.surface and not selection and self:bandUnder(px, py)
         if front and self:eyeTo(front) < self:eyeTo(target.entry) then target = nil end
         local e = target and target.entry
-        if not selection and steps < 0 and self.follow and self.follow.kind ~= "point" then
+        if not selection and steps < 0 and self.follow and self.follow.kind ~= "point"
+            and (self.modeSet ~= "command" or self:isFocusedOn(self.follow)) then
             -- Out: whatever the cursor is on, the view stays with what it follows.
             local x, y, z = self:toMap(posOf(self.follow))
             return cam:hold(x, y, z, false, self.follow)

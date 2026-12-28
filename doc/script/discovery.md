@@ -21,8 +21,8 @@ keys it:
 | `system` | the galaxy system's id | star systems of the galaxy |
 | `legend` | the legend's id | the stories of the history's legends the player has heard ([History](history.md)) |
 
-Ships are not discovered for good: they are contacts, shown within contact range of the player's
-ship (`ContactRange`, a fraction of the system's reach).
+Ships are not discovered for good: they are contacts, shown within contact range of the ship
+the player flies or one of their fleet (`ContactRange`, a fraction of the system's reach).
 
 A record holds its level, when and how it was learned (`start`, `passive`, `scan`, `resolve`,
 `survey`, `docked`, `bought`, `told`), whether the player was the first to find it, what of it was

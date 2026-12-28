@@ -588,6 +588,14 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     return out
 end
 
+---An id as text, which it mostly is.
+---@param id any
+---@return string
+local function textOf(id)
+    if rawtype(id) == "string" then return id end
+    return (tostring(id))
+end
+
 local function getCapacitorBanks(capacitor)
     if not capacitor then
         return nil
@@ -602,7 +610,7 @@ local function ensureBankId(bank, declarationIndex)
     if bank.id == nil then
         bank.id = "bank_" .. tostring(declarationIndex)
     else
-        bank.id = tostring(bank.id)
+        bank.id = textOf(bank.id)
     end
     return bank.id
 end
@@ -616,7 +624,7 @@ local function normalizeReservationOwner(ownerKey)
     if ownerKey == nil then
         return nil
     end
-    local normalized = tostring(ownerKey)
+    local normalized = textOf(ownerKey)
     if #normalized == 0 then
         return nil
     end
@@ -628,7 +636,7 @@ local function reservationStorageKey(requestId, ownerKey)
     if requestId == nil or normalizedOwner == nil then
         return nil
     end
-    local normalizedRequest = tostring(requestId)
+    local normalizedRequest = textOf(requestId)
     return #normalizedOwner .. ":" .. normalizedOwner .. ":" .. #normalizedRequest .. ":" .. normalizedRequest
 end
 
@@ -672,7 +680,7 @@ local function getBankById(capacitor, banks, id)
         return capacitor:getBank(id)
     end
     for _, bank in ipairs(banks or {}) do
-        if tostring(bank.id) == tostring(id) then
+        if textOf(bank.id) == textOf(id) then
             return bank
         end
     end
@@ -699,7 +707,7 @@ local function reservedAmount(ledger, bankId)
     for _, requestId in ipairs(sortedReservationIds(ledger)) do
         local reservation = ledger[requestId]
         for _, allocation in ipairs(reservation.allocations or {}) do
-            if tostring(allocation.bankId) == tostring(bankId) then
+            if textOf(allocation.bankId) == textOf(bankId) then
                 amount = amount + allocation.amount
             end
         end
@@ -876,8 +884,9 @@ local function byPreference(left, right)
     if left.flexibility ~= right.flexibility then
         return left.flexibility < right.flexibility
     end
-    if tostring(left.bank.id) ~= tostring(right.bank.id) then
-        return tostring(left.bank.id) < tostring(right.bank.id)
+    local leftId, rightId = textOf(left.bank.id), textOf(right.bank.id)
+    if leftId ~= rightId then
+        return leftId < rightId
     end
     return left.declarationIndex < right.declarationIndex
 end
@@ -946,7 +955,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         end
         table.insert(selectedShots, mountId)
         local weapon = weaponByMount[mountId]
-        assert(weapon, "missing weapon for capacitor plan mount: " .. tostring(mountId))
+        if not weapon then error("missing weapon for capacitor plan mount: " .. tostring(mountId)) end
         selectedWeapons[mountId] = weapon
         validateCapacityPolicy(mode, weapon, capacitor)
         local amount = math.max(0, weapon.capacitorCost or 0)
@@ -974,7 +983,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
             shots = selectedShots,
         }
     end
-    requestId = tostring(requestId or nextReservationId(capacitor, "weapon"))
+    requestId = textOf(requestId or nextReservationId(capacitor, "weapon"))
     local normalizedOwnerKey = normalizeReservationOwner(ownerKey)
     if #demands == 0 then
         local storageKey = reservationStorageKey(requestId, normalizedOwnerKey)
@@ -1002,11 +1011,16 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         for declarationIndex, bank in ipairs(banks) do
             ensureBankId(bank, declarationIndex)
             if bankSupportsWeapon(bank, demand.weapon) then
-                table.insert(demand.candidates,
-                    bankPreference(bank, demand.weapon, declarationIndex))
+                -- Each goes to its place: a ship has few banks, and a sort for every shot costs more.
+                local candidates, candidate = demand.candidates, bankPreference(bank, demand.weapon, declarationIndex)
+                local at = #candidates + 1
+                while at > 1 and byPreference(candidate, candidates[at - 1]) do
+                    candidates[at] = candidates[at - 1]
+                    at = at - 1
+                end
+                candidates[at] = candidate
             end
         end
-        table.sort(demand.candidates, byPreference)
     end
 
     table.sort(demands, byScarcity)
@@ -1018,7 +1032,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         local remaining = demand.amount
         for _, candidate in ipairs(demand.candidates) do
             local bank = candidate.bank
-            local bankId = tostring(bank.id)
+            local bankId = textOf(bank.id)
             local free = math.max(0, (bank.charge or 0)
                 - reservedAmount(ledger, bankId)
                 - (allocatedByBank[bankId] or 0))
@@ -1088,11 +1102,11 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
     local banks = getCapacitorBanks(capacitor) or {}
     local bankById = {}
     for _, bank in ipairs(banks) do
-        bankById[tostring(bank.id)] = bank
+        bankById[textOf(bank.id)] = bank
     end
     local requiredByBank = {}
     for _, allocation in ipairs(reservation.allocations or {}) do
-        local bankId = tostring(allocation.bankId)
+        local bankId = textOf(allocation.bankId)
         local bank = bankById[bankId]
         if not bank then
             return false
@@ -1106,7 +1120,7 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
         end
     end
     for _, allocation in ipairs(reservation.allocations or {}) do
-        local bank = bankById[tostring(allocation.bankId)]
+        local bank = bankById[textOf(allocation.bankId)]
         bank.charge = math.max(0, bank.charge - allocation.amount)
     end
     removeReservation(capacitor, storageKey)
@@ -1951,7 +1965,7 @@ function WeaponSystem:update(state, dt)
         local sourcePosition = body:getPos()
         local sourceVelocity = body:getVelocity()
         local effect = weapon.effect
-        assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
+        if not effect then error("ship weapon has no effect definition: " .. tostring(turret.weaponId)) end
         local targetPoint = targetPosition
         local targetPointLocal = nil
         local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()

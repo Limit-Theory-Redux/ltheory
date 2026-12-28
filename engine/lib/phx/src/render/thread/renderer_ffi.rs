@@ -66,6 +66,32 @@ impl Renderer {
         self.get_stats().present_wait_us
     }
 
+    /// Time the render thread waited in the last frame for the GPU to be done with an earlier one,
+    /// microseconds: part of `stats_frame_time_us`.
+    pub fn stats_gpu_wait_us(&mut self) -> u64 {
+        self.get_stats().gpu_wait_us
+    }
+
+    /// Command buffers the last frame submitted.
+    pub fn stats_submits(&mut self) -> u64 {
+        self.get_stats().submits
+    }
+
+    /// Time the last frame took to close and submit its command buffers, microseconds.
+    pub fn stats_submit_us(&mut self) -> u64 {
+        self.get_stats().submit_us
+    }
+
+    /// Time the last frame took to write buffers and textures, microseconds.
+    pub fn stats_upload_us(&mut self) -> u64 {
+        self.get_stats().upload_us
+    }
+
+    /// Time the last frame took to make shaders and pipelines, microseconds.
+    pub fn stats_pipeline_us(&mut self) -> u64 {
+        self.get_stats().pipeline_us
+    }
+
     /// Frames the render thread has completed (to de-duplicate stats samples).
     pub fn stats_frame_count(&mut self) -> u64 {
         self.get_stats().frame_count
@@ -348,6 +374,26 @@ impl Renderer {
     /// where the backend has such a cache (Vulkan's); nothing on the others (Metal keeps its own).
     pub fn set_pipeline_cache_dir(&mut self, dir: &str) {
         self.set_pipeline_cache_dir_intern(dir);
+    }
+
+    /// A pipeline a frame had to wait for, each once: its shader's resource id, what it draws to (for
+    /// `warm_pipeline_for`) and its state (`PipelineDesc::encode_state`), tab after tab; empty when there
+    /// is none.
+    pub fn take_late_pipeline(&mut self) -> String {
+        match super::command_executor_wgpu::take_late() {
+            Some((id, targets)) => match self.data.pipelines.desc_of(id) {
+                Some(desc) => format!("{}\t{targets}\t{}", desc.shader.0, desc.encode_state()),
+                None => String::new(),
+            },
+            None => String::new(),
+        }
+    }
+
+    /// Have a pipeline made ahead of its first draw, off the render thread, for passes to `targets` (as
+    /// `take_late_pipeline` gives them, in this run or an earlier one); nothing for targets it doesn't
+    /// know. With `meshes`, for the mesh draw its shader is made for.
+    pub fn warm_pipeline_for(&mut self, pipeline: u32, targets: &str, meshes: bool) {
+        self.warm_pipeline_for_intern(pipeline, targets, meshes);
     }
 
     /// Set the star's light colour the shaders read (the haze's glow on what

@@ -122,7 +122,14 @@ local function pickedNow(view, row)
         if pick.key == row.key then return true end
         return pick.kind == "wing" and row.kind == "ship" and row.parent == pick.wing and PlayerFleet:isPicked(row.entity)
     end
-    if row.kind == "ship" and PlayerFleet:isPicked(row.entity) then return true end
+    if row.kind == "ship" and PlayerFleet:commands(row.entity) and #PlayerFleet.selection.ids > 0 then
+        return PlayerFleet:isPicked(row.entity)
+    end
+    -- A wing whose ships are all picked, with others or one by one.
+    if row.kind == "wing" and #row.ships > 0 then
+        for _, ship in ipairs(row.ships) do if not PlayerFleet:isPicked(ship) then return false end end
+        return true
+    end
     local s = view.selected and view.selected.entry
     return s ~= nil and row.entity ~= nil and row.kind ~= "wing" and s.entity ~= nil and s.entity.id == row.entity.id
 end

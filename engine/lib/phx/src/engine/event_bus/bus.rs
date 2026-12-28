@@ -57,6 +57,8 @@ pub struct EventBus {
     prev_frame_stage: FrameStage,
     current_frame_stage: FrameStage,
     current_message_request: Option<MessageRequest>,
+    /// The event `next_event` returned last: one object for all of them.
+    current_event: EventData,
 }
 
 impl EventBus {
@@ -96,6 +98,7 @@ impl EventBus {
             prev_frame_stage: FrameStage::last(), // to trigger delta time recalculation of the first stage for the new frame
             current_frame_stage: FrameStage::first(),
             current_message_request: None,
+            current_event: EventData::new(0.0, FrameStage::first(), 0, None),
         }
     }
 
@@ -268,7 +271,9 @@ impl EventBus {
 
     /// Iterates over events of the frame.
     /// Returns `None`/`nil` when there are no more events.
-    pub fn next_event(&mut self) -> Option<EventData> {
+    /// The event is the bus's own and holds until the next call: scripts must not keep it. An object per event would
+    /// need a finalizer each, and LuaJIT's table of those stops the frame for tens of milliseconds when it grows.
+    pub fn next_event(&mut self) -> Option<&EventData> {
         // println!("Entering next_event");
 
         if self.current_frame_stage != self.prev_frame_stage {
@@ -322,7 +327,7 @@ impl EventBus {
                             if message_request.keep_alive
                                 || message_request.for_entity_id == subscriber.entity_id()
                             {
-                                let event_data = EventData::new(
+                                self.current_event = EventData::new(
                                     self.delta_time,
                                     self.current_frame_stage,
                                     subscriber.tunnel_id(),
@@ -334,7 +339,7 @@ impl EventBus {
                                 //    subscriber.tunnel_id()
                                 // );
 
-                                return Some(event_data);
+                                return Some(&self.current_event);
                             }
                         } else {
                             // println!("        No more subscribers for current event");

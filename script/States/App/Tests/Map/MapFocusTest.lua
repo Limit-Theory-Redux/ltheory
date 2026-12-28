@@ -8,7 +8,8 @@
 -- Also that the wheel during a flight leaves the flight its end, and zooming out after it keeps following;
 -- that the view goes into an ore field and a search area without being pushed out; that a selection that
 -- is gone is deselected and a search area moves as it narrows; and that another system pointed at in the
--- galaxy wins over a selected body.
+-- galaxy wins over a selected body. On Command the wheel stays with the cursor though a ship is selected, near the
+-- player's ship too, and with the selection once F has centred it.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_MUTE=1 ./target/release/ltr Map/MapFocusTest
@@ -19,6 +20,7 @@ local MapView = require('Modules.Map.MapView')
 local Entity = require('Core.ECS.Entity')
 local DiscoveryDefs = require('Shared.Definitions.DiscoveryDefs')
 local DiscoveryRenderSystem = require('Modules.UI.Systems.DiscoveryRenderSystem')
+local GameMenu = require('Modules.Map.GameMenu')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class MapFocusTest: LimitTheoryRedux
@@ -602,6 +604,89 @@ add(function(self, n)
         return true
     end
 end)
+
+-- On Command the wheel is the cursor's, though the player's ship is selected and followed.
+for _, camera in ipairs({ "3d", "tactical" }) do
+    add(function(self, n)
+        if n == 1 then GameMenu.show("command") end
+        local map = self:map()
+        if n == 5 then map:setCameraMode(camera) end
+        -- Tactical first flies to the close look: framed after that.
+        if n < 20 then return end
+        frame(map)
+        map.camera.focus[1] = map.camera.focus[1] + map.sysRadius * 0.2
+        return self:check(map.modeSet == "command", "%s: Command shows", camera) or self:finish()
+    end)
+    settle()
+    add(function(self)
+        local map = self:map()
+        map:select({ entry = map:playerEntry() })
+        local x, y = pickEmpty(map)
+        if not self:check(x ~= nil and map.follow ~= nil, "%s: a selection, and empty space to point at", camera) then
+            return self:finish()
+        end
+        cursor = { x = x, y = y }
+        self:check(not map:isFocusedOn(map.selected.entry), "%s: the view is not focused on it", camera)
+        self.point = { map:pointUnder(x, y) }
+        return true
+    end)
+    wheelHolds(function() return "Command, " .. camera .. ": the point" end, function(self, map)
+        return map.camera:project(self.point[1], self.point[2], self.point[3])
+    end)
+    add(function(self)
+        local map = self:map()
+        self:check(map.selected ~= nil and map.selected.entry.kind == "player", "%s: the ship stays selected", camera)
+        -- Focused on it, the wheel stays there, wherever the cursor is.
+        map:flyTo(map.selected)
+        return true
+    end)
+    settle()
+    add(function(self, n)
+        local map = self:map()
+        if n == 1 then
+            cursor = { x = map.camera.w * 0.62, y = map.camera.h * 0.4 }
+            self.distBefore = map.camera.dist
+            self:check(map:isFocusedOn(map.selected.entry), "%s: flown to it, the view is focused on it", camera)
+        end
+        if n <= 6 * WHEEL_FRAMES then
+            if n % WHEEL_FRAMES == 0 then wheel = n <= 3 * WHEEL_FRAMES and -1 or 1 end
+            -- The ship flies on meanwhile.
+            local body = self.playerShip:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
+            local p = body:getPos()
+            body:setPos(Position(p.x + 0.01 * map.camera.dist / map.sysScale, p.y, p.z))
+        end
+        if n == 3 * WHEEL_FRAMES then self.farthest = map.camera.distTarget end
+        if n < 6 * WHEEL_FRAMES + 60 then return end
+        local x, y = at(map, map.selected.entry)
+        local off = apart(x, y, map.camera.w / 2, map.camera.h / 2)
+        self:check(self.farthest > self.distBefore and off < 3, "%s: focused, the wheel keeps the ship in the middle as it flies (%.2f px off)",
+            camera, off)
+        return true
+    end)
+end
+-- Close to the player's ship, the view moved off it.
+add(function(self, n)
+    local map = self:map()
+    if n == 1 then map:panView(0.2, 0.1) end
+    if n < 30 then return end
+    self:check(map:closeAlpha() > 0.9, "the close look shows (%.2f)", map:closeAlpha())
+    self.point, self.strayed, self.distBefore = { map:pointUnder(cursor.x, cursor.y) }, 0, map.camera.dist
+    return true
+end)
+add(function(self, n)
+    local map = self:map()
+    if n <= 4 * WHEEL_FRAMES and n % WHEEL_FRAMES == 0 then wheel = -1 end
+    if n > 60 and n <= 60 + 3 * WHEEL_FRAMES and n % WHEEL_FRAMES == 0 then wheel = 1 end
+    local x, y = map.camera:project(self.point[1], self.point[2], self.point[3])
+    self.strayed = math.max(self.strayed, apart(x, y, cursor.x, cursor.y))
+    if n == 60 then self:check(map.camera.dist > self.distBefore * 2, "the wheel zooms out there") end
+    if n < 130 then return end
+    self:check(self.strayed < HELD_PX, "in the close look the point stays under the cursor (%.2f px off at most)", self.strayed)
+    GameMenu.show("map")
+    map:setCameraMode("3d")
+    return true
+end)
+settle()
 
 -- The view goes along with a selected ship that moves; a pan lets it go; F brings it back.
 add(function(self, n)

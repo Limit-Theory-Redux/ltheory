@@ -3,19 +3,20 @@ local NavConfig = require("Config.Navigation.NavConfig")
 
 ---@class NavAgentComponent: Component
 ---@field private _slot integer
+---@field private _boost number The boost it was made with
 ---@field private _limits table<string, number> The flight limits it was made with
 ---@field private _revision integer The newest revision of the ship's limits it has seen
 ---@field private _fits boolean Whether that one is as good as the limits it was made with
 ---@field private _gained number The share by which one of its limits is higher at most
 ---@field private _sinceS number Seconds since that one came, while it doesn't fit
----@overload fun(self: self, slot: integer, flight: FlightProfileComponent): NavAgentComponent subclass internal
----@overload fun(slot: integer, flight: FlightProfileComponent): NavAgentComponent subclass external
+---@overload fun(self: self, slot: integer, flight: FlightProfileComponent, boost: number): NavAgentComponent
+---@overload fun(slot: integer, flight: FlightProfileComponent, boost: number): NavAgentComponent subclass external
 --- The ship's agent in the navigation world: its slot, and the flight limits (`FlightProfileComponent:getLimits`)
---- it was made with, which the world keeps for it. The component is on the ship while the ship has an order to
---- fly, and the slot may be handed to another agent after it is removed.
-local NavAgentComponent = Subclass("NavAgentComponent", Component, function(self, slot, flight)
+--- and the boost it was made with, which the world keeps for it. The component is on the ship while the ship has an
+--- order to fly, and the slot may be handed to another agent after it is removed.
+local NavAgentComponent = Subclass("NavAgentComponent", Component, function(self, slot, flight, boost)
     self:setComponentName("NavAgent")
-    self._slot = slot
+    self._slot, self._boost = slot, boost
     self._limits = {}
     for name, limit in pairs(flight:getLimits()) do self._limits[name] = limit end
     self._revision, self._fits, self._gained, self._sinceS = flight:getRevision(), true, 0, 0
@@ -23,6 +24,10 @@ end)
 
 ---@return integer
 function NavAgentComponent:getSlot() return self._slot end
+
+---The boost its ship flew with when it was made, 0 to 1: it counts on the thrust of that.
+---@return number
+function NavAgentComponent:getBoost() return self._boost end
 
 ---The flight limits it was made with, which its ship is steered by.
 ---@return table<string, number>
