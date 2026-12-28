@@ -33,6 +33,8 @@ local DARK_PATCH, BRIGHT_PATCH = { 0, 0.42, 0.35 }, { 1, 0.4, 0.3 }
 local FAR_AWAY, DARK_LIGHT, TO_STAR = 700, 0.006, { -0.65, 0.5, -0.45 }
 -- The star's place and radius in the picture, and the clear space round the dark ship: middle, radius, edge.
 local STAR, CLEAR = { 0.1, 0.84, 0.028 }, { 0.76, 0.235, 0.2, 0.22 }
+-- A star or a patch of clear space beside the picture.
+local NOWHERE = { -9, -9, 0.01, 0.01 }
 local SHIP_SEED = 1406
 
 local kept -- { width, height, light, shown, ship, depth, shipDesc, zoom }
@@ -119,9 +121,18 @@ local function unit(a)
     return { a[1] / l, a[2] / l, a[3] / l }
 end
 
+---@class PreviewHull
+---@field mesh Mesh
+---@field paint number[]
+---@field accent number[]
+---@field radius number|nil How large it is, for one that isn't about 1
+---@field parts { mesh: Mesh, pivot: Vec3f }[]|nil Its moving parts, where they rest
+
 ---The ships of `places`, lit, into the picture's own layer.
 ---@param darkValue number what the flat ship (kind 3) is
-local function drawShips(t, gain, places, darkValue)
+---@param hull PreviewHull|nil The scene's own without one; `places` are in its radii
+local function drawShips(t, gain, places, darkValue, hull)
+    local ship = hull or ship
     if not t.ship then
         t.ship = Tex2D.Create(t.width, t.height, TexFormat.RGBA16F)
         t.depth = Tex2D.Create(t.width, t.height, TexFormat.Depth32F)
@@ -139,7 +150,8 @@ local function drawShips(t, gain, places, darkValue)
                 right.z * c[1] + up.z * c[2] + forward.z * c[3]
         end
         local tx = SCENE_HALF_WIDE
-        local ty, near, far = tx * t.height / t.width, 0.1, 100
+        local size = ship.radius or 1
+        local ty, near, far = tx * t.height / t.width, 0.1 * size, 100 * size
         local k = far / (far - near)
         local toStar = unit(TO_STAR)
         for _, place in ipairs(places) do
@@ -150,27 +162,35 @@ local function drawShips(t, gain, places, darkValue)
             local x = { y[2] * nose[3] - y[3] * nose[2], y[3] * nose[1] - y[1] * nose[3],
                 y[1] * nose[2] - y[2] * nose[1] }
             local axes = { x, y, { -nose[1], -nose[2], -nose[3] } }
-            local p = pass:alloc(block(shader, 'ships'))
-            for i, a in ipairs(axes) do
-                local c = (i - 1) * 4
+            local function draw(mesh, at)
+                local p = pass:alloc(block(shader, 'ships'))
+                for i, a in ipairs(axes) do
+                    local c = (i - 1) * 4
+                    local m = p.shipMvp
+                    m[c], m[c + 1], m[c + 2], m[c + 3] = a[1] / tx, a[2] / ty, k * a[3], a[3]
+                end
                 local m = p.shipMvp
-                m[c], m[c + 1], m[c + 2], m[c + 3] = a[1] / tx, a[2] / ty, k * a[3], a[3]
+                m[12], m[13], m[14], m[15] = at[1] / tx, at[2] / ty, k * (at[3] - near), at[3]
+                local wx, wy, wz = world(axes[1])
+                set(p.columnX, wx, wy, wz, 0)
+                wx, wy, wz = world(axes[2])
+                set(p.columnY, wx, wy, wz, 0)
+                wx, wy, wz = world(axes[3])
+                set(p.columnZ, wx, wy, wz, 0)
+                set(p.kind, place.kind, darkValue, 0, 0)
+                set(p.paint, ship.paint[1], ship.paint[2], ship.paint[3], 0)
+                set(p.accent, ship.accent[1], ship.accent[2], ship.accent[3], 0)
+                wx, wy, wz = world(toStar)
+                set(p.star, wx, wy, wz, gain)
+                pass:drawMesh(mesh)
             end
-            local at = place.at
-            local m = p.shipMvp
-            m[12], m[13], m[14], m[15] = at[1] / tx, at[2] / ty, k * (at[3] - near), at[3]
-            local wx, wy, wz = world(axes[1])
-            set(p.columnX, wx, wy, wz, 0)
-            wx, wy, wz = world(axes[2])
-            set(p.columnY, wx, wy, wz, 0)
-            wx, wy, wz = world(axes[3])
-            set(p.columnZ, wx, wy, wz, 0)
-            set(p.kind, place.kind, darkValue, 0, 0)
-            set(p.paint, ship.paint[1], ship.paint[2], ship.paint[3], 0)
-            set(p.accent, ship.accent[1], ship.accent[2], ship.accent[3], 0)
-            wx, wy, wz = world(toStar)
-            set(p.star, wx, wy, wz, gain)
-            pass:drawMesh(ship.mesh)
+            local at = { place.at[1] * size, place.at[2] * size, place.at[3] * size }
+            draw(ship.mesh, at)
+            for _, part in ipairs(ship.parts or {}) do
+                local v, there = part.pivot, {}
+                for i = 1, 3 do there[i] = at[i] + axes[1][i] * v.x + axes[2][i] * v.y + axes[3][i] * v.z end
+                draw(part.mesh, there)
+            end
         end
     end
     pass:finish()
@@ -242,6 +262,28 @@ function PicturePreview.brightEnd(width, height, gain)
     return marked(width, height, gain, BRIGHT_MARK, BRIGHT_PATCH)
 end
 
+---The sky and the ships drawn before into `t`, with a star and a patch of clear space.
+---@param star number[] its place and radius
+---@param clear number[] its middle, radius and edge
+---@param haze number
+---@param stars number how bright the small stars are, 0 for none
+local function drawScene(t, gain, star, clear, haze, stars)
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    local width, height = t.width, t.height
+    local forward, right, up = camera()
+    local high = SCENE_HALF_WIDE * height / width
+    fill('filter/preview_scene', 'scene', t.light, function(p)
+        set(p.forward, forward.x, forward.y, forward.z)
+        set(p.right, right.x * SCENE_HALF_WIDE, right.y * SCENE_HALF_WIDE, right.z * SCENE_HALF_WIDE)
+        set(p.up, up.x * high, up.y * high, up.z * high)
+        set(p.sky, gain, haze, FAR_AWAY, stars)
+        set(p.star, star[1], star[2], star[3], width / height)
+        set(p.clear, clear[1], clear[2], clear[3], clear[4])
+    end, t.ship:view())
+    RenderCoreSystem:finishPreview(t.light, t.shown)
+    return finished(t, t.shown)
+end
+
 ---The test scene: the sky as bright as `gain` makes it with the haze in force, and the ships, once their hull
 ---is made.
 ---@param width integer pixels
@@ -249,22 +291,30 @@ end
 ---@param gain number
 ---@return Tex2D
 function PicturePreview.scene(width, height, gain)
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
     local t = targets(width, height)
     if not ship then makeShip() end
     drawShips(t, gain, { NEAR, FAR, DARK }, DARK_LIGHT)
-    local forward, right, up = camera()
-    local high = SCENE_HALF_WIDE * height / width
-    fill('filter/preview_scene', 'scene', t.light, function(p)
-        set(p.forward, forward.x, forward.y, forward.z)
-        set(p.right, right.x * SCENE_HALF_WIDE, right.y * SCENE_HALF_WIDE, right.z * SCENE_HALF_WIDE)
-        set(p.up, up.x * high, up.y * high, up.z * high)
-        set(p.sky, gain, RenderCoreSystem:hazeStrength(), FAR_AWAY, 0)
-        set(p.star, STAR[1], STAR[2], STAR[3], width / height)
-        set(p.clear, CLEAR[1], CLEAR[2], CLEAR[3], CLEAR[4])
-    end, t.ship:view())
-    RenderCoreSystem:finishPreview(t.light, t.shown)
-    return finished(t, t.shown)
+    return drawScene(t, gain, STAR, CLEAR, require("Modules.Rendering.Systems.RenderCoreSystem"):hazeStrength(), 0)
+end
+
+---One hull before a clear sky with stars, in a picture of its own that stays as it is. Outside any render pass.
+---@param hull PreviewHull
+---@param at number[] where it is, in its radii (right, up, ahead)
+---@param nose number[] where its -z points, in the same axes
+---@param up number[] where its +y points
+---@param width integer pixels
+---@param height integer
+---@return Tex2D
+function PicturePreview.portrait(hull, at, nose, up, width, height)
+    local gain = require("Modules.Rendering.Systems.RenderCoreSystem"):skyGain()
+    local t = {
+        width = width,
+        height = height,
+        light = Tex2D.Create(width, height, TexFormat.RGBA16F),
+        shown = Tex2D.Create(width, height, TexFormat.RGBA8),
+    }
+    drawShips(t, gain, { { at = at, nose = nose, up = up, kind = 1 } }, 0, hull)
+    return drawScene(t, gain, NOWHERE, NOWHERE, 0, 1)
 end
 
 ---A piece of the picture drawn last, `factor` times as large: as wide as the picture and half as high, round

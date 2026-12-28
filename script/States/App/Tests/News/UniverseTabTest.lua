@@ -405,6 +405,9 @@ function UniverseTabTest:realms()
         if not self:check(self:click("TALK TO THEM"), "the talk opens at %d x %d", w, h) then return end
         self:frame(w, h)
         self:check(self:find("BOTH OF YOU") and self:find("WHY, IN THEIR EYES"), "the talk is drawn")
+        local speaks = false
+        for _, t in ipairs(self.texts) do speaks = speaks or t[1]:find("^“") ~= nil end
+        self:check(speaks, "the leader speaks")
         self:check(self:find("+  Credits") ~= nil, "credits can be given")
         for _, t in ipairs(self.texts) do
             local on = t[2] >= 0 and t[2] <= w and t[3] >= 0 and t[3] <= h

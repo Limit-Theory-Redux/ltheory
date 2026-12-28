@@ -302,6 +302,11 @@ function StationGenerator:hull(seed, generation)
     return hullOf(seed, generation)
 end
 
+---What a hull made here came with: its moving parts, whether it lies flat; nil for another mesh.
+---@param mesh Mesh
+---@return table|nil result
+function StationGenerator:madeOf(mesh) return stationResults[mesh] end
+
 ---Makes all that a design's first station would wait for, its hull and its collision shape. For a task, ahead of
 ---the stations; the design stays made while something holds the mesh.
 ---@param seed integer

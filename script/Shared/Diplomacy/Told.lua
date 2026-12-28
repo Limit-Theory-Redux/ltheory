@@ -100,7 +100,7 @@ function Told.marks(reason)
 end
 
 ---@type table<string, string>
-Told.MOOD = { war = "AT WAR", truce = "TRUCE", sworn = "SWORN TO YOU", liege = "YOUR LIEGE", friendly = "FRIENDLY",
+Told.MOOD = { war = "AT WAR", truce = "TRUCE", sworn = "YOUR LIEGE", liege = "SWORN TO YOU", friendly = "FRIENDLY",
     neutral = "NEUTRAL", cold = "COLD" }
 
 ---A party of strength `theirs` next to one of `yours`, in words: "four times as strong".

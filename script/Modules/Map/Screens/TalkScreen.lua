@@ -2,17 +2,19 @@ local DrawEx = require("UI.DrawEx")
 local Emblems = require("UI.Emblems")
 local MapData = require("Modules.Map.MapData")
 local MapStyle = require("Modules.Map.MapStyle")
-local NewsPicture = require("Modules.Map.Screens.News.NewsPicture")
 local ScreenKit = require("Modules.Map.Screens.ScreenKit")
 local Diplomacy = require("Modules.Diplomacy.Managers.Diplomacy")
+local SeatPicture = require("Modules.Diplomacy.Managers.SeatPicture")
 local Accords = require("Shared.Diplomacy.Accords")
+local RealmFacts = require("Shared.Diplomacy.RealmFacts")
 local Standing = require("Shared.Diplomacy.Standing")
 local Told = require("Shared.Diplomacy.Told")
+local Voice = require("Shared.Diplomacy.Voice")
 local Weigh = require("Shared.Diplomacy.Weigh")
 
 -- Design: doc/script/diplomacy.md ("The talk")
 
----A talk with a realm's leader, over the page Realms (`RealmsPage`): what the two have agreed on, a deal to put
+---A talk with a realm's leader, a window in the middle of the dimmed map: what the two have agreed on, a deal to put
 ---together, and what the leader says to it as it stands now (`Weigh.answer`), with the reasons and the ways out. What
 ---is shown is what comes when it is sent (`Diplomacy.offer`).
 ---@class TalkScreen
@@ -22,8 +24,12 @@ local C, F = MapStyle.Color, MapStyle.Font
 local Look = MapStyle.Button
 local Icon = require("UI.HmGui.Views.Gameplay.Docked.Style").Icon
 
--- Design pixels: the picture's height, the left part's share, a card, a line, and the space between things.
-local HEAD, SHARE, CARD, LINE, SPACE, PAD = 128, 0.62, 48, 24, 8, 24
+-- Design pixels: the window, which keeps its size whatever is on the table, the picture's height, the left part's
+-- share, a card, a line, and the space between things.
+local WIDE, HIGH = 1500, 880
+local HEAD, SHARE, CARD, LINE, SPACE, PAD = 176, 0.62, 52, 26, 8, 28
+-- A fade's steps are this many pixels wide.
+local FADE = 2
 -- Frames an answer is kept for while nothing here changes it.
 local KEEP = 60
 -- What credits and goods are given in, one click after another.
@@ -112,6 +118,12 @@ local function read(model)
     out.price, out.short = Diplomacy.priceOf(deal)
     out.way = Diplomacy.way(model, realm, deal)
     out.word = Accords.word(model, you)
+    out.have = require("Modules.Player.Managers.PlayerManager"):credits()
+    out.greeting = Voice.greeting(model, realm, you)
+    local history, seat = live(), RealmFacts.seat(model, realm)
+    out.jumps = seat and RealmFacts.jumps(model, history.system)[seat]
+    -- Theirs in the player's system, when their leader lives there.
+    out.stations = out.jumps == 0 and history.liveOf[realm] and history.liveOf[realm].stations or nil
     out.empty = #deal.terms == 0 and not deal.give.credits and not deal.give.good and not deal.take.credits
     local answer = Weigh.answer(model, deal, realm)
     out.answer = out.empty and "empty" or answer.answer
@@ -127,10 +139,7 @@ local function read(model)
                 marks = Told.marks(reason) }
         end
     end
-    if answer.main then
-        out.main = hidden and answer.reasons[hidden] == answer.main and "They won't say why"
-            or Told.reason(model, answer.main, you)
-    end
+    out.says = not out.empty and Voice.answer(model, realm, answer, hidden and answer.reasons[hidden] == answer.main)
     for _, way in ipairs(answer.missing) do
         -- Goods no station of theirs here takes can't be brought.
         local good = way.give and way.give.good
@@ -144,8 +153,9 @@ local function read(model)
                 if way.give.credits then changed.give.credits = (changed.give.credits or 0) + way.give.credits end
                 if good then changed.give.good, changed.give.n = good, (changed.give.n or 0) + way.give.n end
             end
-            local _, short = Diplomacy.priceOf(changed)
-            out.ways[#out.ways + 1] = { text = way.text, deal = changed, short = short ~= nil }
+            local price, short = Diplomacy.priceOf(changed)
+            out.ways[#out.ways + 1] = { text = way.text, deal = changed, without = way.without, off = short,
+                price = price }
         end
     end
     if out.answer == "almost" and #out.ways == 0 then out.answer = "no" end
@@ -185,8 +195,8 @@ local function card(x, y, w, icon, title, text, color)
     DrawEx.SimpleRect(x, y, w, CARD * k, MapStyle.color(C.Raise, 0.5))
     DrawEx.SimpleBorder(1, x, y, w, CARD * k, MapStyle.color(C.Line2))
     MapStyle.text(icon, 14, x + 14 * k, y, 20 * k, CARD * k, color or C.Cyan, 1, F.Icon)
-    MapStyle.text(title, 14, x + 42 * k, y + 6 * k, w, 20 * k, C.Ink, 1, F.Medium)
-    MapStyle.text(text, 12, x + 42 * k, y + 25 * k, w, 18 * k, C.Ink2, 1, F.Regular)
+    MapStyle.text(title, 14, x + 42 * k, y + 7 * k, w, 20 * k, C.Ink, 1, F.Medium)
+    MapStyle.text(text, 12, x + 42 * k, y + 27 * k, w, 18 * k, C.Ink2, 1, F.Regular)
 end
 
 ---A cross at a card's right end that takes it off the table.
@@ -222,7 +232,7 @@ local function drawOffer(overlay, model, r, x, y, w)
     local left = Told.left((offer.till - Accords.now(model)) / Accords.span(model) * 3600)
     card(x, y, w, ICONS[first] or Icon.Handshake, table.concat(names, ", "), "Open for " .. left, C.Warn)
     local realm = talk.realm
-    buttonsBack(overlay, x + w - 12 * k, y + 11 * k, 26 * k, {
+    buttonsBack(overlay, x + w - 12 * k, y + 13 * k, 26 * k, {
         { "DON'T ASK ME AGAIN", function() Diplomacy.decline(realm, true) TalkScreen.refresh() end },
         { "NO", function() Diplomacy.decline(realm) TalkScreen.refresh() end },
         { "AGREE", function() Diplomacy.agree(realm) TalkScreen.refresh() end, Look.Primary },
@@ -257,7 +267,7 @@ local function drawHas(overlay, model, r, x, y, w)
             if sure then Diplomacy.leave(accord, true) end
             if talk then talk.breaking, talk.read = not sure and accord.id or nil, nil end
         end, Look.Sell }
-        buttonsBack(overlay, x + w - 12 * k, y + 11 * k, 26 * k, buttons)
+        buttonsBack(overlay, x + w - 12 * k, y + 13 * k, 26 * k, buttons)
         y = y + (CARD + SPACE) * k
     end
     return y + 8 * k
@@ -273,7 +283,7 @@ local function drawGift(overlay, gift, x, y, w, icon)
         return y + 30 * k + SPACE * k
     end
     card(x, y, w, icon, gift.title .. "  " .. Told.number(gift.n), gift.note)
-    local s, by = 26 * k, y + 11 * k
+    local s, by = 26 * k, y + 13 * k
     ScreenKit.button(overlay, x + w - 2 * s - 18 * k, by, s, s, "−", Look.Plain,
         change(function() gift.set(step(gift.ladder, gift.n, true)) end), 14)
     ScreenKit.button(overlay, x + w - s - 12 * k, by, s, s, "+", Look.Plain,
@@ -324,34 +334,65 @@ local function drawDeal(overlay, r, x, y, w)
     return math.max(gy, ty) + 8 * k
 end
 
+---Why some of the ways to a yes, or all of them, are out of the player's reach; nil when none is.
+---@return string|nil
+local function outOfReach(r)
+    local off, least, why = 0, nil, nil
+    for _, way in ipairs(r.ways) do
+        if way.off then
+            off, why = off + 1, way.off
+            if way.price > r.have then least = math.min(least or way.price, way.price) end
+        end
+    end
+    if not least then return why end
+    local have = Told.number(math.floor(r.have))
+    return off < #r.ways and "You have " .. have .. " cr. That is too little for the grey ones"
+        or string.format("You need %s cr for that. You have %s cr", Told.number(least), have)
+end
+
 ---What they say to it, and what would change that.
 local function drawAnswer(overlay, r, x, y, w)
     local k = MapStyle.scale
     local shown = {
-        yes = { "They would sign this", Icon.Check, C.UpInk, "Send it, and it holds at once" },
-        almost = { "Almost. They want one thing more", Icon.Plus, C.Warn, r.main },
-        no = { "No", Icon.XMark, C.DownInk, r.main },
+        yes = { "They would sign this", Icon.Check, C.UpInk },
+        almost = { "Almost. They want one thing more", Icon.Plus, C.Warn },
+        no = { "No", Icon.XMark, C.DownInk },
         empty = { "Nothing on the table yet", Icon.Info, C.Ink2, "Add an agreement or a gift" },
     }
     local a = shown[r.answer]
-    local h = 60 * k + (r.answer == "almost" and 38 * k or 0)
+    local short = r.answer == "almost" and outOfReach(r)
+    local h = (70 + (r.answer == "almost" and 44 or 0) + (short and 24 or 0)) * k
     DrawEx.SimpleRect(x, y, w, h, MapStyle.color(a[3], 0.08))
     DrawEx.SimpleBorder(1, x, y, w, h, MapStyle.color(a[3]))
-    MapStyle.text(a[2], 16, x + 16 * k, y + 10 * k, 24 * k, 22 * k, a[3], 1, F.Icon)
-    MapStyle.text(a[1], 16, x + 46 * k, y + 9 * k, w, 24 * k, a[3], 1, F.Semibold)
-    local note = (a[4] or "") .. (r.answer == "no" and r.never and ". Nothing you give would change that" or "")
-    MapStyle.text(MapStyle.fit(note, F.Regular, 13, w - 60 * k), 13, x + 46 * k, y + 32 * k, w, 20 * k, C.Ink2, 1,
-        F.Regular)
-    if r.answer == "almost" then
-        local by, bx = y + 60 * k, x + 46 * k
-        for _, way in ipairs(r.ways) do
-            local bw = MapStyle.font(F.Medium, 12):getSize2(way.text).x + 28 * k
-            if bx + bw > x + w - 10 * k then break end
-            ScreenKit.button(overlay, bx, by, bw, 28 * k, way.text, way.short and Look.Off or Look.Selected, function()
-                if not way.short and talk then talk.deal, talk.read = way.deal, nil end
-            end, 12)
-            bx = bx + bw + 8 * k
-        end
+    local ix, iw = x + 54 * k, w - 70 * k
+    MapStyle.text(a[2], 20, x + 18 * k, y + 12 * k, 28 * k, 28 * k, a[3], 1, F.Icon)
+    MapStyle.text(a[1], 18, ix, y + 10 * k, iw, 28 * k, a[3], 1, F.Semibold)
+    local says = r.says and "“" .. r.says .. "”" or a[4]
+    local note = r.answer == "no" and r.never and "  Nothing you give would change that." or ""
+    MapStyle.text(MapStyle.fit(says .. note, F.Italic, 14, iw), 14, ix, y + 38 * k, iw, 22 * k, C.Ink2, 1, F.Italic)
+    if r.answer ~= "almost" then return y + h + SPACE * k end
+    -- The ways to a yes: what to put on top, or what to leave out.
+    local by, bx, bh = y + 70 * k, ix, 30 * k
+    local function word(text)
+        local tw = MapStyle.font(F.Regular, 13):getSize2(text).x
+        if bx + tw > ix + iw then return end
+        MapStyle.text(text, 13, bx, by, tw + 4 * k, bh, C.Ink3, 1, F.Regular)
+        bx = bx + tw + 10 * k
+    end
+    local first = true
+    for _, way in ipairs(r.ways) do
+        local before = (first and "They would sign" or "or") .. (way.without and "" or " with")
+        local bw = MapStyle.font(F.Medium, 13):getSize2(way.text).x + 28 * k
+        if bx + MapStyle.font(F.Regular, 13):getSize2(before).x + 10 * k + bw > ix + iw then break end
+        word(before)
+        ScreenKit.button(overlay, bx, by, bw, bh, way.text, way.off and Look.Off or Look.Selected, function()
+            if not way.off and talk then talk.deal, talk.read = way.deal, nil end
+        end, 13)
+        bx, first = bx + bw + 10 * k, false
+    end
+    if short then
+        MapStyle.text(MapStyle.fit(short, F.Regular, 13, iw), 13, ix, by + bh + 4 * k, iw, 22 * k, C.DownInk, 1,
+            F.Regular)
     end
     return y + h + SPACE * k
 end
@@ -382,7 +423,7 @@ local function drawWhy(overlay, r, x, y, w)
     for i, reason in ipairs(r.reasons) do
         if i > 9 then break end
         local color = reason.good and C.UpInk or C.DownInk
-        MapStyle.text(reason.good and "+" or "−", 15, x, y, 16 * k, LINE * k, color, 1, F.Semibold)
+        ScreenKit.sign(x, y, LINE * k, reason.good, color)
         local text = MapStyle.fit(reason.text, F.Regular, 13, w - mw - 30 * k)
         MapStyle.text(text, 13, x + 20 * k, y, w, LINE * k, C.Ink, 1, F.Regular)
         marks(x + w - mw, y, LINE * k, reason.marks, color)
@@ -419,41 +460,55 @@ local function drawWhy(overlay, r, x, y, w)
     return y
 end
 
----The picture the talk is held under.
----@param overlay MapOverlay
----@param page RealmPage
-function TalkScreen.window(overlay, page, x, y, w)
-    local h = math.floor(HEAD * MapStyle.scale)
-    local system = page.seat or live().system
-    NewsPicture.aim(overlay.view, { system = system, name = "", color = C.Cyan }, x + w * 0.4, y, w * 0.4, h)
-    return x, y, w, h
+---A box that fades from the panel's colour at one side to nothing at the other.
+---@param from number How much of it covers at its left side, 0..1
+---@param to number At its right side
+local function fade(x, y, w, h, from, to)
+    x, w = math.floor(x), math.ceil(w)
+    for i = 0, w - 1, FADE do
+        local t = (i + FADE * 0.5) / w
+        t = t * t * (3 - 2 * t)
+        DrawEx.SimpleRect(x + i, y, math.min(FADE, w - i), h, MapStyle.color(C.Panel, from + (to - from) * t))
+    end
 end
 
+---The leader, under a picture of where they live.
 local function drawHead(overlay, model, page, r, x, y, w)
     local k = MapStyle.scale
-    local h = HEAD * k
-    DrawEx.SimpleRect(x, y, w * 0.45, h, MapStyle.color(C.Void, 0.72))
-    DrawEx.SimpleRect(x + w * 0.75, y, w * 0.25, h, MapStyle.color(C.Void, 0.72))
+    local h = math.floor(HEAD * k)
+    DrawEx.SimpleRect(x, y, w, h, MapStyle.color(C.Panel))
+    local px, pw = math.floor(x + w * 0.34), math.floor(w * 0.56)
+    local picture, alpha = SeatPicture.of(model, page.id, page.seat, r.stations, pw, h)
+    if picture then
+        Imm.Image(picture, Samplers.LinearClamp, px, y, pw, h, 0, 0, 1, 1, Color(1, 1, 1, alpha))
+        fade(px, y, w * 0.16, h, 1, 0)
+        fade(x + w * 0.66, y, px + pw + 1 - (x + w * 0.66), h, 0, 1)
+    end
     local red, green, blue = MapData.factionColor(page.id)
     local data = overlay.view.data
-    DrawEx.SimpleRect(x + PAD * k, y + 30 * k, 5 * k, 68 * k, Color(red, green, blue, 1))
-    Emblems.draw(model, data and data.graph, page.id, x + (PAD + 14) * k, y + 32 * k, 64 * k)
-    local nx, nw = x + (PAD + 92) * k, w * 0.45 - (PAD + 100) * k
-    MapStyle.text(MapStyle.fit(page.leader or page.name, F.Semibold, 22, nw), 22, nx, y + 32 * k, nw, 30 * k, C.Ink, 1,
+    DrawEx.SimpleRect(x + PAD * k, y + 44 * k, 5 * k, 84 * k, Color(red, green, blue, 1))
+    Emblems.draw(model, data and data.graph, page.id, x + (PAD + 16) * k, y + 46 * k, 80 * k)
+    local nx, nw = x + (PAD + 112) * k, w * 0.42 - (PAD + 112) * k
+    MapStyle.text(MapStyle.fit(page.leader or page.name, F.Semibold, 22, nw), 22, nx, y + 40 * k, nw, 30 * k, C.Ink, 1,
         F.Semibold)
     local about = (page.leader and "Leader of the " .. page.name or page.head)
         .. (page.age and ", " .. page.age or "") .. (page.ways and page.ways ~= "" and ", " .. page.ways or "")
-    MapStyle.text(MapStyle.fit(about, F.Regular, 13, nw), 13, nx, y + 64 * k, nw, 22 * k, C.Ink2, 1, F.Regular)
+    MapStyle.text(MapStyle.fit(about, F.Regular, 14, nw), 14, nx, y + 71 * k, nw, 22 * k, C.Ink2, 1, F.Regular)
+    MapStyle.lines(MapStyle.wrap("“" .. r.greeting .. "”", F.Italic, 15, nw, 2), 15, nx, y + 100 * k, nw, 21 * k, C.Ink,
+        1, F.Italic)
     local s = 30 * k
-    local cx = x + w - s - 14 * k
-    MapStyle.close(cx, y + 14 * k, s)
-    ScreenKit.hotspot(overlay, cx, y + 14 * k, s, s, TalkScreen.close)
+    local cx, cy = x + w - s - 22 * k, y + (h - s) * 0.5
+    MapStyle.close(cx, cy, s)
+    ScreenKit.hotspot(overlay, cx, cy, s, s, TalkScreen.close)
     local chip = require("Modules.Map.Screens.RealmsPage").chip
     local mood = Told.MOOD[r.mood]
-    local mw = MapStyle.font(F.Medium, 11):getSize2(mood).x + 14 * k
-    chip(mood, cx - mw - 12 * k, y + 19 * k, C[MOODS[r.mood]])
+    local mx = cx - 14 * k - MapStyle.font(F.Medium, 11):getSize2(mood).x - 14 * k
+    chip(mood, mx, cy + 5 * k, C[MOODS[r.mood]])
     if page.seatName then
-        MapStyle.text("At " .. page.seatName, 13, x, y + 60 * k, w - PAD * k, 20 * k, C.Ink2, 1, F.Regular, 1)
+        local where = "At " .. page.seatName .. (r.jumps == 0 and ", in this system" or r.jumps == 1 and ", 1 jump away"
+            or r.jumps and ", " .. r.jumps .. " jumps away" or "")
+        local ww = mx - 14 * k - (x + w * 0.66)
+        MapStyle.text(MapStyle.fit(where, F.Regular, 13, ww), 13, x + w * 0.66, cy, ww, s, C.Ink2, 1, F.Regular, 1)
     end
 end
 
@@ -463,6 +518,8 @@ end
 function TalkScreen.draw(overlay, model, page, x, y, w, h)
     local k = MapStyle.scale
     local r = read(model)
+    local ww, wh = math.floor(math.min(w, WIDE * k)), math.floor(math.min(h, HIGH * k))
+    x, y, w, h = math.floor(x + (w - ww) * 0.5), math.floor(y + (h - wh) * 0.5), ww, wh
     drawHead(overlay, model, page, r, x, y, w)
     local top = y + HEAD * k
     DrawEx.SimpleRect(x, top, w, h - HEAD * k, MapStyle.color(C.Panel, 0.96))

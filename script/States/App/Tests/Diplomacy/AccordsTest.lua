@@ -4,7 +4,8 @@
 -- kept; a truce stops the fighting and the war goes on or ends after it; a war on a partner is a broken word that
 -- everyone counts, which fades; what runs keeps its hours when the game begins; what the player agreed on alone goes
 -- with them into their faction, and is over when they are someone else; and leaders make deals with each other and
--- offer one to the player when their own reasons say so, not again after a no, and never when told not to ask.
+-- offer one to the player when their own reasons say so, not again after a no, and never when told not to ask. What a
+-- leader says is one of their reasons, with every name filled in.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/diplomacy.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Diplomacy/AccordsTest
@@ -14,6 +15,7 @@ local Accords = require("Shared.Diplomacy.Accords")
 local PlayerParty = require("Shared.Diplomacy.PlayerParty")
 local Standing = require("Shared.Diplomacy.Standing")
 local Told = require("Shared.Diplomacy.Told")
+local Voice = require("Shared.Diplomacy.Voice")
 local Weigh = require("Shared.Diplomacy.Weigh")
 
 ---@class AccordsTest: Application
@@ -68,6 +70,22 @@ function AccordsTest:answers(model)
     end
     self:check(counts.yes + counts.almost > 0 and counts.no > 0, "leaders differ (%d yes, %d almost, %d no)",
         counts.yes, counts.almost, counts.no)
+end
+
+---What leaders say to a caller and to a deal.
+function AccordsTest:speaks(model)
+    local function whole(line) return #line > 0 and not line:find("[{}]") end
+    for _, pair in ipairs(pairsOf(model)) do
+        self:check(whole(Voice.greeting(model, pair[2], pair[1])), "a leader greets the caller")
+        for _, kind in ipairs(Accords.ORDER) do
+            local answer = Weigh.answer(model, Weigh.plain(pair[1], pair[2], kind), pair[2])
+            self:check(whole(Voice.answer(model, pair[2], answer)), "a leader answers in words")
+        end
+    end
+    local pair = pairsOf(model)[1]
+    local gift = { from = pair[1], to = pair[2], terms = {}, give = { credits = 1000 }, take = {} }
+    local answer = Weigh.answer(model, gift, pair[2])
+    self:check(answer.answer ~= "yes" or Voice.answer(model, pair[2], answer):find("gift"), "a gift is called one")
 end
 
 ---A leader's answer to the player, whose faction is put in another's place: one the leader does not fear, as no
@@ -259,6 +277,7 @@ function AccordsTest:onInit()
     local model = History.runOnGalaxy(nil, 21, 400, { systems = 60, legends = false })
     model.accords, model.truces = nil, nil
     self:answers(model)
+    self:speaks(model)
     self:alike(model)
     self:trade(model)
     self:truce(model)
