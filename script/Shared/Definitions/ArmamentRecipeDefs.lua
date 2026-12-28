@@ -205,8 +205,10 @@ function ArmamentRecipes.Fighter(seed, config)
         },
         proceduralWeapons = proceduralOf({ gun }),
         loadout = not styled and {
-            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = entry.generatedKey, weaponId = entry.weaponId },
-            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = entry.generatedKey, weaponId = entry.weaponId },
+            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = entry.generatedKey,
+                weaponId = entry.weaponId },
+            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = entry.generatedKey,
+                weaponId = entry.weaponId },
         } or nil,
         loadoutPolicy = styled and {
             mirrorPairs = true,
@@ -263,8 +265,9 @@ function ArmamentRecipes.Frigate(seed, config)
         id = Enums.ShipGeneration.LayeredCapital,
         mountDecks = {
             sockets = {
-                { pairId = Weapon.MountPairId.ForeOuter, zone = MountZone.Fore, surfaceBand = Weapon.MountSurfaceBand.Top,
-                    mountSizeClass = MountSizeClass.M, mountRole = MountRole.Line, z = 0.95, xFactor = 0.78 },
+                { pairId = Weapon.MountPairId.ForeOuter, zone = MountZone.Fore,
+                    surfaceBand = Weapon.MountSurfaceBand.Top, mountSizeClass = MountSizeClass.M,
+                    mountRole = MountRole.Line, z = 0.95, xFactor = 0.78 },
                 { pairId = Weapon.MountPairId.MidPd, zone = MountZone.Mid, surfaceBand = Weapon.MountSurfaceBand.Top,
                     mountSizeClass = MountSizeClass.SM, mountRole = MountRole.PointDefense, z = 0.00, xFactor = 0.78 },
                 { pairId = Weapon.MountPairId.Mid, zone = MountZone.Mid, surfaceBand = Weapon.MountSurfaceBand.Top,
