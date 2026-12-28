@@ -2,11 +2,13 @@
 RefitTest: checks refitting a docked ship from the station's store (`PlayerRefit`), on real hulls, without
 drawing.
 
-- The store sells a module of every design but the drone's, a bigger one for more.
+- The store sells a module of every design but the drone's, a bigger one for more, and one that gives less than
+  another of its type and size for less.
 - A module bought goes into its slot: the player pays its price to the station, and the ship has what it
   gives (more hold, and more mass to move).
 - One bought for a slot that holds another takes its place, and the station buys the old one in the same
   payment: for less than it costs there, and for less again when it is damaged; a broken one brings nothing.
+  A weak design brings the same share of its price as a strong one.
 - A module taken out is sold, and the ship is without what it gave; a mining laser sold stays gone, and a
   ship built without one is still lent one.
 - Nothing changes, no credits move and a reason is told when the module is of another kind or too big for the
@@ -232,6 +234,9 @@ function RefitTest:checkStore()
     self:check(priced, "each at a price")
     self:check(price["shield-sm"] < price["shield-m"] and price["shield-m"] < price["shield-l"],
         "a bigger shield costs more (%d, %d, %d)", price["shield-sm"], price["shield-m"], price["shield-l"])
+    local factor = designOf("shield-l-light").priceFactor
+    self:check(factor < 1 and math.abs(price["shield-l-light"] - price["shield-l"] * factor) <= 1,
+        "one that holds less costs less (%d of %d)", price["shield-l-light"], price["shield-l"])
 end
 
 function RefitTest:checkBuy()
@@ -361,6 +366,26 @@ function RefitTest:checkTrial()
             and s.power.full == tried.power.full, "as the screen reads it (%g kg, %g)", tried.mass, s.mass)
         before = stateOf(ship)
     end
+end
+
+---Each of the medium shields in turn, bought and then taken out again: every one brings the same share of what it
+---cost, by what its own design does.
+function RefitTest:checkSellBack()
+    local ship = self:beginWorld("Frigate")
+    local id, paid = slotOf(ship, "shield"), {}
+    self:check(self:refit(ship, id, nil), "the shield is taken out")
+    for _, designId in ipairs({ "shield-m", "shield-m-light", "shield-m-freight" }) do
+        local mine, theirs = self:money()
+        self:check(self:refit(ship, id, designId), "%s is bought", designId)
+        local cost = mine - PlayerManager:credits()
+        self:check(cost > 0 and self:paid(mine, theirs, cost), "for its price (%d)", cost)
+        self:check(self:refit(ship, id, nil), "and sold again")
+        local worth = math.floor(cost * PlayerRefit.WORTH)
+        self:check(self:paid(mine, theirs, cost - worth), "for its share of that (%d)", worth)
+        paid[designId] = cost
+    end
+    self:check(paid["shield-m-light"] < paid["shield-m-freight"] and paid["shield-m-freight"] < paid["shield-m"],
+        "the weaker, the cheaper (%d, %d, %d)", paid["shield-m-light"], paid["shield-m-freight"], paid["shield-m"])
 end
 
 ---The largest modules, on a battleship.
@@ -669,9 +694,9 @@ end
 function RefitTest:onInit()
     self.passed, self.failed = 0, 0
     SaveGame.loadSchemas()
-    for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkRefusals", "checkTrial",
-        "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick", "checkDrag",
-        "checkSave", "checkFoundSave", "checkFoundWear" }) do
+    for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkSellBack",
+        "checkRefusals", "checkTrial", "checkBigShip", "checkFleetShip", "checkUndockWarning",
+        "checkFoundLaser", "checkPick", "checkDrag", "checkSave", "checkFoundSave", "checkFoundWear" }) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end
     end

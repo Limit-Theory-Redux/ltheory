@@ -147,10 +147,10 @@ function DockedSaleSteps:checkPriceDriven()
     market:setMarketPrice(hull, StartPrices:of(hull) * 10)
     self:check(ShipPrices.marketFactor(self.yard, circuitry) > 2 * most,
         "the price of circuitry stays where the bid put it")
-    local sale, capped = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler)), true
-    for _, part in ipairs(sale.parts) do
-        capped = capped and part.price <= ShipPrices.partPrice(part.type, part.size) * most + 1
-    end
+    local sale = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
+    local usual = ShipPrices.partsOf(self.hauler:get(Fitting.Slots), {})
+    local capped = #sale.parts == #usual
+    for i, part in ipairs(usual) do capped = capped and sale.parts[i].price <= part.price * most + 1 end
     self:check(capped, "the parts of a used ship don't sell for more than they are usually worth")
     self:check(sale.hull.price <= StartPrices:of(hull) * most, "nor does its hull")
     for _, id in ipairs({ circuitry.id, hull }) do market:setMarketPrice(id, before[id]) end

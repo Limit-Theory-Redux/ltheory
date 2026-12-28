@@ -329,9 +329,9 @@ Loadout screen ([Docked screens](docked-screens.md)): the ship they fly, or anot
 station. `PlayerRefit` does it:
 
 - **The store** (`offers`): every station sells a module of every design the game has, but the drone's
-  capacitor, at its market's prices: a module costs what a part of its type and size does in a new ship
-  (`ShipPrices.modulePrice`), a mining laser what its model does. The old lasers the player found are listed first,
-  for nothing (`foundOf`).
+  capacitor, at its market's prices: a module costs what it does in a new ship (`ShipPrices.modulePrice`), by its
+  type, its size and [what its design gives](fitting.md#what-a-design-costs), a mining laser what its model does. The
+  old lasers the player found are listed first, for nothing (`foundOf`).
 - **One step** (`refit`): the module bought goes straight into the slot, by the rules of what fits where, and the
   station buys the one that comes out. A module can also be taken out and sold, which leaves the slot empty. The
   difference is paid between the player's account and the station owner's, booked under `equipment`.
@@ -364,7 +364,8 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
   weight from afar) plus
   its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it) and
   the modules in its slots, its mining laser among them. A part is priced as other goods are
-  (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each
+  (`ShipPrices.partPrice`): a base price by its type and size, for a module times its design's own
+  factor ([What a design costs](fitting.md#what-a-design-costs)), moved by the station's market. Each
   part type follows one good, the item it is (a ship computer, sensor or thruster) or the hub
   intermediate it is mostly made of (circuitry, structural alloy), and its price moves as that good's
   asking price there does, with the same demand and supply modifiers (`marketFactor`). A Build ship
