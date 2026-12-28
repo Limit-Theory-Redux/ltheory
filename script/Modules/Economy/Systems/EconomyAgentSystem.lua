@@ -103,7 +103,9 @@ function EconomyAgentSystem:registerVars()
     self.maxStepStride = 8
     self.stepFrame = 0
     self.nextStepSlot = 0
-    self.allAgents = {}
+    self.allAgents, self.agentSlots = {}, {}
+    ---@type table|nil, integer|nil The agents' store and its count of changes when they were listed
+    self.agentsFrom, self.agentChanges = nil, nil
     self.stepShips = {}
     ---@type EconomyAgentComponent[]
     self.stepAgents = {}
@@ -180,30 +182,43 @@ function EconomyAgentSystem:onPreSim(e)
     self:update(e:deltaTime())
 end
 
----@param dt number Seconds
-function EconomyAgentSystem:update(dt)
-    self.profiler:start()
-    -- The agents are people who command a ship; the ship is what they decide for. The two lists are
-    -- kept from frame to frame (no table per agent each frame).
-    -- This frame's share: the agents whose slot comes up (by last frame's count), and every salvaging
-    -- one; and all of them, for the claims (`claimsNow`).
-    local all, total = self.allAgents, 0
-    local stride = math.max(1, math.min(self.maxStepStride, math.ceil(#all / self.stepsPerFrame)))
-    self.stepFrame = self.stepFrame + 1
-    local phase = self.stepFrame % stride
-    local ships, agents, n = self.stepShips, self.stepAgents, 0
+---Lists every agent there is, with its slot: a new one gets the next.
+function EconomyAgentSystem:listAgents()
+    local all, slots = self.allAgents, self.agentSlots
     local kept, count = Registry:arraysOf(Economy.EconomyAgent)
     for i = 1, count do
         local agent = kept[i]
-        total = total + 1
-        all[total] = agent
         local slot = agent.stepSlot
         if not slot then
             slot = self.nextStepSlot
             self.nextStepSlot = slot + 1
             agent.stepSlot = slot
         end
-        if slot % stride == phase or agent.state == State.Salvaging then
+        all[i], slots[i] = agent, slot
+    end
+    for i = #all, count + 1, -1 do all[i], slots[i] = nil, nil end
+end
+
+---@param dt number Seconds
+function EconomyAgentSystem:update(dt)
+    self.profiler:start()
+    -- The agents are people who command a ship; the ship is what they decide for. The lists are
+    -- kept from frame to frame (no table per agent each frame), the one of all the agents until one comes or goes.
+    -- This frame's share: the agents whose slot comes up (by last frame's count), and every salvaging
+    -- one; and all of them, for the claims (`claimsNow`).
+    local all, slots = self.allAgents, self.agentSlots
+    local stride = math.max(1, math.min(self.maxStepStride, math.ceil(#all / self.stepsPerFrame)))
+    self.stepFrame = self.stepFrame + 1
+    local phase = self.stepFrame % stride
+    local ships, agents, n = self.stepShips, self.stepAgents, 0
+    local store, changes = Registry:changesOf(Economy.EconomyAgent)
+    if store ~= self.agentsFrom or changes ~= self.agentChanges then
+        self.agentsFrom, self.agentChanges = store, changes
+        self:listAgents()
+    end
+    for i = 1, #all do
+        local agent = all[i]
+        if slots[i] % stride == phase or agent.state == State.Salvaging then
             local ship = PeopleManager:postOf(Registry:handleOf(agent.entityId))
             if ship then
                 n = n + 1
@@ -212,14 +227,15 @@ function EconomyAgentSystem:update(dt)
         end
     end
     for i = n + 1, #ships do ships[i], agents[i] = nil, nil end
-    for i = total + 1, #all do all[i] = nil end
     liveClaims = nil
     local t = clock()
     local now = MarketplaceSystem:now()
     currentNow = now
+    local _, _, bodies = Registry:arraysOf(PhysicsComponents.RigidBody)
+    local _, _, holds = Registry:arraysOf(Economy.Inventory)
     for i = 1, n do
         local ship, agent = ships[i], agents[i]
-        if ship:get(PhysicsComponents.RigidBody) and ship:get(Economy.Inventory) then
+        if bodies[ship.id] and holds[ship.id] then
             -- The time since its own last step (a frame's on its first).
             local since = agent.steppedAt and math.max(0, now - agent.steppedAt) or dt
             agent.steppedAt = now

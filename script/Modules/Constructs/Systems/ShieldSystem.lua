@@ -395,24 +395,25 @@ end
 ---no longer does (`ShipPower`).
 ---@param dt number
 function ShieldSystem:recharge(dt)
-    local defenses, count = Registry:arraysOf(Constructs.Defense)
+    local defenses, count, sparse = Registry:arraysOf(Constructs.Defense)
     for i = 1, count do
         local defense = defenses[i]
-        local id = defense.entityId
-        local recharges = defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
-            and self.time - (self.lastHitAt[id] or -math.huge) >= RECHARGE_DELAY_S
-        if recharges then
-            defense:update(dt)
-            self.recharging[id] = self.time
-            ShipPower.report(Registry:handleOf(id), "shield-generator", 1)
-        elseif self.recharging[id] then
-            self.recharging[id] = nil
-            ShipPower.report(Registry:handleOf(id), "shield-generator", 0)
+        -- (Most shields are full: only what is left of the others is looked at.)
+        if defense:getCurrentShield() < defense:getMaxShield() then
+            local id = defense.entityId
+            if self.time - (self.lastHitAt[id] or -math.huge) >= RECHARGE_DELAY_S then
+                defense:update(dt)
+                self.recharging[id] = self.time
+                ShipPower.report(Registry:handleOf(id), "shield-generator", 1)
+            end
         end
     end
-    -- Ships that are gone leave nothing behind.
+    -- Those that recharge no longer; ships that are gone leave nothing behind.
     for id, at in pairs(self.recharging) do
-        if at ~= self.time then self.recharging[id] = nil end
+        if at ~= self.time then
+            self.recharging[id] = nil
+            if sparse[id] then ShipPower.report(Registry:handleOf(id), "shield-generator", 0) end
+        end
     end
 end
 
