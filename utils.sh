@@ -27,9 +27,10 @@ function add_dxc {
         echo "The download of DXC is not the file it should be."
         return 1
     fi
-    # The zip has backslashes in its paths, which unzip handles with a warning and exit code 1.
-    unzip -q -o -j "$zip" "bin?x64?dxcompiler.dll" -d "$1" || [[ $? == 1 ]]
-    unzip -q -p "$zip" "LICEN?E-*.txt" > "$1/DXC_LICENSES.txt" || [[ $? == 1 ]]
+    # Windows' own tar reads zips. Git Bash's tar does not, and not every Git Bash has unzip.
+    local tar="$SYSTEMROOT/System32/tar.exe"
+    "$tar" -xf "$zip" -C "$1" --strip-components 2 "bin/x64/dxcompiler.dll"
+    "$tar" -xOf "$zip" "LICEN*.txt" > "$1/DXC_LICENSES.txt"
 }
 
 # Create a macOS app bundle in the 'bin' directory from the binaries there. This also works on Linux.
