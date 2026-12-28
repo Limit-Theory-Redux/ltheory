@@ -88,6 +88,23 @@ list holds plain pointers: fill it right before each read, and never read it aga
 `GravityWellSystem` and `NavZoneSystem` read this way; `SceneList:addBodies` and `AimField.AimGuns` do the same for
 drawing and for guns.
 
+## The few of many
+
+Most of a system's ships are asleep (`presence.md`). A loop that needs only those with a second component takes a kept
+list, and one over all of a type that needs little of each takes the components as they are kept:
+
+```lua
+local count, ships, drives = Registry:listOf(Constructs.TravelDrive, Constructs.ControlInput)
+local defenses, n, byId = Registry:arraysOf(Constructs.Defense)
+```
+
+`listOf` makes its list again only when a component of either type came or went, so it pays for types that rarely do;
+`RigidBody`, `Transform` and `PointLight` change with every blast. `arraysOf` gives the store itself: gather what the
+loop will destroy or remove, and do that after it.
+
+What is worked out from components and remembered (`FactionManager:factionOf`) asks `Registry:changesOf` too. A setter
+that changes such a component where it is tells the registry (`Registry:noteChange`), or the old answer stays.
+
 ## Finding what doesn't compile
 
 `LTHEORY_JITV=<file>` logs every trace LuaJIT compiles or aborts (`jit.v`). Group the aborts by reason and place:
