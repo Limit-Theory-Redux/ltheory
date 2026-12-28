@@ -38,6 +38,23 @@ function FlightProfileComponent:getOwn() return self._own end
 ---@return integer
 function FlightProfileComponent:getRevision() return self._revision end
 
+---The limits an autopilot plans with, as they last counted as changed.
+---@return table<string, number>
+function FlightProfileComponent:getLimits() return self._limits end
+
+---How the limits differ from the ones an autopilot was given (`getLimits` of some time ago).
+---@param given table<string, number>
+---@return boolean differ Whether one of them counts as another
+---@return number gained The share the one that rose most has gained, 0 when none rose
+function FlightProfileComponent:compareLimits(given)
+    local differ, gained = false, 0
+    for _, field in ipairs(LIMITS) do
+        local change = self._limits[field] / given[field] - 1
+        differ, gained = differ or math.abs(change) > LIMIT_STEP, math.max(gained, change)
+    end
+    return differ, gained
+end
+
 ---Makes the ship fly by `profile`: its class's, or its own (`getOwn`, whose numbers may have changed).
 ---@param profile FlightProfile
 function FlightProfileComponent:setProfile(profile)

@@ -219,7 +219,7 @@ local function project(x, y, z)
 end
 
 local function clamp01(x)
-    return math.max(0, math.min(1, x))
+    return (math.max(0, math.min(1, x)))
 end
 
 -- 0 below a, 1 above b, smooth in between (b < a fades the other way)

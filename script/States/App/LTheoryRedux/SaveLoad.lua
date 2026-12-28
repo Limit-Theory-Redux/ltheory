@@ -60,6 +60,8 @@ return function(LimitTheoryRedux)
         local info = {
             name = options.name or slot, scenario = self.scenario.id, system = system and system.name or nil,
             playTime = self.playTime, credits = PlayerManager:credits(),
+            -- What happened to the player last: shown while the save loads.
+            story = require("Modules.Player.Managers.PlayerStory"):lines(3),
         }
         local opts = { seed = GameSave.seedText(self.seed), info = info }
         if options.now then
@@ -174,6 +176,9 @@ return function(LimitTheoryRedux)
         for k, v in pairs(game.gen or {}) do
             if GameState.gen[k] ~= nil then GameState.gen[k] = v end
         end
+        -- Its systems stay laid out as they were, also those not seen yet.
+        GameState.gen.spaceVersion = game.gen and game.gen.spaceVersion or 0
+        require("Config.Gen.Rulesets.Galaxy.GalaxySettings").upToDate(GameState.gen.galaxy)
         job.label, job.fraction = "Generating the star system", 0.1
         FrameScheduler:nextFrame()
         Log.Info("Load: %s (%s, seed %s)", path, scenario.id, game.seed)

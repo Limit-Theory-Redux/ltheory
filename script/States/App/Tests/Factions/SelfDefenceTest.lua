@@ -273,9 +273,10 @@ end
 
 function steps.independent(self)
     if not self:awaitFire("the independent fires back", self.independent) then return end
-    self:check(self.playerShip:get(ConstructComponents.Defense):getCurrentShield() < 1e8
-        and self.playerShip:get(CoreComponents.Health):getCurrentHealth() >= self.hull,
-        "its hit is told although the shield took all of it")
+    local shield = self.playerShip:get(ConstructComponents.Defense):getCurrentShield()
+    local hull = self.playerShip:get(CoreComponents.Health):getCurrentHealth()
+    self:check(shield < 1e8 and hull >= self.hull, "its hit is told although the shield took all of it (%.1f of 1e8 "
+        .. "left, the hull at %.1f of %.1f)", shield, hull, self.hull)
     self:clearShips(self.independent)
     local marauders
     for _, faction in ipairs(FactionManager:all()) do

@@ -143,10 +143,55 @@ function FleetBuyingTest:onInit()
         count("Miner"))
     self:check(stats.imported == 3, "two haulers and a miner came from outside (%d)", stats.imported)
 
+    -- A station pays its realm part of what it holds above its starting money.
+    unfilled.mining, unfilled.trade = 0, 0
+    local over = AccountManager:balanceOf(yard) - require("Shared.Definitions.StationEconomyDefs").Shipyard.credits
+    local due = math.floor(over * SpawnerSystem.surplusPerMinute * SpawnerSystem.fleetIntervalS / 60)
+    before = AccountManager:balanceOf(leader)
+    upkeep()
+    self:check(due > 0 and AccountManager:balanceOf(leader) == before + due,
+        "the yard pays its realm part of what it holds over its start (%d of %d, %d paid)", due, over,
+        AccountManager:balanceOf(leader) - before)
+
+    -- What the four working ships keep back is not spent on a ship.
+    local surplus = SpawnerSystem.surplusPerMinute
+    SpawnerSystem.surplusPerMinute = 0
+    local least = cost + 4 * SpawnerSystem.reservePerShip
+    local account = AccountManager:accountOf(leader)
+    AccountManager:withdraw(account, AccountManager:balanceOf(leader), "test")
+    AccountManager:deposit(account, least - cost, "test")
+    local Methods = require("Modules.Projects.Managers.ProjectMethods")
+    self:check(Methods.shipBudget(leader.id, 100) == nil, "with only its reserve a realm opens no ship order")
+    AccountManager:deposit(account, cost - 1, "test")
+    unfilled.mining = demand.mining * 3
+    upkeep()
+    self:check(count("Miner") == 2, "a ship that would take from the reserve is not bought (%d)", count("Miner"))
+    AccountManager:deposit(account, 1, "test")
+    upkeep()
+    self:check(count("Miner") == 3, "with the reserve left over it is (%d)", count("Miner"))
+    SpawnerSystem.surplusPerMinute = surplus
+    unfilled.mining = 0
+
     board.unfilledValue = realUnfilled
+    self:checkQuietPrice(yard)
     self:checkHullClasses(leader, yard)
     Log.Info("EconomyFleetBuyingTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---The price of a good with no open order goes back to its start price.
+---@param station Entity
+function FleetBuyingTest:checkQuietPrice(station)
+    local Marketplace = EconomySystems.Marketplace
+    local market = station:get(Economy.Marketplace)
+    local item = Items.RawMaterials.IronOre.id
+    local start = Marketplace:getStartPrice(item)
+    market:setMarketPrice(item, 1)
+    market:setLastUpdated(Marketplace.time)
+    Marketplace.time = Marketplace.time + 100 * Marketplace.quietRelaxS
+    Marketplace:updateMarketplace(market)
+    self:check(math.abs(market:getMarketPrice(item) - start) < 1,
+        "a good without orders is back at its start price (%s of %d)", tostring(market:getMarketPrice(item)), start)
 end
 
 ---Every kind's hull is made by a drydock of the shipyard's template; the classes' weights grow with size;

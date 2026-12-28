@@ -21,7 +21,7 @@ local BREAKS = { rock = "crumble", metal = "shards" }
 ---@return number
 function DebrisImpact.damage(cfg, radiusM, speed)
     local mass = cfg.density * 4 / 3 * math.pi * radiusM ^ 3
-    return math.min(cfg.maxDamage, 0.5 * mass * speed * speed / 1e6 * cfg.damagePerMJ)
+    return (math.min(cfg.maxDamage, 0.5 * mass * speed * speed / 1e6 * cfg.damagePerMJ))
 end
 
 ---Where a ship's hull lies toward world point `pos`: what struck it is known by its own middle, on a
@@ -57,7 +57,7 @@ end
 ---@return number absorbed The share the shield took
 function DebrisImpact.strike(ship, damage, pos, spark)
     local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
-    local absorbed, armor, hull = DamageChain.deal(ship, damage)
+    local absorbed, armor, hull = DamageChain.deal(ship, damage, nil, nil, nil, pos)
     pos = absorbed > 0 and ShieldSystem:shellAt(ship, pos) or hullAt(ship, pos)
     if absorbed > 0 then ShieldSystem:hit(ship.id, pos, damage) end
     DamageEvents:report(ship.id, nil, armor + hull)

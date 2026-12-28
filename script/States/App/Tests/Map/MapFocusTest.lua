@@ -35,6 +35,7 @@ local STEP_LIMIT = 1800
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.knowledge = "everything"
+scenario.economyDensity = 1
 MapFocusTest.autostartScenario = scenario
 MapFocusTest.autostartSeed = 19
 

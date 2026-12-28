@@ -139,7 +139,7 @@ local function alternativesText(...)
             end
         end
     end
-    return table.concat(texts, ", ")
+    return (table.concat(texts, ", "))
 end
 
 --- A binding's keyboard and mouse keys as Settings > Controls names them ("N", "Left mouse"), for a

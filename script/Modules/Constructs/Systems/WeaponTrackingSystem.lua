@@ -5,6 +5,7 @@
 ---See AIWeaponSystem.lua header for the owned tick order.
 local FieldMark = require("Shared.Helpers.FieldMark")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+local GunRows = require("Modules.Constructs.Systems.GunRows")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local clearTable = require("table.clear")
@@ -23,20 +24,15 @@ local interceptOut = require("ffi").new("double[5]")
 -- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
 local stepOut = require("ffi").new("double[10]")
 
--- A mount's aim (`AimField`): its inputs and its outputs, refilled for every mount. The indices are
--- the field's `AIM_*` and `OUT_*` (engine/lib/phx/src/physics/aim_field.rs), from 0.
-local AIM_INPUTS, OUT_SIZE = 34, 29
-local aimIn = require("ffi").new("double[?]", AIM_INPUTS)
-local aimOut = require("ffi").new("double[?]", OUT_SIZE)
-local IN_TIME, IN_AMPLITUDE, IN_FREQUENCY, IN_MIN_FACING, IN_TRACK = 0, 1, 2, 3, 4
-local IN_SHOT_SPEED, IN_HORIZON, IN_RANGE, IN_TURN_FLOOR, IN_TURN_LIMIT, IN_DAMPING = 13, 14, 15, 16, 17, 18
-local IN_SPREAD, IN_JITTER, IN_LOCAL_ROT = 19, 20, 21
-local IN_YAW_MIN, IN_YAW_MAX, IN_PITCH_MIN, IN_PITCH_MAX, IN_YAW, IN_PITCH = 25, 26, 27, 28, 29, 30
-local IN_TRAVERSE, IN_TOLERANCE, IN_DT = 31, 32, 33
-local OUT_POINT, OUT_LOCAL, OUT_NORMAL, OUT_TRIANGLE, OUT_ON_SURFACE = 0, 3, 6, 9, 10
-local OUT_TIME, OUT_AIM, OUT_OFFSET, OUT_ANGLES = 11, 12, 15, 18
-local OUT_YAW, OUT_PITCH, OUT_DESIRED_YAW, OUT_DESIRED_PITCH, OUT_RAW_YAW, OUT_RAW_PITCH = 20, 21, 22, 23, 24, 25
-local OUT_AIM_ERROR, OUT_WITHIN_LIMITS, OUT_READY = 26, 27, 28
+-- One battery's entry for the engine, when it is tracked on its own (`WeaponTrackingSystem:update`).
+local alone = GunRows.batteries(1)
+local OUT, IN_TRACK, IN_YAW, IN_PITCH = GunRows.OUT, GunRows.IN.TRACK, GunRows.IN.YAW, GunRows.IN.PITCH
+local OUT_POINT, OUT_LOCAL, OUT_NORMAL = OUT.POINT, OUT.LOCAL, OUT.NORMAL
+local OUT_TRIANGLE, OUT_ON_SURFACE = OUT.TRIANGLE, OUT.ON_SURFACE
+local OUT_TIME, OUT_AIM, OUT_OFFSET, OUT_ANGLES = OUT.TIME, OUT.AIM, OUT.OFFSET, OUT.ANGLES
+local OUT_YAW, OUT_PITCH, OUT_DESIRED_YAW, OUT_DESIRED_PITCH = OUT.YAW, OUT.PITCH, OUT.DESIRED_YAW, OUT.DESIRED_PITCH
+local OUT_RAW_YAW, OUT_RAW_PITCH = OUT.RAW_YAW, OUT.RAW_PITCH
+local OUT_AIM_ERROR, OUT_WITHIN_LIMITS, OUT_READY = OUT.AIM_ERROR, OUT.WITHIN_LIMITS, OUT.READY
 
 -- The target point's drift on its triangle and how far a triangle may face away, when the battery
 -- sets none (`state.targetPointOptions`).
@@ -53,7 +49,7 @@ local scratchParent, scratchMount, scratchAim, scratchRot = Quat(), Quat(), Quat
 -- World positions stay in double precision: in a star system the ships are
 -- millions of units from the origin, where a Vec3f is kilometres off.
 local function copyPosition(value)
-    return Position(value.x, value.y, value.z)
+    return (Position(value.x, value.y, value.z))
 end
 
 -- A body's velocity, written into `out` (zero without one).
@@ -452,7 +448,7 @@ local function manualAimPoint(aim, lead, kind)
     local p = Position(o.x + d.x * depth, o.y + d.y * depth, o.z + d.z * depth)
     if not lead then return p end
     local w = aim.weightOf and aim.weightOf(kind, lead) or 0
-    return Position(p.x + (lead.x - p.x) * w, p.y + (lead.y - p.y) * w, p.z + (lead.z - p.z) * w)
+    return (Position(p.x + (lead.x - p.x) * w, p.y + (lead.y - p.y) * w, p.z + (lead.z - p.z) * w))
 end
 
 ---What a hand-aimed mount fires at: the aim's target, but a beam's only while its line (from `source`
@@ -575,61 +571,134 @@ function WeaponTrackingSystem:updateManual(state, dt)
     state.lastTargetPoint = nil
 end
 
----A mount's inputs to the aim field (`aimIn`, refilled at the next call), but for the time and the target
----point's drift.
----@param turret table
----@param weapon table
----@param trackingConfig table
----@param track table Its target's motion
----@param dt number
----@return ffi.cdata*
-local function aimInputsOf(turret, weapon, trackingConfig, track, dt)
-    local inp = aimIn
-    local p, v, a = track.position, track.velocity, track.acceleration
-    inp[IN_TRACK], inp[IN_TRACK + 1], inp[IN_TRACK + 2] = p.x, p.y, p.z
-    inp[IN_TRACK + 3], inp[IN_TRACK + 4], inp[IN_TRACK + 5] = v.x, v.y, v.z
-    inp[IN_TRACK + 6], inp[IN_TRACK + 7], inp[IN_TRACK + 8] = a.x, a.y, a.z
-    inp[IN_SHOT_SPEED], inp[IN_HORIZON], inp[IN_RANGE] = weapon.effect.speed or 0,
-        trackingConfig.predictionHorizon, weapon.range or 0
-    inp[IN_TURN_FLOOR], inp[IN_TURN_LIMIT], inp[IN_DAMPING] = trackingConfig.turnRateFloor,
-        trackingConfig.turnRateLimit, trackingConfig.predictionDamping
-    local accuracy = weapon.accuracy or EMPTY
-    inp[IN_SPREAD], inp[IN_JITTER] = accuracy.spread or 0, accuracy.trackingJitter or 0
-    local q = turret:getLocalRotation()
-    inp[IN_LOCAL_ROT], inp[IN_LOCAL_ROT + 1], inp[IN_LOCAL_ROT + 2], inp[IN_LOCAL_ROT + 3] = q.x, q.y, q.z, q.w
-    inp[IN_YAW_MIN], inp[IN_YAW_MAX] = turret.yawMin, turret.yawMax
-    inp[IN_PITCH_MIN], inp[IN_PITCH_MAX] = turret.pitchMin, turret.pitchMax
-    inp[IN_YAW], inp[IN_PITCH] = turret.yaw, turret.pitch
-    inp[IN_TRAVERSE] = trackingConfig.traverseRate or turret.traverseRate
-    inp[IN_TOLERANCE] = trackingConfig.aimTolerance or 0.01
-    inp[IN_DT] = dt
-    return inp
+---What each gun of a battery aims at this turn, by its place in `state.turrets`: its weapon, tracking config, target
+---(false: none) and that one's track.
+---@param store table The battery's (`aimStoreOf`)
+---@return table weapons, table configs, table targets, table tracks
+local function aimListsOf(store)
+    if not store.weapons then store.weapons, store.configs, store.targets, store.tracks = {}, {}, {}, {} end
+    return store.weapons, store.configs, store.targets, store.tracks
 end
 
-function WeaponTrackingSystem:update(state, dt)
-    local control = state.control
-    local focusBody = state.weaponTargetBody or state.targetBody
+---Reads what a battery's guns aim at and fills its entry for `AimField.AimGuns`; `update`, after that call, takes the
+---answers. For a battery aimed by hand, and one with nothing to aim at, there is no entry.
+---@param state table The battery
+---@param dt number
+---@param entry ffi.cdata* A `GunBattery`
+---@return boolean filled
+function WeaponTrackingSystem:prepare(state, dt, entry)
     local component = state.weaponTrackingComponent
-    if not control or not component then
+    if not state.control or not component or state.manualAim then return false end
+    -- Multi-target: mounts may carry their own assignments even without a battery-wide focus. The gate passes if ANY
+    -- engagement exists.
+    -- JIT note: `next` instead of a loop that breaks at once; such a loop never compiles on its own, so the
+    -- function's traces keep aborting at it ("leaving loop in root trace").
+    local ownTargets, targetBody = state.mountTargetByMount, state.weaponTargetBody or state.targetBody
+    if not targetBody and not (ownTargets ~= nil and next(ownTargets) ~= nil) then return false end
+
+    component.sampleTime = (component.sampleTime or 0) + dt
+    state.targetPointTime = (state.targetPointTime or 0) + dt
+    state.aimStep = (state.aimStep or 0) + 1
+    local store, rows, turrets = aimStoreOf(state), GunRows.of(state), state.turrets
+    local weapons, configs, targets, tracks = aimListsOf(store)
+    local surfaces, seeds, light = state.mountSurfaces, state.mountTargetPointSeeds, state.lightGuns
+    local trackKeys, seed = state.contactTrackKeys, state.targetPointSeed or 0
+    local count = turrets and #turrets or 0
+    for i = 1, count do
+        local mount, row = turrets[i], rows[i - 1]
+        local turret, mountId = mount.component, mount.mountId
+        local weapon = resolveWeapon(turret)
+        local effect = weapon.effect
+        if not effect then error("ship weapon has no effect definition: " .. tostring(turret.weaponId)) end
+        -- Per-mount target: role groups may engage different contacts. A light gun (`LightGuns`) that chose none
+        -- doesn't take the battery's.
+        local target = ownTargets and ownTargets[mountId] or not (light and light[mountId]) and targetBody or nil
+        row.target, targets[i] = nil, target or false
+        if target then
+            local config = getTrackingConfig(weapon, turret, component)
+            if weapons[i] ~= weapon or configs[i] ~= config then
+                GunRows.setWeapon(row, turret, weapon, config)
+                row.pointOnly = effect.kind == Enums.Weapon.Effect.Beam and 1 or 0
+            end
+            configs[i] = config
+            -- Each mount solves against ITS OWN target's motion track so role
+            -- groups engaging different contacts get correct intercept leads.
+            -- A contact with an entity (`contactTrackKeys`) has the track every battery shares.
+            local key = trackKeys and trackKeys[target]
+            local track = key and self:contactTrack(target, key, config)
+                or self:updateContactTrack(state, target, tostring(target), dt, config)
+            tracks[i] = track
+            -- (A missile in flight, `FieldMark`, has no body for the engine: `update` aims at it.)
+            if not FieldMark.is(target) then
+                row.target, row.surface = target, surfaces and surfaces[mountId] or nil
+                row.pointSeed = seeds and seeds[mountId] or seed
+                local inp, p, v, a = row.inp, track.position, track.velocity, track.acceleration
+                inp[IN_TRACK], inp[IN_TRACK + 1], inp[IN_TRACK + 2] = p.x, p.y, p.z
+                inp[IN_TRACK + 3], inp[IN_TRACK + 4], inp[IN_TRACK + 5] = v.x, v.y, v.z
+                inp[IN_TRACK + 6], inp[IN_TRACK + 7], inp[IN_TRACK + 8] = a.x, a.y, a.z
+                inp[IN_YAW], inp[IN_PITCH] = turret.yaw, turret.pitch
+            end
+        end
+        weapons[i] = weapon
+    end
+
+    -- Every mount takes the battery's target-point stream's next seed, in order (`AimField`).
+    local field = state.aimField
+    if not field then
+        field = AimField.Create()
+        state.aimField = field
+    end
+    local options = state.targetPointOptions or EMPTY
+    entry.guns, entry.count, entry.field = rows, count, field
+    entry.seed, entry.step, entry.time, entry.dt = seed, state.aimStep, state.targetPointTime, dt
+    entry.amplitude = options.motionAmplitude or DEFAULT_POINT_AMPLITUDE
+    entry.frequency = options.motionFrequency or DEFAULT_POINT_FREQUENCY
+    entry.minFacing = options.minFacingDot or DEFAULT_MIN_FACING
+    store.prepared = true
+    return true
+end
+
+---What a gun that can't fire this turn leaves for the firing step: it turns, loads or is out of reach.
+---@param record table The mount's (`mountRecordOf`)
+---@param weapon table
+---@param target RigidBody
+---@param ready boolean
+---@param inRange boolean
+---@return table tracking
+local function waitingOf(record, weapon, target, ready, inRange)
+    local waiting = record.waiting
+    if not waiting then
+        waiting = { waits = true }
+        record.waiting = waiting
+    end
+    waiting.weapon, waiting.targetBody, waiting.ready, waiting.inRange = weapon, target, ready, inRange
+    return waiting
+end
+
+---Each of a battery's guns' aim for this turn (`state.trackingByMount`): of the guns the engine aimed (`prepare`, and
+---`AimField.AimGuns`; both done here for a battery nobody prepared), of its beams and of those that aim at a missile.
+---A gun that shoots, but not this turn, gets no solution, only that it waits.
+---@param state table The battery
+---@param dt number
+function WeaponTrackingSystem:update(state, dt)
+    local component = state.weaponTrackingComponent
+    if not state.control or not component then
         return
     end
     if state.manualAim then return self:updateManual(state, dt) end
 
-    -- Multi-target: mounts may carry their own assignments even without a
-    -- battery-wide focus. The gate passes if ANY engagement exists.
-    -- JIT note: `next` instead of a loop that breaks at once; such a loop never compiles on its own, so the
-    -- function's traces keep aborting at it ("leaving loop in root trace").
-    local hasAssignments = state.mountTargetByMount ~= nil and next(state.mountTargetByMount) ~= nil
-    local targetBody = focusBody
-    if not targetBody and not hasAssignments then
-        local targetKey = nil
-        clearComponent(component, targetKey)
-        local store = aimStoreOf(state)
+    local store = aimStoreOf(state)
+    if not store.prepared then
+        if self:prepare(state, dt, alone[0]) then AimField.AimGuns(alone, 1) end
+    end
+    if not store.prepared then
+        clearComponent(component, nil)
         clearTable(store.tracking)
         clearTable(store.points)
         state.trackingByMount = store.tracking
         state.targetPointByMount = store.points
         state.lastTargetPoint = nil
+        if state.mountsAtRest then return end
         -- Drop per-turret solutions so nothing remains fireable.
         for _, mount in ipairs(state.turrets or {}) do
             mount.component.ready = false
@@ -640,67 +709,55 @@ function WeaponTrackingSystem:update(state, dt)
         return
     end
 
-    component.sampleTime = (component.sampleTime or 0) + dt
-    state.targetPointTime = (state.targetPointTime or 0) + dt
-    state.aimStep = (state.aimStep or 0) + 1
+    store.prepared = false
+    state.mountsAtRest = false
     state.beamSwayBasisByMount = state.beamSwayBasisByMount or {}
 
-    local store = aimStoreOf(state)
     local trackingByMount, targetPointByMount = store.tracking, store.points
     clearTable(trackingByMount)
     clearTable(targetPointByMount)
-    -- Every mount takes the battery's target-point stream's next seed, in order (`AimField`).
-    local field = state.aimField
-    if not field then
-        field = AimField.Create()
-        state.aimField = field
-    end
-    field:beginFrame(state.targetPointSeed or 0)
+    local weapons, configs, targets, tracks = aimListsOf(store)
+    local rows, targetEntities = GunRows.of(state), state.mountTargetEntities
     local beamSwayRng = streamOf(state, "beamSway", state.beamSwaySeed or 0)
-    local pointOptions = state.targetPointOptions or EMPTY
-    local amplitude = pointOptions.motionAmplitude or DEFAULT_POINT_AMPLITUDE
-    local frequency = pointOptions.motionFrequency or DEFAULT_POINT_FREQUENCY
-    local minFacing = pointOptions.minFacingDot or DEFAULT_MIN_FACING
     local time = state.targetPointTime
-    local out = aimOut
     for mountIndex, mount in ipairs(state.turrets or {}) do
         local turret = mount.component
-        local weapon = resolveWeapon(turret)
+        local weapon = weapons[mountIndex]
         local effect = weapon.effect
-        assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
         local isBeam = effect.kind == Enums.Weapon.Effect.Beam
-        -- Per-mount target: role groups may engage different contacts. A light gun (`LightGuns`) that chose none
-        -- doesn't take the battery's.
-        local mountTargetBody = state.mountTargetByMount
-            and state.mountTargetByMount[mount.mountId]
-            or not (state.lightGuns and state.lightGuns[mount.mountId]) and targetBody or nil
+        local mountTargetBody = targets[mountIndex]
         if not mountTargetBody then
             -- Nothing its role engages (another mount's missile, say): it holds, with no solution.
             turret.ready = false
             turret.aimError = math.huge
             goto continue
         end
-        local mountSurface = state.mountSurfaces
-            and state.mountSurfaces[mount.mountId]
-        local pointSeed = state.mountTargetPointSeeds
-            and state.mountTargetPointSeeds[mount.mountId]
-            or state.targetPointSeed or 0
-        local trackingConfig = getTrackingConfig(weapon, turret, component)
-        -- Each mount solves against ITS OWN target's motion track so role
-        -- groups engaging different contacts get correct intercept leads.
-        -- A contact with an entity (`contactTrackKeys`) has the track every battery shares.
-        local mountTrackKey = state.contactTrackKeys and state.contactTrackKeys[mountTargetBody]
-        local mountTrack = mountTrackKey
-            and self:contactTrack(mountTargetBody, mountTrackKey, trackingConfig)
-            or self:updateContactTrack(state, mountTargetBody, tostring(mountTargetBody), dt, trackingConfig)
-
+        local trackingConfig, mountTrack = configs[mountIndex], tracks[mountIndex]
+        local row = rows[mountIndex - 1]
+        local out, kind = row.out, row.kind
+        local marked = FieldMark.is(mountTargetBody)
         local record = mountRecordOf(store, mount.mountId)
+        local targetRecord = targetEntities and targetEntities[mountTargetBody]
+        local targetEntity = targetRecord and targetRecord.entity or nil
+        local shoots = not (isBeam or marked) and kind ~= 0
+        if shoots then
+            turret.yaw, turret.pitch = out[OUT_YAW], out[OUT_PITCH]
+            turret.desiredYaw, turret.desiredPitch = out[OUT_DESIRED_YAW], out[OUT_DESIRED_PITCH]
+            turret.ready, turret.aimError = out[OUT_READY] ~= 0, out[OUT_AIM_ERROR]
+            turret.withinAimLimits = out[OUT_WITHIN_LIMITS] ~= 0
+            local inRange = row.distance <= weapon.range
+            if not (turret.ready and inRange and WeaponSystem:isLoadedAfter(turret, dt)) then
+                local waiting = waitingOf(record, weapon, mountTargetBody, turret.ready, inRange)
+                waiting.targetEntity = targetEntity
+                trackingByMount[mount.mountId] = waiting
+                goto continue
+            end
+        end
+
         local sourcePosition = mount.body:getPos(record.sourcePosition)
-        local kind
         -- A missile in flight (`FieldMark`) has no body for the aim field: its centre is the point, and a
         -- shot's lead is solved here from its track.
         local markLead = nil
-        local marked = FieldMark.is(mountTargetBody)
         if marked then
             local c = mountTargetBody:getPos(scratchPos)
             out[OUT_POINT], out[OUT_POINT + 1], out[OUT_POINT + 2] = c.x, c.y, c.z
@@ -710,15 +767,6 @@ function WeaponTrackingSystem:update(state, dt)
                     ZERO_OFFSET, 1, effect.speed, trackingConfig, weapon.range, self:warmOf(state, mount.mountId),
                     record.lead)
             end
-        elseif isBeam then
-            field:point(mountIndex - 1, sourcePosition, mountTargetBody, mountSurface, pointSeed, time, amplitude,
-                frequency, minFacing, out, OUT_SIZE)
-        else
-            local inp = aimInputsOf(turret, weapon, trackingConfig, mountTrack, dt)
-            inp[IN_TIME], inp[IN_AMPLITUDE], inp[IN_FREQUENCY], inp[IN_MIN_FACING] = time, amplitude, frequency,
-                minFacing
-            kind = field:aim(mountIndex - 1, mount.body, mount.parentBody, mountTargetBody, mountSurface, pointSeed,
-                state.aimStep * 17 + mountIndex, inp, AIM_INPUTS, out, OUT_SIZE)
         end
 
         local targetPoint = record.targetPoint
@@ -783,7 +831,7 @@ function WeaponTrackingSystem:update(state, dt)
             aim = WeaponSystem:aimTurret(turret, sourcePosition, aimPosition, dt, weapon, mountRotation,
                 trackingConfig, aim)
             turnMount(mount, mountRotation, aim.yaw, aim.pitch)
-        elseif not marked and kind ~= 0 then
+        elseif shoots then
             aimPosition.x, aimPosition.y, aimPosition.z = out[OUT_AIM], out[OUT_AIM + 1], out[OUT_AIM + 2]
             local aimOffset, aimAngles = record.aimOffset, record.aimAngles
             aimOffset.x, aimOffset.y, aimOffset.z = out[OUT_OFFSET], out[OUT_OFFSET + 1], out[OUT_OFFSET + 2]
@@ -797,9 +845,6 @@ function WeaponTrackingSystem:update(state, dt)
             aim.rawDesiredYaw, aim.rawDesiredPitch = out[OUT_RAW_YAW], out[OUT_RAW_PITCH]
             aim.aimError, aim.withinLimits = out[OUT_AIM_ERROR], out[OUT_WITHIN_LIMITS] ~= 0
             aim.ready = out[OUT_READY] ~= 0
-            turret.yaw, turret.pitch = aim.yaw, aim.pitch
-            turret.desiredYaw, turret.desiredPitch = aim.desiredYaw, aim.desiredPitch
-            turret.ready, turret.aimError, turret.withinAimLimits = aim.ready, aim.aimError, aim.withinLimits
         else
             solution, aim = nil, nil
             mountTargetBody:getPos(aimPosition)
@@ -815,8 +860,7 @@ function WeaponTrackingSystem:update(state, dt)
         -- Per-mount engagement: LOS/damage validation must use the
         -- contact THIS mount is engaging, not the battery focus.
         tracking.targetBody = mountTargetBody
-        local targetRecord = state.mountTargetEntities and state.mountTargetEntities[mountTargetBody]
-        tracking.targetEntity = targetRecord and targetRecord.entity or nil
+        tracking.targetEntity = targetEntity
         trackingByMount[mount.mountId] = tracking
         ::continue::
     end

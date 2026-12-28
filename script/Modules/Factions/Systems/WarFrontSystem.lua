@@ -209,6 +209,15 @@ function WarFrontSystem:enter(game)
     end
 end
 
+---A gate of the live system was built anew: its front, if it has one, comes out of the new one.
+---@param toward integer The system it leads to
+---@param gate Entity
+function WarFrontSystem:regate(toward, gate)
+    for _, front in ipairs(self.fronts) do
+        if front.toward == toward then front.gate = gate end
+    end
+end
+
 ---Puts a defender on a war footing: its battle group needs no budget, and its war chest pays once.
 ---@param entry SpawnedFaction
 function WarFrontSystem:warFooting(entry)
@@ -233,6 +242,11 @@ local function targetOf(front)
     end
     return best
 end
+
+---What a front's attacker is after (`targetOf`).
+---@param front WarFront
+---@return Entity|nil
+function WarFrontSystem:targetOf(front) return targetOf(front) end
 
 ---The live history, which knows what a live ship stands for.
 local function liveHistory() return require("Modules.Strategy.Systems.LiveHistorySystem") end

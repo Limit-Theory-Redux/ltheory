@@ -1,10 +1,10 @@
 -- The steps of the docked screens testbed before it undocks (`Testbeds/DockedScreens.lua`, whose
 -- methods these become): the test's two ships are ordered in to the shipyard with the Sell tab's own
--- button and sold, at their hull and parts less damage and wear, and never while a ship is away, its
--- cargo doesn't fit the player's hold or the yard can't pay, nor for more than its usual worth when the
--- player drove a price up: the hauler checked to the credit (the credits, the ledger, the fleet, its
--- cargo, its crew and the yard's stock follow), the fighter with Sell and Confirm. The one picked keeps
--- its port from the traders.
+-- button and sold, at their hull and parts less damage (their modules' too) and wear, and never while a
+-- ship is away, its cargo doesn't fit the player's hold or the yard can't pay, nor for more than its
+-- usual worth when the player drove a price up: the hauler checked to the credit (the credits, the
+-- ledger, the fleet, its cargo, its crew and the yard's stock follow), the fighter with Sell and
+-- Confirm. The one picked keeps its port from the traders.
 
 local Registry            = require('Core.ECS.Registry')
 local Economy             = require('Modules.Economy.Components')
@@ -16,6 +16,8 @@ local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local AgentCommands       = require('Modules.Economy.Managers.AgentCommands')
 local MarketplaceSystem   = require('Modules.Economy.Systems.MarketplaceSystem')
 local DockingSystem       = require('Modules.Docking.Systems.DockingSystem')
+local Fitting             = require('Modules.Fitting.Components')
+local ShipFit             = require('Modules.Fitting.ShipFit')
 local PeopleManager       = require('Modules.People.Managers.PeopleManager')
 local ShipPrices          = require('Modules.Spawning.Managers.ShipPrices')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
@@ -48,7 +50,7 @@ local booked = DockedSaleSteps.booked
 ---Clicks a button of the docked screens by its text, in the next frame drawn (one shown dim takes no
 ---click, as ever).
 ---@param title string
-local function click(title)
+function DockedSaleSteps.click(title)
     local button = Style.button
     Style.button = function(text, width, height, look, size)
         local clicked = button(text, width, height, look, size)
@@ -57,6 +59,7 @@ local function click(title)
         return true
     end
 end
+local click = DockedSaleSteps.click
 
 ---Orders the ship picked on the Sell tab in to the yard with the tab's own button.
 ---@param ship Entity
@@ -94,11 +97,26 @@ local function rowOf(ship)
     return nil
 end
 
+---The hauler's modules at half their health take half their price off it, besides what its hull's damage does.
+---@param before ShipSale With its modules whole
+function DockedSaleSteps:checkModuleDamage(before)
+    local halves, modules = {}, 0
+    for _, slot in ipairs(self.hauler:get(Fitting.Slots):getSlots()) do halves[slot.id] = 0.5 end
+    ShipFit.setWear(self.hauler, halves)
+    local sale = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
+    for _, part in ipairs(sale.parts) do modules = modules + (part.type == "weapon" and 0 or part.price) end
+    self:check(before.moduleDamage == 0 and modules > 0 and math.abs(sale.moduleDamage - modules / 2) <= 1
+        and sale.modules == before.modules and sale.price < before.price,
+        "modules at half their health lose half their price")
+    ShipFit.repairModules(self.hauler, 1)
+end
+
 ---A used ship fetches its hull and parts less wear, a damaged one less its damage too, and less than a
 ---new one costs at the same yard.
 function DockedSaleSteps:checkSalePrice()
     local health = self.hauler:get(CoreComponents.Health)
     health:setCurrentHealth(health:getMaxHealth())
+    ShipFit.repairModules(self.hauler, 1)
     local whole = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
     health:setCurrentHealth(health:getMaxHealth() * 0.5)
     local worn = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
@@ -107,6 +125,7 @@ function DockedSaleSteps:checkSalePrice()
         "a ship sells for its hull and parts less wear")
     self:check(math.abs(worn.damage - worn.hull.price / 2) <= 1 and worn.price < whole.price,
         "a ship at half its hull's health loses half its hull's price")
+    self:checkModuleDamage(worn)
     local offer = PlayerShipyard.offerOf(self.yard, "Hauler", true)
     self:check(whole.price < offer.price, "a hauler sells for less than a new one costs")
     local guns = 0

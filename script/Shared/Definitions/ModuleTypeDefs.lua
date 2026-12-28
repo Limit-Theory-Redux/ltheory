@@ -22,7 +22,6 @@ local ModuleTypes = {
         name = "Reactor",
         about = "Makes the ship's power: its output is what every other module draws from.",
         without = "nothing powered works: no engines, shield, sensors or weapons.",
-        planned = true,
         stats = {
             output = { kind = "number", about = "MW it supplies" },
         },

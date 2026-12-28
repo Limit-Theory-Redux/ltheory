@@ -6,6 +6,7 @@
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local FleetsLook = require("UI.HmGui.Views.Gameplay.Docked.FleetsLook")
+local RepairButton = require("UI.HmGui.Views.Gameplay.Docked.RepairButton")
 local ShipName = require("UI.HmGui.Views.Gameplay.Docked.ShipName")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -89,8 +90,8 @@ local function head(ctx, row)
     Style.rule(C.Line)
 end
 
----What it is doing, Resume while it is on a direct order, and Fly this ship while it is docked where
----the player is.
+---What it is doing, Resume while it is on a direct order, its repair while it is docked and damaged, and Fly
+---this ship while it is docked where the player is.
 ---@param ctx DockedContext
 ---@param row PlayerFleetRow
 ---@param state FleetsState
@@ -119,6 +120,7 @@ local function now(ctx, row, state, width)
         PlayerFleet:command({ row.ship }, "resume")
     end
     Gui:endContainer()
+    if RepairButton.has(row.ship) then RepairButton.draw(ctx, row.ship, width - 2 * PAD, 30, 11) end
     if not PlayerShipSwap:blocker(row.ship)
         and Style.button("FLY THIS SHIP", width - 2 * PAD, 30, Style.Button.Selected, 11) then
         local left = PlayerManager:getShip()
@@ -162,7 +164,7 @@ local function orderButton(order, current, can, width)
         Gui:setMargin(6, 6)
     end
     Gui:endContainer()
-    return hover and Style.pressed()
+    return hover and Style.clicked()
 end
 
 ---The standing orders: five buttons and what the current one means. An order the ship lacks the
@@ -215,7 +217,7 @@ local function groups(ctx, row, width)
         local hover = Style.hover()
         FleetsLook.groupDigit(g, on or hover, 34)
         Gui:endContainer()
-        if hover and Style.pressed() and PlayerFleet:setInGroup(row.ship, g, not on) then
+        if hover and Style.clicked() and PlayerFleet:setInGroup(row.ship, g, not on) then
             ctx.notify(string.format("%s: %s group %d.", row.name, on and "out of" or "in", g))
         end
     end
@@ -299,8 +301,12 @@ end
 ---@param w number
 local function holdTile(row, w)
     beginTile("Hold", w)
-    outOf(row.cargoMass, row.cargoCapacity, C.Ink)
-    FleetsLook.bar(row.cargoCapacity > 0 and row.cargoMass / row.cargoCapacity or 0, w - 24, 4, C.Holo)
+    if row.cargoCapacity then
+        outOf(row.cargoMass, row.cargoCapacity, C.Ink)
+    else
+        Style.text("no limit", 18, C.Ink3, F.Number)
+    end
+    FleetsLook.bar(row.cargoCapacity and row.cargoCapacity > 0 and row.cargoMass / row.cargoCapacity or 0, w - 24, 4, C.Holo)
     local what = row.cargoWhat and Items:getDefinition(row.cargoWhat)
     Style.text(what and what.name or "empty", 10, C.Ink3, F.Regular)
     Gui:endContainer()

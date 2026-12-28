@@ -164,6 +164,11 @@ end
 ---@param dt number
 ---@return boolean building
 local function rebuildLost(bay, now, dt)
+    -- One taken out of the scene without the bay knowing no longer counts as out.
+    for i = #bay.out, 1, -1 do
+        local drone = Registry:alive(bay.out[i])
+        if not (drone and drone:get(DroneComponents.Drone)) then table.remove(bay.out, i) end
+    end
     if bay.aboard + #bay.out >= bay.capacity then return false end
     bay.rebuildAt = (bay.rebuildAt or now + bay.rebuildS) + dt * (1 - (bay.on and bay.supply or 0))
     if now >= bay.rebuildAt then bay.aboard, bay.rebuildAt = bay.aboard + 1, nil end
@@ -186,14 +191,19 @@ end
 ---@param bay DroneBayComponent
 ---@param dt number
 function DroneSystem:updateBay(carrier, bay, dt)
-    if not (DroneKinds[bay.kind] or {}).armament then return end
     local now = self.now
     local building = rebuildLost(bay, now, dt)
     if building or bay.building then ShipPower.report(carrier, "drone-bay", building and 1 or 0) end
     bay.building = building
+    if not (DroneKinds[bay.kind] or {}).armament then return end
     if not active(carrier) then
         -- Gone virtual (or lost, or out of the scene): its drones aboard at once, or left alone.
         if #bay.out > 0 and carrier:get(PresenceComponents.Dormant) then self:recallAll(bay) end
+        return
+    end
+    -- A carrier that gave up launches nothing and calls its drones back.
+    if FactionManager:inTruce(carrier.id) then
+        bay.targets, bay.quietSince = {}, -math.huge
         return
     end
     if bay.still or not self:nearCamera(bodyOf(carrier):getPos()) then
@@ -231,12 +241,17 @@ end
 
 ---The style a carrier builds its drones in: its faction's (`HullStyleDefs`), its drone kind's
 ---generation in it, else in the industrial style.
+---@param carrier Entity
+---@return table generation
+---@return Entity|nil faction
 local function generationFor(carrier)
     local faction = FactionManager:factionOf(carrier)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     return HullStyles.generationOf(style, "Drone") or HullStyles.generationOf(HullStyles.styles.Industrial, "Drone"),
         faction
 end
+
+DroneSystem.generationFor = generationFor
 
 ---The design a carrier's drones of a kind are built on, one per faction and kind: its seed and hull config.
 ---@param carrier Entity
@@ -337,7 +352,7 @@ function DroneSystem:launch(carrier, bay)
     end
     drone:add(DroneComponents.Drone({
         carrierId = carrier.id, kind = bay.kind, slot = slot, launchedAt = self.now,
-        handle = construction.shipHandle, battery = battery,
+        handle = construction.shipHandle, battery = battery, team = team,
     }))
     bay.out[#bay.out + 1] = drone.id
     return true
@@ -395,6 +410,27 @@ function DroneSystem:clear()
     self.hulls, self.hullsOf = {}, nil
 end
 
+---Keeps a drone on its carrier's side, which changes when the carrier gives up (its guns rest then) or
+---changes hands.
+---@param drone Entity
+---@param component DroneComponent
+---@param carrier Entity
+---@param held boolean Whether its carrier is under truce
+function DroneSystem:side(drone, component, carrier, held)
+    local team = teamOfDrones(carrier)
+    if not team or team == component.team then return end
+    component.team = team
+    if component.battery then
+        component.battery.team = team
+        component.battery:setAIActive(not held)
+    end
+    local targetable = drone:get(ConstructComponents.Targetable)
+    if targetable then targetable:setTeam(team) end
+    local faction, member = FactionManager:factionOf(carrier), drone:get(Factions.FactionMembership)
+    if member then drone:remove(Factions.FactionMembership) end
+    if faction then drone:add(Factions.FactionMembership(faction.id)) end
+end
+
 ---@param drone Entity
 ---@param component DroneComponent
 function DroneSystem:updateDrone(drone, component)
@@ -414,6 +450,8 @@ function DroneSystem:updateDrone(drone, component)
     local carrier = Registry:alive(component.carrierId)
     local bay = carrier and active(carrier) and carrier:get(DroneComponents.DroneBay)
     local pos = body:getPos()
+    local held = carrier ~= nil and FactionManager:inTruce(carrier.id)
+    if carrier then self:side(drone, component, carrier, held) end
 
     -- What to engage: its pick among the bay's targets (by its slot), else, carrier lost, its own.
     local target = Registry:alive(component.targetId)
@@ -430,7 +468,8 @@ function DroneSystem:updateDrone(drone, component)
             target = Registry:alive(bay.targets[component.slot % #bay.targets + 1])
             if target and destroyed(target) then target = nil end
         end
-        if not target and bay.quietSince and now - bay.quietSince >= bay.quietS then
+        if held then target = nil end
+        if held or not target and bay.quietSince and now - bay.quietSince >= bay.quietS then
             component.state = "return"
         elseif target then
             component.state = "engage"

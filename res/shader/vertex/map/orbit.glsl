@@ -60,7 +60,7 @@ void main() {
   // The dash pattern runs on along the curve: its length on screen, about (round the circle, or the
   // line's).
   vec3 vc = (mapView * vec4(centre, 1.0)).xyz;
-  float radiusPx = cr.w * mapProj[1][1] * 0.5 * mapScreen.y / max(-vc.z, 1e-12);
+  float radiusPx = cr.w * mapProj[1][1] * 0.5 * mapScreen.y / max(-vc.z, 1e-20);
   float along0 = (straight ? vertex_position.x * 2.0 : a0) * radiusPx;
   float t = vertex_uv.x;
   vec4 position;

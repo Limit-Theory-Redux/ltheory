@@ -26,6 +26,9 @@ A kind without an armament (`Builder`, the industry ship's) never launches: its 
 ([construction](construction.md#work)), which is counted, and drawn near the camera without bodies.
 All drones aboard build, the strike drones too.
 
+A worn bay has room for fewer drones ([Wear and repair](fitting.md#wear-and-repair)): those it can't hold any
+more are lost. Once it is mended it builds them again, as it does the ones lost in a fight.
+
 ## Behaviour
 
 - **Bay**: every second (staggered per carrier) the bay scans the targets once
@@ -43,6 +46,14 @@ All drones aboard build, the strike drones too.
 - **Loss**: a destroyed drone breaks up (the death effects of
   `WeaponCombatSystem`) and is taken away a second later. A lost carrier leaves
   its drones to finish their fight; then they go dark.
+- **Surrender and jumps**: a carrier that gives up launches nothing and calls its
+  drones back, their guns at rest; taken over, they are its new owner's. A jump
+  takes the drones that are out aboard.
+
+## Strength
+
+A carrier's drones count in what it brings to a fight (`BattleSystem.dronesOf`):
+the guns of those aboard and out, and their hulls, which draw fire off it.
 
 ## Scale
 

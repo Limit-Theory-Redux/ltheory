@@ -9,6 +9,8 @@
 //! `point` (the point alone, for a weapon the caller aims itself). Every mount takes the stream's
 //! next seed, in that order, whichever it calls.
 //!
+//! `gun_batteries.rs` aims the guns of many batteries in one call, by the same steps.
+//!
 //! The arithmetic follows the script code it replaces step by step, in the same precision (vertex,
 //! normal and quaternion components are `f32`, sums in `f64`), so a seed picks the same triangle
 //! and the same point.
@@ -119,6 +121,44 @@ struct Slot {
     seed: u64,
     view: Option<Vec3>,
     warm: f64,
+}
+
+/// What aiming reads of a target's body.
+#[derive(Clone, Copy)]
+pub(super) struct TargetState {
+    position: DVec3,
+    rotation: Quat,
+    scale: f32,
+    spin: Vec3,
+}
+
+impl TargetState {
+    pub(super) fn of(body: &RigidBody) -> Self {
+        Self {
+            position: body.get_position().v,
+            rotation: body.get_rotation(),
+            scale: body.get_scale(),
+            spin: body.get_angular_velocity(),
+        }
+    }
+}
+
+/// What aiming reads of a mount: where it is, how fast it goes, and its parent's rotation.
+#[derive(Clone, Copy)]
+pub(super) struct MountState {
+    pub(super) source: DVec3,
+    velocity: Vec3,
+    parent: Option<Quat>,
+}
+
+impl MountState {
+    pub(super) fn of(mount: &RigidBody, parent: Option<&RigidBody>) -> Self {
+        Self {
+            source: mount.get_position().v,
+            velocity: mount.get_velocity(),
+            parent: parent.map(RigidBody::get_rotation),
+        }
+    }
 }
 
 /// One battery's mounts: their picks and intercept times, and the target-point stream.
@@ -347,11 +387,11 @@ impl AimField {
     /// The point on `target` a mount at `source` aims at (see `point`), into `out`. Takes the
     /// stream's next seed.
     #[allow(clippy::too_many_arguments)]
-    fn place(
+    pub(super) fn place(
         &mut self,
         slot: u32,
         source: DVec3,
-        target: &RigidBody,
+        target: &TargetState,
         surface: Option<&TargetSurface>,
         point_seed: u64,
         time: f64,
@@ -361,14 +401,14 @@ impl AimField {
         out: &mut [f64],
     ) {
         let seed = self.stream.get64().wrapping_add(point_seed % 1000);
-        let centre = target.get_position().v;
+        let centre = target.position;
         out[OUT_POINT..OUT_POINT + 3].copy_from_slice(&centre.to_array());
         out[OUT_LOCAL..OUT_ON_SURFACE + 1].fill(0.0);
         let Some(surface) = surface.filter(|s| !s.triangles.is_empty()) else {
             return;
         };
         // The view (target to source) in the target's own axes, which its normals are in.
-        let q = components(&target.get_rotation());
+        let q = components(&target.rotation);
         let to_source = source - centre;
         let length = to_source.length();
         let view =
@@ -397,7 +437,7 @@ impl AimField {
         });
 
         let local = surface.point(&pick, time, amplitude, frequency);
-        let scale = target.get_scale() as f64;
+        let scale = target.scale as f64;
         let world = centre + rotate(q, as_f64(local) * scale);
         let triangle = &surface.triangles[pick.triangle];
         out[OUT_POINT..OUT_POINT + 3].copy_from_slice(&world.to_array());
@@ -454,7 +494,15 @@ impl AimField {
             return;
         }
         self.place(
-            slot, source.v, target, surface, point_seed, time, amplitude, frequency, min_facing,
+            slot,
+            source.v,
+            &TargetState::of(target),
+            surface,
+            point_seed,
+            time,
+            amplitude,
+            frequency,
+            min_facing,
             out,
         );
     }
@@ -483,7 +531,41 @@ impl AimField {
         if inp.len() < AIM_INPUTS || out.len() < OUT_SIZE {
             return INTERCEPT_NONE;
         }
-        let source = mount.get_position().v;
+        let from = MountState::of(mount, parent);
+        let target = TargetState::of(target);
+        let (kind, rotation) = self.aim_from(
+            slot,
+            &from,
+            &target,
+            surface,
+            point_seed,
+            accuracy_seed,
+            inp,
+            out,
+        );
+        if let Some(mut rotation) = rotation {
+            mount.set_rotation(&mut rotation);
+        }
+        kind
+    }
+}
+
+impl AimField {
+    /// `aim` from what was read of the bodies: the intercept's kind, and the rotation the mount's body
+    /// takes. `inp` and `out` are of full length.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn aim_from(
+        &mut self,
+        slot: u32,
+        mount: &MountState,
+        target: &TargetState,
+        surface: Option<&TargetSurface>,
+        point_seed: u64,
+        accuracy_seed: u64,
+        inp: &[f64],
+        out: &mut [f64],
+    ) -> (u32, Option<Quat>) {
+        let source = mount.source;
         self.place(
             slot,
             source,
@@ -498,7 +580,7 @@ impl AimField {
         );
         let speed = inp[AIM_SHOT_SPEED];
         if speed <= ROOT_EPSILON {
-            return INTERCEPT_NONE;
+            return (INTERCEPT_NONE, None);
         }
 
         // The intercept: the aimed point off the target's centre, in world axes.
@@ -507,9 +589,8 @@ impl AimField {
             out[OUT_LOCAL + 1] as f32,
             out[OUT_LOCAL + 2] as f32,
         );
-        let offset = target.get_rotation().0 * (local * target.get_scale());
-        let spin = target.get_angular_velocity();
-        let velocity = mount.get_velocity();
+        let offset = target.rotation.0 * (local * target.scale);
+        let (spin, velocity) = (target.spin, mount.velocity);
         let track = &inp[AIM_TRACK..AIM_TRACK + 9];
         let warm = self.slot(slot).warm;
         let mut solved = [0.0; 5];
@@ -545,7 +626,7 @@ impl AimField {
             &mut solved,
         );
         if kind == INTERCEPT_NONE {
-            return kind;
+            return (kind, None);
         }
         self.slot(slot).warm = solved[4];
         out[OUT_TIME] = solved[0];
@@ -593,8 +674,8 @@ impl AimField {
             inp[AIM_LOCAL_ROT + 2] as f32,
             inp[AIM_LOCAL_ROT + 3] as f32,
         );
-        let base = match parent {
-            Some(parent) => parent.get_rotation().mul(&local_rot),
+        let base = match mount.parent {
+            Some(parent) => parent.mul(&local_rot),
             None => Quat::identity().mul(&local_rot),
         };
         let d = rotate(conjugate(components(&base)), aim - source);
@@ -626,18 +707,17 @@ impl AimField {
         out[OUT_WITHIN_LIMITS] = within as u32 as f64;
         out[OUT_READY] = ready as u32 as f64;
 
-        let mut rotation = base.mul(&Quat::from_euler(yaw as f32, pitch as f32, 0.0));
-        mount.set_rotation(&mut rotation);
-        kind
+        let rotation = base.mul(&Quat::from_euler(yaw as f32, pitch as f32, 0.0));
+        (kind, Some(rotation))
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// A unit cube's six faces, two triangles each, wound outward.
-    fn cube() -> TargetSurface {
+    pub(in crate::physics) fn cube() -> TargetSurface {
         let v: Vec<Vec3> = (0..8)
             .map(|i| {
                 Vec3::new(

@@ -168,12 +168,18 @@ function FireSystem:ignite(hull, untilTime, opts)
     return lit
 end
 
+---@private
+function FireSystem:makeDrawer()
+    self.drawer = Entity.Create("Fires",
+        Rendering.Render(function(_, blendMode) render(self.fires, blendMode) end, { BlendMode.Alpha }))
+end
+
 ---Keeps every fire on its hull (as it moves and turns) and lets it die down; a fire whose hull is
 ---gone, or whose time is up, goes out.
 function FireSystem:onPreRender()
     if #self.fires == 0 then return end
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
-        self.drawer = Entity.Create("Fires", Rendering.Render(function(_, blendMode) render(self.fires, blendMode) end))
+        self:makeDrawer()
     end
     local now = SimClock:now()
     local kept = {}

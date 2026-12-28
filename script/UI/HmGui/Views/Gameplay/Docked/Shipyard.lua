@@ -1,10 +1,10 @@
--- The Shipyard screen of the docked station screens, in two tabs. New ships: the ships the station
--- sells the player, side by side (`ShipyardCard`), each ready to fly on the design the player's next
--- ship of its kind is built on, its price its hull's and its parts'; over them, the yard's hulls in
--- stock (a way to a Build ship project when it has none) and the player's credits. Buy asks once; the
--- bought ship joins the player's fleet, selected on the Fleets screen. Sell yours, at a shipyard: the
--- player's ships and what the yard pays for each (`ShipyardSell`). Data: `PlayerShipyard`,
--- `PlayerShipSales` (doc/script/player.md).
+-- The Shipyard screen of the docked station screens, in tabs. Light ships, escort ships and warships
+-- (`PlayerShipyard.Shelves`): the ships the station sells the player, side by side (`ShipyardCard`), each
+-- ready to fly on the design the player's next ship of its kind is built on, its price its hull's and its
+-- parts', or locked with the standing it takes; over them, the yard's hulls in stock for them (a way to a
+-- Build ship project when it has none) and the player's credits. Buy asks once; the bought ship joins the
+-- player's fleet, selected on the Fleets screen. Sell yours, at a shipyard: the player's ships and what the
+-- yard pays for each (`ShipyardSell`). Data: `PlayerShipyard`, `PlayerShipSales` (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local ShipyardCard = require("UI.HmGui.Views.Gameplay.Docked.ShipyardCard")
@@ -23,14 +23,21 @@ local Shipyard = {}
 
 local SPACING = 16
 
-local TABS = { { "new", "NEW SHIPS" }, { "sell", "SELL YOURS" } }
+-- The tabs: the shelves, and at a shipyard the player's own ships.
+local SHELVES, TABS = {}, {}
+for i, shelf in ipairs(PlayerShipyard.Shelves) do
+    SHELVES[i] = { shelf.id, shelf.name }
+    TABS[i] = SHELVES[i]
+end
+TABS[#TABS + 1] = { "sell", "SELL YOURS" }
 
--- The tab shown, and the kind whose Buy waits for a Confirm.
+-- The tab shown (a shelf's id, or "sell"), and the kind whose Buy waits for a Confirm.
 local state = { tab = "new", asking = nil }
 local clock = nil
 
 -- What the player is told when a sale fails, by `PlayerShipyard:buy`'s reason.
 local FAILED = {
+    trust = "The realm doesn't sell you this ship yet.",
     design = "Its design is still being drawn up.",
     stock = "The yard has no hull in stock.",
     credits = "Not enough credits.",
@@ -51,11 +58,23 @@ local function scaleOf(offers)
     return { most = most, yours = yours }
 end
 
+---The hulls on hand for the ships offered, each class counted once; nil when they come from afar.
+---@param offers ShipOffer[]
+---@return integer|nil
+local function stockOf(offers)
+    local stock, seen = nil, {}
+    for _, offer in ipairs(offers) do
+        local id = PlayerShipyard.hullItemOf(offer.kind).id
+        if offer.stock and not seen[id] then seen[id], stock = true, (stock or 0) + offer.stock end
+    end
+    return stock
+end
+
 ---The line over the cards: the hulls in stock (with a way to a Build ship project when there are
 ---none), how a ship is priced, and the player's credits.
 ---@param offers ShipOffer[]
 local function stockLine(offers)
-    local stock = offers[1].stock
+    local stock = stockOf(offers)
     Gui:beginHorizontalContainer()
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setSpacing(12)
@@ -114,7 +133,7 @@ local function cards(ctx, offers)
     Gui:endContainer()
 end
 
----The screen's head: its title, and at a shipyard its tabs.
+---The screen's head: its title and its tabs.
 ---@param tab string The tab shown
 ---@param buys boolean Whether the station buys the player's ships
 local function head(tab, buys)
@@ -122,7 +141,7 @@ local function head(tab, buys)
     Gui:setSpacing(16)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.text("SHIPYARD", 22, C.Ink, F.Semibold)
-    local picked = buys and Style.segmented(TABS, tab, 130)
+    local picked = Style.segmented(buys and TABS or SHELVES, tab, 130)
     if picked then state.tab, state.asking = picked, nil end
     Style.text(tab == "sell" and "what the yard pays for a ship of yours docked here"
         or "ships for sale, crewed and working for you", 13, C.Ink3, F.Regular)
@@ -134,17 +153,17 @@ end
 function Shipyard.draw(ctx)
     clock = clock or TimeStamp.Now()
     local buys = PlayerShipSales.buysAt(ctx.station)
-    local tab = buys and state.tab or "new"
+    local tab = (buys or state.tab ~= "sell") and state.tab or "new"
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(14)
     head(tab, buys)
-    local offers = tab == "new" and PlayerShipyard:offers(ctx.station) or {}
+    local offers = tab ~= "sell" and PlayerShipyard:offers(ctx.station, tab) or {}
     if tab == "sell" then
         ShipyardSell.draw(ctx, clock:getElapsed())
     elseif #offers == 0 then
-        Style.wrapped("This station builds no ships. A shipyard sells haulers, miners and fighters when it has "
-            .. "a hull in stock.", 14, C.Ink2, F.Regular, 700)
+        Style.wrapped("This station builds no ships. A shipyard sells haulers, miners, fighters and warships when "
+            .. "it has a hull in stock.", 14, C.Ink2, F.Regular, 700)
         Style.fill()
     else
         stockLine(offers)

@@ -126,6 +126,7 @@ Config.game = {
     battles = {
         tickS       = 2,
         lookPerFrame = 60, -- ships looked at a frame, so that a system full of them causes no hitch
+        newPerFrame = 8,   -- of those, at most about this many new to a fight, whose weapons are added up then
         minShips    = 10, -- armed ships in a fight that make it a battle, `minSide` of them on each side
         minSide     = 3,
         engageM     = 50e3, -- m: ships within this of the enemy they are after are in the fight
@@ -162,6 +163,7 @@ Config.game = {
         fightM        = 30e3, -- m: enemies this near the fleet are in its fight
         wingSize      = 8,
         crewLearns    = 0.5,  -- of the experience its captain has from a ship destroyed, the rest of the crew's
+        betterBy      = 1.1,  -- times as good for the post one must be to take it from who has it
         -- Odds are a fight's balance (`CombatPower.balance`, 0.5: even).
         acceptOdds    = 0.58, -- that they attack at
         quitOdds      = 0.18, -- under which they withdraw
@@ -193,6 +195,27 @@ Config.game = {
         berthOffM    = 4e3,
         groupGapM    = 6e3,  -- m between two groups at one base
         gapRadii     = 0.5,  -- of each hull's radius left free on either side of it
+    },
+
+    -- Captains in a realm's service, the player among them (Modules/Factions/Managers/Commissions.lua).
+    commissions = {
+        tickS       = 5,    -- between looks at what is owed, who is promoted and who gets orders
+        standing    = "Friendly", -- the player's with the realm, to be taken on
+        wingAt      = 10,   -- experience of war for the lead of a wing, with `wingTrust` of the realm's trust
+        wingTrust   = 0.5,
+        wing        = { { kind = "Fighter", count = 3 } },
+        squadronAt  = 20,   -- experience of war for a squadron (`BattleGroupDefs.Squadron`) in the wing's place
+        admiralAt   = 30,   -- experience of war for the player to lead the fleet, if they are the best for it
+        pay         = { Pilot = 500, WingLeader = 1000, Admiral = 2000 }, -- cr for an order carried out
+        killShare   = 0.1,  -- of an enemy ship's worth (`HunterWaveDefs.worthOf`), to who destroyed it
+        orderS      = 1800, -- s an order may take
+        restS       = 120,  -- s between an order done and the next
+        reachM      = 20e3, -- m from where an order sends them that they are there
+        leaveM      = 60e3, -- m past which they have left it
+        guardS      = 240,  -- s they stay where they are sent, unless what they fight is gone before
+        signUpS     = 600,  -- s between independent captains who take service for a war, `perRealm` at most
+        perRealm    = 2,
+        signUpBold  = 0.5,  -- the aggression it takes
     },
 
     -- The history's leaders and officers in the live game (Modules/Factions/Systems/OfficerSystem.lua).
@@ -257,6 +280,76 @@ Config.game = {
         scanConeDeg = 40, -- round the nose
     },
 
+    -- Realms that settle systems while the game runs, and the player's own expeditions (`ExpeditionSystem`)
+    expeditions = {
+        lookS = 600, everyS = 144000,   -- how often a leader looks, and how long until its next one at least (seconds)
+        -- An expedition of difficulty 1 with new gates costs this, `parts` stations' worth in the history
+        price = 215000, parts = 4, fundMost = 3,
+        incomePerHour = 5500,           -- what a realm saves for it a system it holds stations in
+        -- How far beyond its era's reach a realm dares: by the end of the history every way within it is open
+        stretch = 1.5,
+        underWay = 0.85,                -- with this share of the money the realm is at it as the game begins
+        ship = "ExpeditionShip", guardKind = "Fighter", guards = 2, standM = 4000, guardM = 400,
+        -- The charge: this times the way's difficulty, within limits (seconds)
+        chargeS = 600, chargeLeastS = 300, chargeMostS = 1800, lateS = 900,
+        outpostS = 1200, gateS = 2400,  -- what building takes at the far end
+        -- What can go wrong: scattered (and the time to gather, or how far off a ship comes out), a damaged drive (the
+        -- time its repair takes, or how much longer it charges until it docks), cargo lost
+        scattered = 0.3, gatherS = 600, scatterM = 400000,
+        damaged = 0.2, repairS = 900, damagedCharge = 1.5,
+        lostMost = 0.25,
+        homeS = 600,                    -- the slow jump to a working gate's beacon
+    },
+
+    -- What a derelict gate takes to work again, at both ends (`GateMendSystem`): about a third of a new pair's worth
+    mendGate = {
+        reachM = 3000,  -- how near a ship has to be to give it goods
+        edgeM  = 120000, -- how near the place at the system's edge, where no gate stands yet
+        newX   = 10 / 3, -- a new pair takes this many times the goods
+        buildS = 2400,   -- how long a new pair is built once its goods are there; a derelict one as much less
+        goods  = { { "RefinedMaterials", "Steel", 160 }, { "RefinedMaterials", "Copper", 120 },
+            { "Data", "InfolyticChip", 90 }, { "Equipment", "ShipComputer", 10 },
+            { "Miscellaneous", "EnergyCell", 180 } },
+    },
+
+    -- The wormholes that open by themselves for a while (`PassingWormholeSystem`), in the system the player is in
+    passingWormholes = {
+        everyS    = 10800,          -- one opens about this often (seconds)
+        leastS    = 900,            -- and never sooner than this after the last one closed
+        jumps     = { 4, 14 },      -- how many links away the system it leads to is, always in another cluster
+        wildShare = 0.5,            -- how often that is one nobody lives in
+        lifeS     = { 2100, 3300 }, -- how long it stands open (seconds)
+        warnS     = { 600, 180, 60 }, -- the time left the player is warned at
+        findShare = 0.5,            -- how often the realm that holds the system learns from it, and what that is worth
+        findWorth = 2,              -- against a stable wormhole
+        lookRadii = 12,             -- how near a ship has a good look at it (its radii)
+    },
+
+    -- A wormhole a ship opens by itself (`WormholeDriveSystem`), to a system next door.
+    wormholeDrive = {
+        chargeS    = 180,   -- seconds it charges, for each jump again
+        gatherS    = 60,    -- the last of them, in which it shows
+        -- Damage to the hull of this share of its whole strength empties a full charge; what a shield takes counts
+        -- `travelDrive.shieldHitShare` of that. More than of the travel drive's: it charges 36 times as long
+        hitShare   = 0.25,
+        -- None opens nearer than this to a station's hull (metres), nor within so many radii of a planet's, a moon's or
+        -- a star's surface; at either end
+        stationM   = 30000,
+        bodyRadii  = 3,
+        fleetM     = 30000, -- how near the ships of its wing have to be to go through with it (metres)
+        -- They go in groups of so many, so far apart (seconds), for so long at most, then the ship itself
+        group      = 3,
+        groupGapS  = 0.5,
+        fleetS     = 12,
+        lingerS    = 3,     -- how long it stands open after the last one
+        giveUpS    = 60,    -- how long it waits for its own ship, which may have flown past it
+        -- At the far end: how long the gas gathers before others come out, how long it stands open at least, and how
+        -- far beside the gate to the same system it opens (metres)
+        exitGatherS = 20,
+        exitOpenS   = 12,
+        exitAsideM  = 60000,
+    },
+
     travelDrive = {
         chargeRequired  = 5.0,     -- seconds the drive charges, in every ship
         -- Hits knock charge out of a drive that charges or runs (`TravelDriveSystem:onHit`): damage to the hull of this
@@ -310,13 +403,16 @@ Config.game = {
         -- Crews are paid a share of what their post earns, and spend their savings at the system's
         -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
         wages = false,
+        -- How old a person is who enters the world grown up, in the history's years (`PeopleManager:bornFor`).
+        grown = { youngest = 22, oldest = 45 },
         -- The chance of each person aboard to die with their ship or station; the others are free for a new
         -- post (`CrewSystem`).
         deathChance = 0.5,
     },
 
-    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
-    -- (`lasers[1]`) up; the player buys the others at a station (`PlayerMining:fit`, credits). Each:
+    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one a ship is lent
+    -- (`lasers[1]`) up. A module of each is sold at the stations (`PlayerRefit`) for its `price` in
+    -- credits, or, at 0, for what a part of its type and size costs (`ShipPrices.modulePrice`). Each:
     -- how far it reaches, how many units of ore a second it takes on a rock's vein, and its
     -- capacitor, which empties in `burnS` of firing and, once empty, refills in `rechargeS` before the
     -- laser fires again. Off a vein it takes `veinFloor` of that rate; it takes the whole rate within
@@ -366,6 +462,20 @@ Config.game = {
         holdCapacity = 120,
         -- Hull radii off a station's surface within which the dock key works.
         dockRangeRadii = 6,
+    },
+
+    -- The player's death, and who they go on as (`Succession`).
+    succession = {
+        -- Seconds of watching before the choice comes, and the most names in it.
+        watchS = 6, choices = 3,
+        -- Credits anyone starts over with at least; in the guided start the first time as many as a new game has.
+        leastCredits = 2500,
+        -- The share of the standing with each realm, good or bad, that an own captain or an heir keeps.
+        standingKept = 0.5,
+        -- The kinds a free captain is offered with.
+        freeKinds = { "Hauler", "Miner" },
+        -- Seconds the picture takes to go dark on a choice; it comes back as a new game's does.
+        darkenS = 0.6,
     },
 
     -- Saves (`Core/Save`, `States/GameSave`): an autosave every this many minutes of play, into the

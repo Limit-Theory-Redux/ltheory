@@ -1,7 +1,7 @@
 -- Intel the player can sell or follow (doc/script/intel.md): what a piece is worth to a faction, how it
 -- loses its value, how sightings are told apart, and how often a wreck holds a black box.
 
----@alias IntelWhat "loss"|"fleet"|"battle"|"station"
+---@alias IntelWhat "loss"|"fleet"|"battle"|"station"|"wormhole"
 ---@alias IntelHow "box"|"log"|"sighting"
 
 local IntelDefs = {}
@@ -12,14 +12,15 @@ IntelDefs.BoxChance = 0.5
 ---The seconds in which a piece loses half its value, by what it is about: a fleet has flown on in
 ---minutes, a station stays where it is.
 ---@type table<IntelWhat, number>
-IntelDefs.HalfLifeS = { fleet = 600, battle = 1800, loss = 7200, station = 14400 }
+IntelDefs.HalfLifeS = { fleet = 600, battle = 1800, loss = 7200, station = 14400, wormhole = 1800 }
 
 ---Below this share of its value a sighting is old news and is forgotten.
 IntelDefs.Forgotten = 0.05
 
 ---What a piece is worth before anyone's interest in it: these shares of the start prices of the hulls and
----the cargo it tells of, at least `least`; a station's place a flat price.
-IntelDefs.Worth = { hulls = 0.06, cargo = 0.08, least = 100, station = 400 }
+---the cargo it tells of, at least `least`; a station's place, and a wormhole's while it is open, a flat price.
+IntelDefs.Worth = { hulls = 0.06, cargo = 0.08, least = 100, station = 400,
+    wormhole = 2500 }
 
 ---How rare a piece is, by how it was learned: a black box is the one original, a wreck's log can be read
 ---by whoever flies by. A log from the history (`history`) is rarer than either.

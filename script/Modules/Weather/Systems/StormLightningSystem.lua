@@ -420,7 +420,8 @@ end
 ---Keeps the render entity that draws them.
 function StormLightningSystem:onPreRender()
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    self.drawer = Entity.Create("StormLightning", Rendering.Render(function(_, blendMode) render(self, blendMode) end))
+    self.drawer = Entity.Create("StormLightning",
+        Rendering.Render(function(_, blendMode) render(self, blendMode) end, { BlendMode.Additive }))
 end
 
 return StormLightningSystem()

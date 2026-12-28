@@ -188,7 +188,7 @@ function ExposureManager:liftMax()
     if self.asSpace then return cfg.spaceEvMax end
     local t = Math.Clamp((self.groundMetered - cfg.groundLo) / (cfg.groundHi - cfg.groundLo), 0, 1)
     -- (past the clamps by the margin the adapted level has)
-    return Math.Lerp(cfg.spaceEvMax, math.max(cfg.evMax, cfg.nightHi) + 1, t)
+    return (Math.Lerp(cfg.spaceEvMax, math.max(cfg.evMax, cfg.nightHi) + 1, t))
 end
 
 ---Meters how much of the view is white ground, for this frame's `update`: called while the G-buffer still holds the

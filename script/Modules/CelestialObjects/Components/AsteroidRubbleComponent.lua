@@ -36,6 +36,11 @@ local AsteroidRubbleComponent = Subclass("AsteroidRubbleComponent", Component, f
     self.pocket = nil      ---@type AsteroidPocket|nil the pocket the ship is in
     self.rocks = {}        ---@type AsteroidRubbleRock[] the rocks seen round the ship
     self.live = {}         ---@type table<integer, AsteroidRubbleRock> the same, by key
+    self.big = {}          ---@type table[] the big rocks nearest the ship (`AsteroidFieldSystem:nearestRocks`)
+    self.bigCount = 0
+    self.bigAt = -math.huge -- when they are looked for again (simulated seconds)
+    -- Those that hit the ship, and when they last did
+    self.bigHits = setmetatable({}, { __mode = "k" }) ---@type table<table, { radius: number, hitAt: number }>
     self.dirty = false     -- the rocks seen changed: the data texture and draw lists are rebuilt
     self.cellX, self.cellY, self.cellZ = nil, nil, nil -- the ship's lattice cell at the last rebuild
     self.anchor = { 0, 0, 0 } -- field-relative point the drawn centres are relative to

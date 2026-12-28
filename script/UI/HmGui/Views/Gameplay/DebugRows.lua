@@ -487,7 +487,7 @@ DebugRows.me = {
         function(on) DevSwitches.fullPower = on end, "The weapons of the ship you fly never run out of energy, and "
         .. "its travel drive charges at once, until you switch this off or leave the game."),
     button("Repair my ship", "Repair", saying(function() return DevCheats.repair(myShip()) end),
-        "Fills its hull, armor and shield.", function() return DevCheats.hasHull(myShip()) end),
+        "Mends its modules and fills its hull, armor and shield.", function() return DevCheats.hasHull(myShip()) end),
     choice("Credits", me, "money", MONEY_NAMES, "How many to add."),
     button("Add the credits", "Add", saying(function() return DevCheats.addMoney(MONEY[me.money]) end),
         "Puts them on your account."),
@@ -511,7 +511,7 @@ DebugRows.me = {
 
     section("My target"),
     button("Repair the target", "Repair", saying(function() return DevCheats.repair(target()) end),
-        onTarget("Fills the hull, armor and shield of %s."), hasTarget),
+        onTarget("Mends the modules of %s and fills its hull, armor and shield."), hasTarget),
     button("Damage the target", "Damage", saying(function() return DevCheats.damage(target(), 0.25) end),
         onTarget("Takes a quarter of all %s can take, through its shield and armor as a hit does."), hasTarget),
     button("Destroy the target", "Destroy", saying(function() return DevCheats.damage(target(), 2) end),

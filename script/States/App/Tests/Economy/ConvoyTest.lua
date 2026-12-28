@@ -3,7 +3,7 @@
 -- history moves its stock, price and credits, and no more than it has of either; a cargo plan keeps to what
 -- is offered, wanted, carried and paid for, and its shares give each ship one station; a convoy's record
 -- flies out, sells, loads for the way home and ends there with the credits and goods it had, none made
--- and none lost; with its gate gone, the ships that crossed go on; the convoys are saved and loaded as they
+-- and none lost, and its end is told; with its gate gone, the ships that crossed go on; the convoys are saved and loaded as they
 -- were; a captain's escort job lasts as long as the contract a convoy posts; a faction's leader sends a convoy
 -- where it pays, by their character and what their faction needs; and a marauder chief goes for one by its
 -- cargo, the odds and theirs. Logs each failed check and ends with a failure exit code.
@@ -17,6 +17,7 @@ local Convoys = require("Modules.Convoys.Components")
 local Economy = require("Modules.Economy.Components")
 local ConvoyConfig = require("Config.Economy.ConvoyConfig")
 local SaveGame = require("Core.Save.SaveGame")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 local SaveTypes = require("Core.Save.SaveTypes")
 local CivMarket = require("Shared.History.Civ.MarketProcess")
 local TradeGoods = require("Shared.Definitions.TradeGoodDefs")
@@ -206,9 +207,17 @@ function ConvoyTest:checkRecord()
     end
     self:check(carries > 0, "with a cargo for home")
     self:check(convoy.purse ~= before, "paid for")
+    local ended
+    local unsubscribe = WorldEvents:subscribe("ConvoyEnded", function(e) ended = e end)
+    WorldEvents.checking = true
     ConvoySystem:step(convoy, convoy.at)
     ConvoySystem:step(convoy, convoy.at)
+    WorldEvents.checking = false
+    unsubscribe()
     self:check(ConvoySystem:count() == 0, "at home it ends")
+    self:check(ended and ended.outcome == "home" and ended.traded and ended.home == 1 and ended.away == 2
+        and ended.lost == 0 and #ended.cargo > 0 and Items:getDefinition(ended.cargo[1].item) ~= nil,
+        "which it tells, with what it brought")
 
     local after = model.systems[1].credits + model.systems[2].credits
     self:check(math.abs(after - credits) < 1e-3, "no credits are made or lost (%d of %d)", math.floor(after), credits)

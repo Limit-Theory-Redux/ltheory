@@ -61,6 +61,8 @@ local PULSE_SHOUT_TIME = 4           -- seconds the pulse's footprint stays up
 local ECHO_FADE_TIME = 5             -- a blob seen by its pulse echo alone fades over its last seconds
 -- Strokes per closed curve on the radar; each is bent to follow the curve
 local SEGMENTS = { rim = 24, tier = 20, signal = 60, heat = 16, disc = 24 }
+-- Dashes, in pixels: on and off
+local GHOST_DASH, TIER_DASH, BELOW_DASH = { 2, 2 }, { 2, 5 }, { 2, 2 }
 local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's size group (small, medium, large), radius
 local RADAR_BLOB, MERGED_RADAR_BLOB = 8, 11
 
@@ -72,16 +74,18 @@ end
 
 -- The radar's place, radius and tilt this frame: compact, focused or on its
 -- way between them (focusRadar).
-local radar = { x = RADAR.compact.x, y = RADAR.compact.y, r = RADAR.compact.r, tilt = RADAR.compact.tilt }
+local radar = { x = RADAR.compact.x, y = RADAR.compact.y, r = RADAR.compact.r, tilt = RADAR.compact.tilt,
+    cosTilt = math.cos(RADAR.compact.tilt), sinTilt = math.sin(RADAR.compact.tilt) }
 
 --- Puts the radar `focus` of the way (0 to 1, eased in and out) from compact
 --- to focused. Returns the eased focus, how much bigger the marks round its
 --- contacts are, and how much smaller your ship and heat are in radar radii.
 local function focusRadar(focus)
     local t = focus * focus * (3 - 2 * focus)
-    for _, key in ipairs({ "x", "y", "r", "tilt" }) do
-        radar[key] = lerp(RADAR.compact[key], RADAR.focused[key], t)
-    end
+    local from, to = RADAR.compact, RADAR.focused
+    radar.x, radar.y = lerp(from.x, to.x, t), lerp(from.y, to.y, t)
+    radar.r, radar.tilt = lerp(from.r, to.r, t), lerp(from.tilt, to.tilt, t)
+    radar.cosTilt, radar.sinTilt = math.cos(radar.tilt), math.sin(radar.tilt)
     return t, lerp(1, FOCUS.grow, t), lerp(1, FOCUS.shrink, t)
 end
 
@@ -90,7 +94,7 @@ end
 --- perspective.
 local function onRadar(x, y, h)
     h = h or 0
-    local ct, st = math.cos(radar.tilt), math.sin(radar.tilt)
+    local ct, st = radar.cosTilt, radar.sinTilt
     local Y, Z = y * ct + h * st, -y * st + h * ct
     local p = RADAR.depth / (RADAR.depth - Z)
     return radar.x + radar.r * x * p, radar.y - radar.r * Y * p
@@ -104,36 +108,59 @@ local function radarIconSize(o, icon)
     return RADAR_ICON.ship[icon and icon.group] or RADAR_ICON.ship[1]
 end
 
---- A curve on the radar's plane, from angle `from` to `to` (radians, 0 ahead,
---- growing clockwise): radiusAt(angle) in radar radii. Each stroke is bent by
---- the turn of the curve's direction between its ends, so a few dozen strokes
---- follow the curve smoothly.
-local function radarCurve(P, c, alpha, width, radiusAt, segments, look, from, to, dash)
-    from, to = from or 0, to or 2 * math.pi
-    local function at(a)
-        local r = radiusAt(a)
-        return onRadar(r * math.sin(a), r * math.cos(a))
-    end
+--- A curve's place on the screen at angle `a`: `radius` radar radii out, a number (a ring) or by the angle.
+local function curveAt(radius, a)
+    local r = type(radius) == "number" and radius or radius(a)
+    return onRadar(r * math.sin(a), r * math.cos(a))
+end
+
+--- The curve's direction on the screen at `a`, in degrees (y down: clockwise grows), from a little (`d`) each way.
+local function curveHeading(radius, a, d)
+    local x0, y0 = curveAt(radius, a - d)
+    local x1, y1 = curveAt(radius, a + d)
+    return math.atan2(y1 - y0, x1 - x0) / DEG
+end
+
+-- The strokes of each ring drawn last, by its name: most of them lie where they lay in the frame before.
+local rings = {}
+
+--- A curve's strokes into `out`: each one's ends and its bend, five numbers.
+local function curveStrokes(out, radius, segments, from, to)
     local step = (to - from) / segments
-    local function heading(a) -- screen direction of the curve at a, degrees (y down: clockwise grows)
-        local x0, y0 = at(a - 0.05 * step)
-        local x1, y1 = at(a + 0.05 * step)
-        return math.atan2(y1 - y0, x1 - x0) / DEG
-    end
-    local x0, y0 = at(from)
-    local h0 = heading(from)
+    local x0, y0 = curveAt(radius, from)
+    local h0 = curveHeading(radius, from, 0.05 * step)
     for i = 1, segments do
         local a = from + i * step
-        local x1, y1 = at(a)
-        local h1 = heading(a)
-        P.line(c, alpha, width, x0, y0, x1, y1, look, wrapDegrees(h1 - h0), dash)
+        local x1, y1 = curveAt(radius, a)
+        local h1 = curveHeading(radius, a, 0.05 * step)
+        local k = 5 * (i - 1)
+        out[k + 1], out[k + 2], out[k + 3], out[k + 4], out[k + 5] = x0, y0, x1, y1, wrapDegrees(h1 - h0)
         x0, y0, h0 = x1, y1, h1
     end
 end
 
---- A ring on the radar's plane, `r` radar radii out.
-local function ringAt(r)
-    return function() return r end
+--- A curve on the radar's plane, from angle `from` to `to` (radians, 0 ahead,
+--- growing clockwise): `radius` in radar radii, a number (a ring) or by the angle. Each stroke is bent by
+--- the turn of the curve's direction between its ends, so a few dozen strokes
+--- follow the curve smoothly. `name` keeps a ring's strokes until it or the radar changes.
+local function radarCurve(name, P, c, alpha, width, radius, segments, look, from, to, dash)
+    from, to = from or 0, to or 2 * math.pi
+    local ring = rings[name]
+    if not ring then
+        ring = { strokes = {} }
+        rings[name] = ring
+    end
+    local strokes = ring.strokes
+    if type(radius) ~= "number" or ring.radius ~= radius or ring.to ~= to or ring.from ~= from
+        or ring.segments ~= segments or ring.x ~= radar.x or ring.y ~= radar.y or ring.r ~= radar.r
+        or ring.tilt ~= radar.tilt then
+        curveStrokes(strokes, radius, segments, from, to)
+        ring.radius, ring.segments, ring.from, ring.to = radius, segments, from, to
+        ring.x, ring.y, ring.r, ring.tilt = radar.x, radar.y, radar.r, radar.tilt
+    end
+    for k = 1, 5 * segments, 5 do
+        P.line(c, alpha, width, strokes[k], strokes[k + 1], strokes[k + 2], strokes[k + 3], look, strokes[k + 4], dash)
+    end
 end
 
 --- A wedge of the radar's disc, from angle `from` to `to` (radians, 0 ahead,
@@ -151,7 +178,7 @@ end
 
 --- A lost contact (a ghost) on the radar: a dashed ring in its colour `c`.
 local function radarGhost(ctx, c, x, y, alpha)
-    ctx.painter.arc(c, 0.9 * alpha, 1.2, x, y, 3.5 * ctx.grow, 0, 360, "line", { 2, 2 })
+    ctx.painter.arc(c, 0.9 * alpha, 1.2, x, y, 3.5 * ctx.grow, 0, 360, "line", GHOST_DASH)
 end
 
 --- A contact on the radar: a dot (a ship's as big as its class, a station a
@@ -181,8 +208,8 @@ end
 local function drawDisc(ctx)
     local P, style, shrink = ctx.painter, ctx.style, ctx.shrink
     radarFan(P, style.hud, 0.04, 1, 0, 2 * math.pi, SEGMENTS.disc)
-    radarCurve(P, style.hud, 0.9, 1.4, ringAt(1), SEGMENTS.rim, "neon")
-    radarCurve(P, style.hud, 0.26, 1, ringAt(0.5), SEGMENTS.tier)
+    radarCurve("rim", P, style.hud, 0.9, 1.4, 1, SEGMENTS.rim, "neon")
+    radarCurve("middle", P, style.hud, 0.26, 1, 0.5, SEGMENTS.tier)
 
     local x0, y0 = onRadar(-1, 0)
     local x1, y1 = onRadar(1, 0)
@@ -200,31 +227,36 @@ local function drawDisc(ctx)
     P.triangle(style.pale, 0.95, nx, ny, rx, ry, lx, ly)
 end
 
+-- The target's rings, by tier
+local TIER_RINGS = { [2] = "tier2", [3] = "tier3", [4] = "tier4" }
+
 --- Where the target would turn L2, L3 and L4 in open space (L1: the signal
 --- ring): a dashed ring each, brighter toward the middle.
 local function drawTierRings(ctx)
     local g = ctx.target.ranges
-    local ranges = { [2] = g.classify, [3] = g.identify, [4] = g.scan4 }
     for tier = 2, 4 do
-        local d = ranges[tier]
+        local d = tier == 2 and g.classify or tier == 3 and g.identify or g.scan4
         if d > RADAR_MIN and d <= RADAR_MAX then
-            radarCurve(ctx.painter, ctx.style.hud, TIER_RING_ALPHA[tier], 1, ringAt(radarRadius(d)), SEGMENTS.tier,
-                "line", nil, nil, { 2, 5 })
+            radarCurve(TIER_RINGS[tier], ctx.painter, ctx.style.hud, TIER_RING_ALPHA[tier], 1, radarRadius(d),
+                SEGMENTS.tier, "line", nil, nil, TIER_DASH)
         end
     end
 end
+
+-- The heard rings' dash, which moves
+local heardDash = { 5, 5, 0 }
 
 --- How far you're heard: a dashed ring at your power draw's reach, and a
 --- white one further out while a scan or a pulse shouts.
 local function drawHeard(ctx)
     local P, style, picture = ctx.painter, ctx.style, ctx.picture
-    local phase = -ctx.clock * 10
-    radarCurve(P, style.pale, 0.4, 1.1, ringAt(radarRadius(picture.heardWithin)), SEGMENTS.rim, "line", nil, nil,
-        { 5, 5, phase })
+    heardDash[3] = -ctx.clock * 10
+    radarCurve("heard", P, style.pale, 0.4, 1.1, radarRadius(picture.heardWithin), SEGMENTS.rim, "line", nil, nil,
+        heardDash)
     local shout = picture.scanning and 1 or math.max(0, math.min(1, PULSE_SHOUT_TIME - picture.pulseAge))
     if shout > 0 then
-        radarCurve(P, style.white, 0.75 * shout, 1.5, ringAt(radarRadius(picture.pulseHeardWithin)), SEGMENTS.rim,
-            "line", nil, nil, { 5, 5, phase })
+        radarCurve("shout", P, style.white, 0.75 * shout, 1.5, radarRadius(picture.pulseHeardWithin), SEGMENTS.rim,
+            "line", nil, nil, heardDash)
     end
 end
 
@@ -234,35 +266,48 @@ local function drawHeat(ctx)
     local picture, style = ctx.picture, ctx.style
     local col = picture.bloom and style.white or style.pale
     local glow = picture.bloom and (0.7 + 0.3 * math.sin(ctx.clock * 6)) or 0.8
-    local around = ringAt(HEAT_RING * ctx.shrink)
-    radarCurve(ctx.painter, col, 0.18, 2.4, around, SEGMENTS.heat)
-    radarCurve(ctx.painter, col, glow, 2, around, SEGMENTS.heat, "neon", -math.pi,
+    local around = HEAT_RING * ctx.shrink
+    radarCurve("heatRing", ctx.painter, col, 0.18, 2.4, around, SEGMENTS.heat)
+    radarCurve("heat", ctx.painter, col, glow, 2, around, SEGMENTS.heat, "neon", -math.pi,
         -math.pi + picture.heat * 2 * math.pi)
+end
+
+-- The signal ring now: its radius, how far a full signal bulges it and how wide (degrees), and each heard
+-- object's bulge, `bumps` of them: its bearing and how much of a full one it is.
+local signal = { ring = 1, bulge = 0, width = 1, bumps = 0, bearing = {}, high = {} }
+
+--- The signal ring's radius at angle `a`: the highest bulge there.
+local function signalRadius(a)
+    local deg, m, width = a / DEG, 0, signal.width
+    local bearing, high = signal.bearing, signal.high
+    for i = 1, signal.bumps do
+        local top = high[i]
+        if top > m then
+            local x = wrapDegrees(deg - bearing[i]) / width
+            -- Five widths off nothing is left of a bulge
+            if x * x < 25 then m = math.max(m, top * math.exp(-x * x)) end
+        end
+    end
+    return signal.ring + signal.bulge * m
 end
 
 --- Where signals come from: a ring round the disc with a bulge per heard
 --- object, as wide as the sensor is coarse.
 local function drawSignalRing(ctx)
     local picture, shrink = ctx.picture, ctx.shrink
-    local width = 2 + 12 * math.sqrt(picture.dials.resolution)
-    local bumps = {}
+    signal.width = 2 + 12 * math.sqrt(picture.dials.resolution)
+    local n = 0
     for _, c in ipairs(picture.objects) do
         local p = c.reading.passive
         if not p.surroundings.blocked and p.snr > 0.05 then
-            bumps[#bumps + 1] = { c.bearing, clamp(math.log10(1 + p.snr) / 4, 0, 1) }
+            n = n + 1
+            signal.bearing[n], signal.high[n] = c.bearing, clamp(math.log10(1 + p.snr) / 4, 0, 1)
         end
     end
-    local ring, bulge = 1 + (SIGNAL_RING - 1) * shrink, SIGNAL_BULGE * shrink
-    local function radiusAt(a)
-        local deg, m = a / DEG, 0
-        for _, b in ipairs(bumps) do
-            local x = wrapDegrees(deg - b[1]) / width
-            m = math.max(m, b[2] * math.exp(-x * x))
-        end
-        return ring + bulge * m
-    end
-    radarCurve(ctx.painter, ctx.style.hud, 0.2, 1, ringAt(ring), SEGMENTS.tier)
-    radarCurve(ctx.painter, ctx.style.cyan, 0.75, 1, radiusAt, SEGMENTS.signal, "neon")
+    signal.bumps = n
+    signal.ring, signal.bulge = 1 + (SIGNAL_RING - 1) * shrink, SIGNAL_BULGE * shrink
+    radarCurve("signalRing", ctx.painter, ctx.style.hud, 0.2, 1, signal.ring, SEGMENTS.tier)
+    radarCurve("signal", ctx.painter, ctx.style.cyan, 0.75, 1, signalRadius, SEGMENTS.signal, "neon")
 end
 
 --- Where a contact sits: its direction scaled to its distance on the log
@@ -332,7 +377,7 @@ local function drawContact(ctx, c)
     local alpha = c.ghost and ghostAlpha(c) or 1
     local fx, fy, x, y, h = contactPlace(c)
     if math.abs(y - fy) > 2 then
-        P.line(col, (h < 0 and 0.4 or 0.55) * alpha, 1, fx, fy, x, y, "line", 0, h < 0 and { 2, 2 } or nil)
+        P.line(col, (h < 0 and 0.4 or 0.55) * alpha, 1, fx, fy, x, y, "line", 0, h < 0 and BELOW_DASH or nil)
     end
     P.round("circle", col, 0.45 * alpha, fx, fy, 1.4)
 
@@ -413,8 +458,8 @@ function SensorRadar.render(ctx)
     drawHeard(ctx)
     if picture.heat > 0.005 then drawHeat(ctx) end
     if picture.pulseAge < PULSE_RING_TIME then -- the pulse's ring, running out to the rim
-        radarCurve(ctx.painter, ctx.style.white, 0.9 * (1 - picture.pulseAge / PULSE_RING_TIME), 1.4,
-            ringAt(math.min(1, picture.pulseAge)), SEGMENTS.rim, "neon")
+        radarCurve("pulse", ctx.painter, ctx.style.white, 0.9 * (1 - picture.pulseAge / PULSE_RING_TIME), 1.4,
+            math.min(1, picture.pulseAge), SEGMENTS.rim, "neon")
     end
     drawSignalRing(ctx)
     for _, c in ipairs(picture.objects) do

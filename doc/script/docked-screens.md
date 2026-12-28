@@ -18,7 +18,7 @@ When the player's ship docks, the view glides out to a camera that circles the s
   ships are sold);
 - at a station of the player's, **Extend station**, which opens the Projects screen on that task, and
   whether it hires guards out of its takings;
-- **Undock**.
+- **Undock**, with the warning beside it when there is one (below).
 
 At the right are the ships in the station's ports, read off the ports twice a second: the player's
 first, then by name, each with its kind where its name doesn't say it, its owner's faction, and whether
@@ -36,7 +36,9 @@ layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
-  with Finances, the money moving) and the Back and Undock buttons.
+  with Finances, the money moving) and the Back and Undock buttons. A **warning** stands over Undock
+  (`UndockWarning`) while the ship the player flies has no reactor, or no engine, that works: which of the
+  two, and what is left of its top speed. The ship can still undock.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
   placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
@@ -192,14 +194,17 @@ operation's log.
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
-- **Shipyard** (`Shipyard`, `ShipyardCard`, `ShipyardSell`), in two tabs. **New ships**: the ships
+- **Shipyard** (`Shipyard`, `ShipyardCard`, `ShipyardSell`), in tabs. **Light ships** (hauler, miner,
+  fighter), **Escort ships** (bomber, corvette, frigate) and **Warships** (destroyer, cruiser,
+  battleship): the ships
   the station sells (`PlayerShipyard:offers`) side by side, a card each: the hull of the design it
   is built on as the hologram, from above and as the HUD shows it (`LoadoutStage.design`), with its
   hull size icon, name, hull, profile and which of the kind's designs it is; the standing orders it
   has the equipment for, lit; its hold, hull and crew as bars against the other ships offered, with
   a tick at the player's own ship's; its hull and parts with their prices (they scroll when the card
   has no room for them all); and its price, a bar of the hull's share against the parts', Buy, and
-  what it is for or why it can't be bought. Buy asks once (Confirm, Cancel), and the ship bought is
+  what it is for or why it can't be bought: a warship the realm doesn't sell the player yet has a lock and
+  says which standing it takes and what theirs is. Buy asks once (Confirm, Cancel), and the ship bought is
   selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
   project when there are none, and the player's credits. **Sell yours**, at a shipyard only: the
   player's ships in a list, each with what the yard pays for it and whether it is docked here or
@@ -213,7 +218,8 @@ operation's log.
   the ship; read only but for its name. **The ship**: its name, a text field that renames it as on
   Fleets; the Loadout screen's hologram from above with a pin on each weapon
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
-  as segmented bars (hull, shield or none fitted, the capacitor with its charge and rate, and the
+  as segmented bars (hull, with a button to have it mended and its price while it is damaged
+  ([Repairs](docking.md#repairs)), shield or none fitted, the capacitor with its charge and rate, and the
   afterburner's fuel); and four tiles: top speed, mass (its modules and cargo included), travel
   drive, and power (what the fitted modules draw at full work against the reactors' output, with the Loadout
   screen's bar, `LoadoutTiles.powerBar`; amber when they draw more). **The hold**: how full it is by mass, a
@@ -225,15 +231,15 @@ operation's log.
   each module with its maker, health and size, the capacitor with its charge, the travel drive and the
   hold; Refit opens Loadout. A loadout row and its pin light together.
 - **Loadout** (`Loadout`, with a file for each part): the slots of the ship the player flies, or of
-  another of theirs docked here, and what is in them ([Ship modules and slots](fitting.md)). The
-  other ships are read only; of the ship flown, only the mining laser can be changed yet.
+  another of theirs docked here, what is in them ([Ship modules and slots](fitting.md)), and refitting
+  them from the station's store ([Refitting](player.md#refitting)). Weapons can't be changed yet.
   - The **switcher** (`LoadoutShips`): the ship's hull size icon, name, kind and size, with arrows that
     step through the player's ships docked here and a list of them under it. A visit starts with the
     ship flown, and goes back to it when the ship shown leaves. Beside it, the ship's shields, hull and
     armor.
   - The **stage** (`LoadoutStage`): the ship from above as the HUD's hologram on a faint grid, the
     HUD's side view of it small in the corner, and over the left side every slot by section: hardpoints
-    (the mounts, with the weapon on each, and the mining laser), engines and systems, each with its
+    (the mounts, with the weapon on each, and the mining lasers), engines and systems, each with its
     module, size pips and health. The list scrolls when a ship has more slots than it has room for.
     Each weapon mount and engine has a **pin** on the hologram (`LoadoutPins`). Pins that crowd are pushed
     apart, each with a line back to its slot, and a ship with more than eight gets smaller ones. The
@@ -242,21 +248,30 @@ operation's log.
     the modules draw at full work, a block a module in its group's colour, with a white mark at the
     reactors' output, a dotted one at what they draw idle, and red past the output. **Mass**: what the
     ship weighs, with bars of its thrust (m/s²) and its turning (°/s) at that mass, a full bar a third
-    past the nimblest kinds of ship (`PlayerShipInfo:nimblest`). Another tile is an entry in the file's
-    `TILES`.
+    past the nimblest kinds of ship (`PlayerShipInfo:nimblest`). While a module is on offer, or about to be
+    taken out, they show the ship after it, with how much each number moves, in green or red. Another tile is
+    an entry in the file's `TILES`.
   - The **card** (`LoadoutCard`): a module's maker, revision, year, health, power, heat, mass, space and
     stats; a weapon's mount; an empty slot's size. Under them what its kind does, and what the ship
     can't do without one (`about` and `without` in `ModuleTypeDefs`, and in `SlotDefs` for a weapon
-    mount), or, for an empty slot of several kinds, what it takes. For the mining laser of the ship
-    flown, the models it can be refitted with here (`PlayerMining:fit`): the station's, and the old ones
-    the player found (`LaserDesigns`).
-- **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
+    mount), or, for an empty slot of several kinds, what it takes. A module on offer shows there with the
+    ship's other numbers it changes (`LoadoutPlan`), where it goes, what comes out, the bill, and Buy and
+    fit; when it can't be done the button is dim, with why. A fitted module has Take out, which shows the ship
+    without it before Sell it or Keep it.
+  - The **store** (`LoadoutStore`): the modules the station sells, with maker, size and price, and before them the
+    old mining lasers the player found (`LaserDesigns`), as "yours", with the health left in a worn one, or "in
+    use" on a ship; narrowed by a group's chip, or to what fits the slot picked until Show all. A click puts one
+    on offer: the slots it fits light up, and it goes to the one picked, else an empty one, else one it can
+    replace (`LoadoutPick`). Another lit slot can be picked instead. Or it is dragged: over a lit slot the screen
+    shows what it does there, and dropped on it, it is bought (`LoadoutDrag`).
+- **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`, `PlayerCommission`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
   here and its levy, its stance toward the player (or the player's faction), the player's standing
   and legal status with its realm ([law.md](law.md)) and its wars. **Your faction**: the charter
   (its fee, the governor here and its levy, a button) or, once chartered, the liege, loyalty, the
   levy of earnings and the levy paid, the standing toward the liege, and what declaring independence
-  would bring (war or a cold split, a button). And the relations of the station owner's faction, -1
+  would bring (war or a cold split, a button). Either way a line on the [service](careers.md#the-player) of the realm
+  here, to join or resign. And the relations of the station owner's faction, -1
   to 1. Each faction's colonies here and their people, and a **Colonies** panel (`ColonyInfo`): each
   colony's planet, size, people, owner, port and needs. The factions, the colonies (three at a time)
   and the relations show as many as fit, and the wheel scrolls the rest; a long faction name is cut
@@ -314,7 +329,8 @@ screenshot of each). Before Project reports it has the hauler of its Guard opera
 fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
 operation's report books the funds, both expenses and the attack, and that the day's result adds
 them up. On the Cargo hold it moves goods to the warehouse and back, and sells some from each. The
-exchange is drawn twice: buying, then selling out of the warehouse. On the Global market it plots
+exchange is drawn twice: buying, then selling out of the warehouse. On the Loadout screen it buys a cargo pod
+for the docked fighter with the card's own buttons, takes it out and sells it. On the Global market it plots
 the course to where a good in the hold sells best, and at the end it undocks and checks that the
 autopilot flies there.
 

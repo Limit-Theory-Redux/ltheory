@@ -43,6 +43,7 @@ local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
 local ConstructionSites = require('Modules.Construction.Managers.ConstructionSites')
+local Succession = require('Modules.Player.Managers.Succession')
 local LeftWrecks = require('Modules.Salvage.Managers.LeftWrecks')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
@@ -60,6 +61,9 @@ local EDGE_MARGIN = 0.05
 -- Where the ship comes out of the arrival gate (mouth radii in front of it), and how fast it is carried
 -- out (metres a second).
 local ARRIVAL_OUT, ARRIVAL_SPEED_M = 1.6, 400
+-- The same for a wormhole of the ship's own: so many of its half lengths past it at least, and slower, as large as it
+-- is; the seconds its eye takes in, and how wide the tunnel is behind the opening (its radii).
+local OWN_OUT, OWN_SPEED_M, OWN_WAY = 1.4, 120, { inS = 3, wide = 1.6 }
 -- Seconds the light of the mist takes to fade into the new system, when there is no gate to come out of.
 local ARRIVAL_FADE = 0.7
 -- The most seconds the drive spools in the live system before the lane takes over.
@@ -73,13 +77,16 @@ return function(LimitTheoryRedux)
 
     --- Whether the player can travel to the galaxy's system `systemId` now: a game in a galaxy is
     --- running, nothing else is being built or saved, and `systemId` is linked to the system the
-    --- player is in.
+    --- player is in, by a way that works. A ship that opens its own (`through`) needs no gate, nor does one that
+    --- jumps to a beacon or along with an expedition (`Expeditions`).
     ---@param systemId integer
+    ---@param through boolean|OwnWormhole|string|nil As `switchSystem` has it
     ---@return boolean ok
     ---@return string|nil why
-    function LimitTheoryRedux:canSwitchSystem(systemId)
+    function LimitTheoryRedux:canSwitchSystem(systemId, through)
         if not self.playerShip or not self.scenario then return false, "no game is running" end
         if not self.galaxy or not self.galaxySystem then return false, "the game has no galaxy" end
+        if Succession:isBetween() then return false, "your ship is lost" end
         if self.historyTimelapse then return false, "the history is still playing" end
         local running = self:saveOrLoadRunning()
         if running then return false, running .. " is under way" end
@@ -87,9 +94,17 @@ return function(LimitTheoryRedux)
         if not self.galaxy.systems[systemId] then return false, "the galaxy has no system " .. tostring(systemId) end
         -- The developer tools' jump goes anywhere (`DevTools:jumpTo`).
         if self.devJumpAnywhere == systemId and systemId ~= self.galaxySystem then return true end
-        for _, id in ipairs(here.links) do
-            if id == systemId then return true end
+        if through == "drive" and systemId ~= self.galaxySystem then return true end
+        local linked = false
+        for _, id in ipairs(here.links) do linked = linked or id == systemId end
+        -- A game whose ways are built one by one lets nobody through where there is none yet.
+        local last = require("Modules.History").Genesis.last
+        local model = last and last.model
+        if type(through) ~= "table" and GateManager.gates and (not linked or model and model.spread) then
+            if GateManager.gates:crossable(self.galaxySystem, systemId) then return true end
+            if linked then return false, "there is no working way there" end
         end
+        if linked then return true end
         return false, "the system is not linked to this one"
     end
 
@@ -102,19 +117,24 @@ return function(LimitTheoryRedux)
     ---   approach  once it is built and the crossing has lasted as long as its link asks, the tunnel's
     ---             far end comes up and passes, and the ship comes out of the arrival gate.
     --- Through a gate (`throughGate`: the ship flew into its horizon) there is no spool: the gate's own ring
-    --- is the way in. Returns at once; false and why when it can't (`canSwitchSystem`).
+    --- is the way in. A wormhole the ship opened by itself (`WormholeDriveSystem`) is flown into the same way, and
+    --- the ship comes out of one beside the gate it would have come from. Returns at once; false and
+    --- why when it can't (`canSwitchSystem`).
     ---@param systemId integer
-    ---@param throughGate boolean|nil
+    ---@param through boolean|OwnWormhole|string|nil True through the gate there, or the ship's own wormhole; nil: by
+    ---its drive; "drive": by its drive to a system it needs no way to
     ---@return boolean ok
     ---@return string|nil why
-    function LimitTheoryRedux:switchSystem(systemId, throughGate)
-        local ok, why = self:canSwitchSystem(systemId)
+    function LimitTheoryRedux:switchSystem(systemId, through)
+        local ok, why = self:canSwitchSystem(systemId, through)
         if not ok then return false, why end
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
+        local throughGate = through == true
+        local wormhole = type(through) == "table" and through or nil
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
-            label = throughGate and "Through the gate" or "Spooling the drive", fraction = 0, done = false, started = false,
-            throughGate = throughGate == true,
+            label = throughGate and "Through the gate" or wormhole and "Through the wormhole" or "Spooling the drive",
+            fraction = 0, done = false, started = false, throughGate = throughGate, wormhole = wormhole,
             holdingSim = false, holdingScene = false,
             budget = FrameScheduler.budgetMs, from = from, to = systemId }
         job.describe = UIPageJumpTransit.describe(self.galaxy, systemId, from)
@@ -136,12 +156,17 @@ return function(LimitTheoryRedux)
             if job.started then FrameScheduler.budgetMs = job.budget end
             job.holdingSim, job.holdingScene = false, false
             job.done, job.ok = true, done
-            if done then
+            if job.calledOff then
+                Log.Info("Jump: called off, the ship was lost")
+            elseif done then
                 Log.Info("Jump: %s to %s in %.0f ms", tostring(from), tostring(systemId), clock:getElapsed() * 1000)
                 UIRouter:setCurrentPage("Gameplay")
                 UIPageGameplay:setView("In_Game")
                 -- A journey of several jumps flies on to its next gate.
                 GalaxyRoute:arrived(systemId)
+                if job.wormhole then
+                    require('Modules.Travel.Systems.ExpeditionSystem'):arrived(self.playerShip, job.from)
+                end
             else
                 job.error = tostring(err)
                 Log.Warn("Jump to system %s failed: %s", tostring(systemId), job.error)
@@ -171,10 +196,10 @@ return function(LimitTheoryRedux)
     ---@param job table
     function LimitTheoryRedux:runSystemSwitch(job)
         -- Spool: the drive charges in the live system, its engines flaring (the game runs on).
-        -- Through a gate, the gate is the drive: straight into the lane.
+        -- Through a gate, the gate is the drive, and a wormhole of its own is open already: straight into the lane.
         local ship = self.playerShip
         local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
-        if not job.throughGate then
+        if not job.throughGate and not job.wormhole then
             if drive and drive:getState() == "idle" then
                 drive:setState("charging")
                 drive:setChargeTime(0)
@@ -184,6 +209,12 @@ return function(LimitTheoryRedux)
             local spoolAt = Engine:getTime()
             repeat FrameScheduler:nextFrame()
             until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
+                or not ship:isValid() or Succession:isBetween()
+            -- Destroyed as its drive spooled: there is no jump.
+            if not ship:isValid() or Succession:isBetween() then
+                job.calledOff = true
+                return
+            end
         end
 
         -- The map closes first, a pause menu opened from it staying closed: its camera is the scene's, which
@@ -200,14 +231,21 @@ return function(LimitTheoryRedux)
         FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
         UIRouter:setCurrentPage("Jump_Transit")
         local GateEntrySystem = require('Modules.Travel.Systems.GateEntrySystem')
-        self.lane = job.throughGate and GateEntrySystem:takeMouth(job.to) or LaneScene()
+        local OwnWormholeSystem = require('Modules.Travel.Systems.OwnWormholeSystem')
+        self.lane = job.throughGate and GateEntrySystem:takeMouth(job.to)
+            or job.wormhole and OwnWormholeSystem:handOver(job.wormhole) or LaneScene()
         -- One open in the mouth of a gate it doesn't fly through closes: its system goes.
         GateEntrySystem:closeMouth()
         local gate = job.throughGate and self.gates and self.gates[job.to]
         if gate and GateManager:isGate(gate) then
             local mouth, _, ring = GateManager:mouthOf(gate)
             local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
-            self.lane:begin(ship, job, self:laneDrawn(), { mouth = mouth, ring = ring, inward = inward })
+            self.lane:begin(ship, job, self:laneDrawn(), { mouth = mouth, ring = ring, inward = inward },
+                GateManager:naturalAt(gate) and OWN_WAY or nil)
+        elseif job.wormhole then
+            local frame = job.wormhole.frame
+            self.lane:begin(ship, job, self:laneDrawn(), { mouth = frame.mouth, ring = frame.radius, inward = frame.f },
+                OWN_WAY)
         else
             self.lane:begin(ship, job, self:laneDrawn())
             self:faceLane()
@@ -268,15 +306,21 @@ return function(LimitTheoryRedux)
         repeat FrameScheduler:nextFrame() until self.lane:approached()
         -- Out of the arrival gate's mouth, into the new system (the approach took the ship
         -- through it): the lane ends first (it stills the ship), then the ship flies on from where it is.
-        local throughGate = self.lane.portalAt ~= nil
+        local isOut = self.lane.portalAt ~= nil
         self.lane:finish()
         self.lane = nil
-        self:comeOutOfGate(ship, job.from, throughGate)
+        local exit = nil
+        if job.exit then
+            self:comeOutOfWormhole(ship, job)
+            exit = require('Modules.Travel.Systems.WormholeDriveSystem'):openExit(job.from, job.exit, true)
+        else
+            self:comeOutOfGate(ship, job.from, isOut)
+        end
         -- The followers that came along come out behind it, still following (`FarAssets:landCarried`).
-        FarAssets:landCarried(ship)
+        FarAssets:landCarried(ship, exit)
         -- Through a gate the approach ends in the new system itself; without one it ends in the mist's
         -- light, which fades into the system.
-        if not throughGate then self.arrivalFadeUntil = Engine:getTime() + ARRIVAL_FADE end
+        if not isOut then self.arrivalFadeUntil = Engine:getTime() + ARRIVAL_FADE end
         -- The controls as the camera mode has them, from rest: the cursor back in the middle (in the
         -- chase view where it is steers, and it wandered through the crossing) and no steering left.
         if self.player then
@@ -292,13 +336,28 @@ return function(LimitTheoryRedux)
     --- Readies the lane's far end at the gate that leads back to where the ship came from: the scene runs
     --- again, the ship is set there and the system is drawn once behind the lane (`LaneScene:arrive`, over
     --- frames), for the approach to open onto it (`LaneScene:startApproach`). Without such a gate the end
-    --- holds mist and the ship comes out at the system's edge.
+    --- holds mist and the ship comes out at the system's edge. A ship that opened its own wormhole comes out of one
+    --- beside the gate (`job.exit`), those of its fleet that went before it there already.
     ---@param job table
     function LimitTheoryRedux:readyPortal(job)
-        local gate = self.gates and self.gates[job.from]
-        if not self.lane or not gate or not GateManager:isGate(gate) then return end
-        local mouth, radius, ring = GateManager:mouthOf(gate)
-        local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
+        if not self.lane then return end
+        local mouth, radius, ring, inward, out
+        local speedM = ARRIVAL_SPEED_M
+        if job.wormhole then
+            local WormholeDriveSystem = require('Modules.Travel.Systems.WormholeDriveSystem')
+            local frame = WormholeDriveSystem:exitFrame(job.from, job.wormhole.frame.radius)
+            job.exit = frame
+            mouth, radius, ring, inward = frame.mouth, frame.radius, frame.radius, frame.f
+            out = math.max(radius * ARRIVAL_OUT, OWN_OUT * (job.wormhole.half or 0))
+            speedM = OWN_SPEED_M
+            FarAssets:landFleet(job.from, frame)
+        else
+            local gate = self.gates and self.gates[job.from]
+            if not gate or not GateManager:isGate(gate) then return end
+            mouth, radius, ring = GateManager:mouthOf(gate)
+            inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
+            out = radius * ARRIVAL_OUT
+        end
         -- The scene's systems run again while the system is warmed (the meshes they choose, the
         -- details they make, go up behind the lane too); the lane still draws its own light and gas.
         if job.holdingScene then
@@ -307,8 +366,8 @@ return function(LimitTheoryRedux)
         end
         local lane = self.lane
         local dx, dy, dz = lane:eyeWay()
-        lane:arrive(mouth, ring, inward, radius * ARRIVAL_OUT,
-            require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"), self:starSeen())
+        lane:arrive(mouth, ring, inward, out,
+            require('Config.Gen.UniverseScaleConfig'):toGameUnits(speedM, "starSystem"), self:starSeen())
         self:faceLane(dx, dy, dz)
         local clock = TimeStamp.Now()
         repeat FrameScheduler:nextFrame() until not self.lane or self.lane:warmed()
@@ -383,6 +442,8 @@ return function(LimitTheoryRedux)
             require('Modules.Rendering.Systems.CelestialLightingSystem'):update(self.starEntity)
         end
         lane:update(realDt)
+        -- Through the opening it comes out of, too, the eye is on the ship's axis.
+        if job.wormhole and self.player then self.player:eyeToAxis() end
         GeneralActions.CycleCamera:update(realDt)
         if self.player and GeneralActions.CycleCamera:isPressed() then
             self.player:cycleMode()
@@ -419,6 +480,16 @@ return function(LimitTheoryRedux)
             require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"))
         require('Modules.Travel.Systems.GateEntrySystem'):cameOutOf(gate)
         Log.Info("Jump: the ship comes out of %s's gate", tostring(self.galaxy.systems[fromId].name))
+    end
+
+    --- The ship is out of its own wormhole (the lane brought it): it flies on from there.
+    ---@param ship Entity
+    ---@param job table
+    function LimitTheoryRedux:comeOutOfWormhole(ship, job)
+        local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+        self:placeShip(ship, body:getPos(), job.exit.f,
+            require('Config.Gen.UniverseScaleConfig'):toGameUnits(OWN_SPEED_M, "starSystem"))
+        Log.Info("Jump: the ship comes out of its own wormhole from %s", tostring(self.galaxy.systems[job.from].name))
     end
 
     --- Puts `ship` at `point`, its nose along `inward` unless it keeps its heading, moving at `speed`
@@ -492,6 +563,8 @@ return function(LimitTheoryRedux)
         local PlayerContracts = require('Modules.Player.Managers.PlayerContracts')
         if PlayerContracts:current() then PlayerContracts:abandon() end
         require('Modules.Economy.Systems.EconomyAgentSystem'):setExternalClaim("player", nil)
+        -- The ships a realm lent the player stay with its fleet, and the fleet they lead gets another admiral.
+        require('Modules.Player.Managers.PlayerCommission'):onLeaving()
         UIViewInGame:setPlayer(nil)
         -- The ship's motion ends with the system it was flying in.
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
@@ -499,8 +572,12 @@ return function(LimitTheoryRedux)
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
         -- Truces end with the system, before the player's ships are written down: each keeps its own team.
         require('Modules.Factions.Managers.FactionManager'):clearTruces()
+        -- The drones that are out are taken aboard while their carriers are there to take them.
+        require('Modules.Drones.Systems.DroneSystem'):clear()
         -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
         FarAssets:setGame(self)
+        -- Who was on their way through a wormhole a ship opened goes on as if they were through.
+        require('Modules.Travel.Systems.WormholeDriveSystem'):leave()
         local carried = FarAssets:carry(self.playerShip)
         -- Trade convoys go on without the player, or through the same gate (`ConvoySystem`).
         require('Modules.Convoys.Systems.ConvoySystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
@@ -533,6 +610,7 @@ return function(LimitTheoryRedux)
         EngineExhaustSystem:clear()
         JumpEffectSystem:clear()
         require('Modules.Travel.Systems.GateGuideSystem'):clear()
+        GateManager:leave()
         require('Modules.Docking.Systems.BerthGuideSystem'):clear()
         require('Modules.Construction.Systems.ConstructionRenderSystem'):clear()
         TravelSheathSystem:clear()
@@ -663,10 +741,14 @@ return function(LimitTheoryRedux)
         WarFrontSystem:enter(self)
         -- The system's live factions, linked to the history's (`LiveHistorySystem`).
         LiveHistorySystem:enter(self)
+        -- The truces that hold in it, and the wars of the player's faction.
+        require('Modules.Diplomacy.Systems.DiplomacySystem'):enter()
         -- Its lawlessness, from the history's order and piracy.
         require('Modules.Factions.Systems.LawlessnessSystem'):enter(self)
         -- The pirate realm that governs it, if one does.
         require('Modules.Factions.Systems.PirateRealmSystem'):enter(self)
+        require('Modules.Travel.Systems.GateMendSystem'):enter()
+        require('Modules.Travel.Systems.ExpeditionSystem'):enter()
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

@@ -1,6 +1,7 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local Label = require("UI.HmGui.Components.MainMenu.MenuWidgets.Label")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
@@ -42,6 +43,7 @@ local function Slider(args)
                 v = math.max(args.min, math.min(args.max, v))
             end
             if v ~= args.get() then
+                ScreenEvents:report("step")
                 args.set(v)
             end
         end

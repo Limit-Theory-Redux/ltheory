@@ -151,7 +151,7 @@ function PlayerIntel:stations()
             list[#list + 1] = {
                 station = station, name = shown,
                 owner = faction and faction:get(Factions.Faction):getName() or "Independent",
-                hostile = FactionManager:isHostile(nil, faction),
+                hostile = FactionManager:isHostile(FactionManager:served(), faction),
                 distance = at and fromPlayer(at.x, at.y, at.z) or math.huge,
                 threat = threats:threatOf(station), items = count,
             }

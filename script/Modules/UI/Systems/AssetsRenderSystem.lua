@@ -82,7 +82,7 @@ function AssetsRenderSystem:drawHud(w, h, top)
     for i = #self.alerts, 1, -1 do
         if self.alerts[i].untilT <= now then table.remove(self.alerts, i) end
     end
-    local farShips, farStations, farSystems = FarAssets:counts()
+    local farShips, farStations, farSystems, onWay = FarAssets:counts()
     local away = farShips + farStations > 0
     if #others == 0 and not away and #self.alerts == 0 then return end
     MapStyle.setWindow(w, h)
@@ -123,10 +123,18 @@ function AssetsRenderSystem:drawHud(w, h, top)
     end
     if away then
         local what = {}
-        if farShips > 0 then what[#what + 1] = string.format("%d SHIP%s", farShips, farShips == 1 and "" or "S") end
+        local there = farShips - onWay
+        if there > 0 then what[#what + 1] = string.format("%d SHIP%s", there, there == 1 and "" or "S") end
         if farStations > 0 then what[#what + 1] = string.format("%d STATION%s", farStations, farStations == 1 and "" or "S") end
-        MapStyle.text(string.format("ELSEWHERE  %s IN %d SYSTEM%s", table.concat(what, " · "), farSystems,
-            farSystems == 1 and "" or "S"), 10, ix, ly + 2 * k, iw, 14 * k, C.Ink2, 1, F.Number)
+        local parts = {}
+        if #what > 0 then
+            parts[1] = string.format("%s IN %d SYSTEM%s", table.concat(what, " · "), farSystems,
+                farSystems == 1 and "" or "S")
+        end
+        if onWay > 0 then
+            parts[#parts + 1] = string.format("%d SHIP%s ON THE WAY", onWay, onWay == 1 and "" or "S")
+        end
+        MapStyle.text("ELSEWHERE  " .. table.concat(parts, " · "), 10, ix, ly + 2 * k, iw, 14 * k, C.Ink2, 1, F.Number)
         ly = ly + 18 * k
     end
     for _, alert in ipairs(self.alerts) do

@@ -64,6 +64,8 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   `ConstructManager:createStation`, sized by a radius in metres), ore fields (`OreField`), and ships,
   their numbers scaled by `density`. The game calls it for every scenario with stations, with the
   New Game **Economy** setting (`Config.gen.economyDensities`: Off, Light, Normal, Busy).
+- In a game laid out by `spaceVersion` 1 the first refinery and a den are built into rocks, and there are fields of
+  rocks round them ([dense places](dense-places.md)); `spawnDenseField(spec)` makes one.
 - Direct calls for scenarios, testbeds and debugging: `spawnFaction`, `spawnStation`,
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
 - A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a fighter (turrets,
@@ -100,3 +102,15 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   up to whoever takes it out.
 - **History.** A ship counts in its faction's history fleet for its class's weight: a bulk freighter
   for as many haulers as its very large hull is worth in solo hulls (`LiveHistorySystem`).
+
+## Names
+
+Stations and civilian ships are called by a word in their people's tongue and their kind: "Shodau Refinery",
+"Hauler Veshka" (`SpawnNames`). The kind stays in the name, so it says what the thing is wherever it is read. The
+people are the owner's realm's (its [`NameCulture`](history.md)); an owner without a realm in the history is
+called as the people of the system's holder are, and in a system nobody holds by a tongue of the system's own.
+Warships, that fly in groups, go by a number ("Fighter 3"), but for a realm's flagship. Without a history all do.
+
+The word comes from the system and the thing's number, so a system has the same names each time it is made, and it
+is given once in a system. The number stays the first name (`NameComponent:getFirstName`), by which a save keys a
+station and a hull its wear. A game saved with numbers for names keeps them.

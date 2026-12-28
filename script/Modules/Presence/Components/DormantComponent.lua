@@ -51,6 +51,8 @@ local Component = require("Core.ECS.Component")
 ---@field ox number|nil That place from the leader, x
 ---@field oy number|nil The same, y
 ---@field oz number|nil The same, z
+---@field closing number|nil How fast it closes up to its leader (game units a second), to `gap` from it
+---@field gap number|nil
 ---@field leftScene boolean|nil It still moves as it did in the scene: it has made no decision since
 ---@field drivenAt number|nil When its drive was last set to its way (`FarFlight.setDrive`)
 ---@field charged number|nil The charge a drive that charges was given then (seconds)

@@ -124,6 +124,16 @@ function StormVolumes:_bake(slab)
     end
 end
 
+local function largestFirst(a, b) return a.looks > b.looks end
+
+---@private
+function StormVolumes:_startBake(slab)
+    self.task = FrameScheduler:spawn("Ion storm bake", function()
+        self:_bake(slab)
+        slab.baked = true
+    end)
+end
+
 --- Takes the storms as they are this frame, gives the slabs to those that look largest and bakes what
 --- is new. A storm that ended has already thinned out to nothing, so its slab is free at once.
 ---@param storms StormNear[]
@@ -144,7 +154,7 @@ function StormVolumes:update(storms, eye, now)
         local dx, dy, dz = s.x - eye.x, s.y - eye.y, s.z - eye.z
         ranked[i] = { storm = s, looks = s.radius / math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-3) }
     end
-    table.sort(ranked, function(a, b) return a.looks > b.looks end)
+    table.sort(ranked, largestFirst)
 
     local wanted, held = {}, {}
     for i = 1, math.min(#ranked, SLABS) do wanted[ranked[i].storm.shape] = true end
@@ -168,10 +178,7 @@ function StormVolumes:update(storms, eye, now)
             if slab then
                 slab.shape, slab.baked, slab.shown = storm.shape, false, 0
                 self.baking, busy = slab, true
-                self.task = FrameScheduler:spawn("Ion storm bake", function()
-                    self:_bake(slab)
-                    slab.baked = true
-                end)
+                self:_startBake(slab)
             end
         end
     end

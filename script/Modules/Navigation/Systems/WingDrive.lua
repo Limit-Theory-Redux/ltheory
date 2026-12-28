@@ -70,8 +70,8 @@ end
 ---@param head OrderHead
 ---@return Entity|nil leader
 local function leaderOf(head)
-    local follow = head.order:get(Components.FollowOrder)
-    if not follow or not head.order:get(Components.OrderFlight).tracking
+    local follow = head.follow
+    if not follow or not head.flight.tracking
         or head.order:get(Components.NavOrder):getPriority() ~= Enums.NavOrderPriority.Routine then return nil end
     return Registry:alive(follow:getLeaderEntityId())
 end

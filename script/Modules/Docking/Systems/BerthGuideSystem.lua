@@ -307,7 +307,7 @@ function BerthGuideSystem:onPreRender()
     system = self
     if self.drawer and Registry:hasEntity(self.drawer) then return end
     if not self:anyPorts() then return end
-    self.drawer = Entity.Create("BerthGuides", Rendering.Render(render))
+    self.drawer = Entity.Create("BerthGuides", Rendering.Render(render, { BlendMode.Additive }))
 end
 
 return BerthGuideSystem()

@@ -99,6 +99,7 @@ Config.render.travelFx = {
     shockwave = {
         radius   = 40,   -- ship radii of the arriving ship
         speed    = 25,   -- arriving-ship radii a second given to a ship at its centre, falling to 0 at the edge
+                         -- (a heavier ship than the arriving one gets as much less)
         time     = 0.35, -- seconds the push is spread over
         shake    = 0.6,  -- the player's camera jolt at its centre (trauma), falling off out to 3x the radius
     },

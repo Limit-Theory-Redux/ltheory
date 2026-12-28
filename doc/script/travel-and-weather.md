@@ -200,10 +200,11 @@ off a trail is one and the same effect:
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
 A flown ship dropping out of its drive pushes the ships within `shockwave.radius` of its radius
-away, harder the nearer they are, as a force spread over `shockwave.time`; their flight answers it
-as any shove (they rock, their pilots steer back). The player's camera jolts when the eye is near.
-One neighbour query per arrival (`Nav.neighbours`), so its cost is per jump. A virtual ship's
-arrival is far from everyone and pushes nothing.
+away, harder the nearer they are, as a force spread over `shockwave.time`. A ship heavier than the one
+that arrives is given as much less speed. Their flight answers it as any shove (they rock, their pilots
+steer back). The player's camera jolts when the eye is near. One neighbour query per arrival
+(`Nav.neighbours`), so its cost is per jump. A virtual ship's arrival is far from everyone and pushes
+nothing.
 
 ### Seen from the cockpit and close behind: `SpeedFeelSystem`
 
@@ -265,7 +266,8 @@ round its rim (`effect/gate_back`), and hides the ships in front of it.
 A ship large enough can open a wormhole without a gate (`OwnWormholeSystem:open`): its drive bends space ahead of its
 bow until that tears open, and holds the way open. Same gas and colours as round a travel drive and in a gate, but
 nothing built holds it: its rim is thick and torn, it breathes, streams of gas tie it to the ship, and it falls shut
-once the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWormhole` does.
+once the ship lets go of it. Dreadnoughts have a drive for it (`wormholeDrive` in `ShipKindDefs`), and
+expedition ships a slow one.
 
 | Phase (`OwnWormhole`) | Seconds | What shows |
 |---|---|---|
@@ -274,6 +276,42 @@ once the ship lets go of it. Nothing in the game opens one yet; `Testbeds/OwnWor
 | `open` | until it is let go of | Ships go through |
 | `close` | 4 | The rim draws in, one last glow. Never on a ship that is half through |
 | `trace` | 150 | A torn ring of gas that drifts apart and cools from blue to rose |
+
+**The jump** (`WormholeDriveSystem`, `Config.game.wormholeDrive`; the ship's `WormholeDriveComponent`):
+
+- It leads to a system next door on the galaxy map, without a gate. A full charge takes `chargeS` (180 s), and each
+  jump takes one of its own. Only the last `gatherS` (60 s) show: that is the `gather` phase.
+- The ship charges nowhere within `stationM` (30 km) of a station's hull, nor within `bodyRadii` (3) radii of a
+  planet's, moon's or star's surface. Coming that near while it charges breaks it off.
+- Hits knock charge out as they do of a travel drive (`TravelDriveMath.chargeLost`): damage worth `hitShare` of the
+  hull empties a full one. The gas that has gathered thins with it. A star's heat takes none.
+- It can be broken off until the wormhole tears open; the charge is lost. The travel drive stays off meanwhile.
+- The ship may move while it charges. If it is not in front of the open wormhole after `giveUpS` (60 s), that falls
+  shut and the charge is gone.
+- **The fleet goes first.** With the gas the wing the ship leads takes its places on both sides of the bow (the shape
+  `Vanguard`). Once the wormhole is open they go in, small ships first, in groups of `group`; the ship itself follows
+  as the last. A ship goes in only from its place there: from astern its way would lead through the hull ahead of it.
+  Whoever is not there after `fleetS` goes on together with the ship. Wing members farther off than `fleetM` (30 km)
+  stay.
+- From the bridge the eye comes down to the ship's axis on the way in (`PlayerController:eyeToAxis`) and goes back to
+  its place once the ship is out at the far end: the opening is hardly wider than the ship, and from there the eye
+  would pass over its edge.
+- If the player's ship then does not go (it is destroyed, or flies past), the HUD says how many ships went ahead. They
+  arrive on their own after a jump's time (`FarAssets.jumpS`) and stay there with their order to follow. Recall on the
+  map brings them back, or the player comes to them. They follow again as soon as they are in the same system.
+- A faction's ship that the history can't take while a year is being worked out comes back out of the wormhole and keeps
+  its order. It is never left unseen.
+- **The far end** is a wormhole too, `exitAsideM` (60 km) beside the gate to the system they come from, or further
+  along where a station or body is too near. The player's ship comes out straight ahead, with those that went first
+  waiting on both sides. For others it gathers for `exitGatherS` first, and falls shut when nobody else comes.
+  Every ship has a place of its own round it (`placeAt`), also those that come later, clear of what comes out after
+  them. One that left asleep is woken first, and none starts its work or its travel drive before it is out.
+
+The player starts and stops it on the map: select a system next door or the gate to it, then use its button or its
+menu. The travel drive's key breaks it off as well, and the action line shows the charge. A captain does the same on a
+jump order (`AgentCommands`), whoever gave it: they fly clear of what is too near, then hold where the ship comes to rest
+and charge. Ships of the same owner near it with the same order go with it and not through the gate. Where nobody would
+see it, the ships are gone once the charge is full. A save keeps the charge, and the wormhole gathers again from that.
 
 **Size.** 1.4 times the ship's width, and at least wide enough for its corners.
 
@@ -291,7 +329,63 @@ way in, it bursts out of that and leaps through. The largest takes six seconds f
 - From far off: a point of light with a slow swell, from any distance.
 - Behind the eye: nothing.
 
+The tunnel covers what stands right behind the opening, so the picture there can't be read. A planet or a station behind
+it is therefore bent less the nearer to the edge, and goes on to the rim without a gap. Round one without a back the sky
+is bent the same way, so that no bright place behind it is drawn out to a ring.
+
 Volumetric Quality sets the gas's resolution and steps. On Low only the sky is bent, not what stands before it.
+
+### Natural wormholes
+
+A wormhole nobody made (`OwnWormholeSystem:addNatural`) is the same opening, with the same gas and the same tunnel,
+moved on and drawn by the same code. No ship holds it, so no streams tie its gas to a hull. What sets it apart
+(`OwnWormhole.nature`, a `NaturalWormhole`):
+
+- **It has no back.** Nothing pushes it open from one side, so the way in shows from both (`OwnWormhole:frameFrom`). The
+  tunnel turns to the eye as that passes the opening's plane, where it is seen from its edge. Its gas stays as it is.
+- **Its light is blue and white** (`pale`) instead of blue, violet and rose.
+- **Stable.** Stays for good. It has come to rest (`calm`): its rim is narrower, softer and more even, it hardly
+  breathes and its gas churns slowly.
+- **Unstable.** Gathers for 8 s, tears open in 3 s, settles within a minute, stands open for its time (`left`) and falls shut
+  as a ship's does, never on a ship half through. How long it still has shows (`NaturalWormhole:trouble`): stretches of
+  its rim go and gas breaks outward in others (`fray`), about as much from ten minutes to three as from three to one.
+  Near the end it glows up in slow surges, seconds long.
+
+The game has both kinds (`GateManager:tendNatural` keeps one open at each way without a gate): see "Wild space".
+
+## Wild space
+
+The history settles a part of the galaxy only ([ways](history.md)). The rest stays wild: such a system has its bodies
+and rocks, but no station and no faction (`Seeder`), and often no gate leads there. What crosses the gaps:
+
+**Unstable wormholes** (`PassingWormholeSystem`, `Config.game.passingWormholes`). Now and then one opens at the edge of
+the player's system, to one 4 to 14 jumps away in another cluster, about every other time a wild one. It stands open for
+35 to 55 minutes, takes small and medium ships both ways, and warns before it closes. It never closes on a ship half
+through. No route goes over it. It is a record of plain data, saved, and both its ends are gates of the galaxy while it
+lasts (`GalaxyGates:addPassing`). The realm that holds the system may learn from it, as may one whose broker the player
+sells a look at it to. New Game can leave them out ("Unstable wormholes").
+
+**New gates** (`GateMendSystem`, `Config.game.mendGate`). Anyone can open a way: a derelict pair is mended with goods
+given out of a ship's hold beside it, in as many trips as it takes. A pair where none ever stood takes more goods, an
+expedition ship of the owner's near, and time to build. Then the way is open at both ends for everyone. What was brought
+is kept with the way, so it waits while its builder is away. A `MendGate` project shows how far it is.
+
+**Expeditions** (`ExpeditionSystem`, `Config.game.expeditions`):
+
+- Realms go on spreading while the game runs, by the history's own choice of work (`CivSpreadProcess:best`). Each saves
+  a share for it by its systems. When there is the money, a need and a way, a ship with an escort charges at the edge of
+  its system, jumps, and builds an outpost, then the gates. By the end of a history every way within an era's reach is
+  open, so a realm in the running game dares ways `stretch` times as hard.
+- An expedition is a record, saved, and goes on wherever the player is. Its ships are there to see, guard or shoot at
+  while they charge in the player's system. Without its ship it comes to nothing, and its way is as it was. So it does
+  when somebody else took the system first.
+- The player does the same with an expedition ship of their own. It opens a wormhole to a system next door like a
+  dreadnought, only slower: 5 to 30 minutes, the longer the harder the way.
+- A jump to a place with no gate can go wrong: the ship comes out far off its way, its drive takes harm and charges
+  longer until it docks, or up to a quarter of its cargo is lost. It is never lost itself.
+- **Nobody is stranded.** From a system without a way out any ship of the player's goes home by a slow jump to the
+  nearest working gate (`homeward`), with the ships near it.
+
 
 ## Space weather: ion storms
 
@@ -368,7 +462,16 @@ premium pays them for the risk.
   with a HUD screenshot at full and at half throttle.
 - `Testbeds/GatePassage` (`LTHEORY_PASSAGE_SHOTS`): a frigate out through the home system's gate and back, seen half
   through from every side, and a wing that comes out; checks that nothing is left of it afterwards.
+- `Testbeds/NaturalWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_VIEWS`): a stable one from far off to right
+  before it, from the side and behind, with a ship and before a planet; an unstable one as it tears open, with less and
+  less time left, and as it falls shut; a few of them on Low
 - `Testbeds/OwnWormhole` (`LTHEORY_WORMHOLE_SHOTS`, `LTHEORY_WORMHOLE_KIND`): a dreadnought opens its own wormhole for a
   small fleet: every phase, from near and far and from every side, the fleet and the dreadnought going through; then
   some of it again on the lowest Volumetric Quality. Checks each step.
+- `Travel/OwnWormholeJumpTest` (`LTHEORY_JUMP_SHOTS`): the player flies a dreadnought with a small fleet: refused by a
+  station, a hit on the charge, breaking off, a save while it charges, then the jump, the fleet first. After that its
+  captain takes it back on a jump order, with a frigate that is astern as the wormhole opens, and both come out of a
+  wormhole there.
+- `Travel/WildSpaceTest`: unstable wormholes, expeditions, new gates and the way home, on a generated galaxy with its
+  history and without a scene.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

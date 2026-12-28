@@ -14,7 +14,7 @@ local WeaponSystem = Class("WeaponSystem", function() end)
 local ffi = require("ffi")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local WeaponResolver = require("Shared.Content.WeaponResolver")
-local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEffectEntity")
+local MuzzleLights = require("Shared.Helpers.MuzzleLights")
 local ProjectileRenderSystem = require("Modules.Constructs.Systems.ProjectileRenderSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
@@ -81,7 +81,7 @@ local function getRayHitPosition(hit, hitBody)
         return hit.position
     end
     if hit and hit.posx ~= nil and hit.posy ~= nil and hit.posz ~= nil then
-        return Position(hit.posx, hit.posy, hit.posz)
+        return (Position(hit.posx, hit.posy, hit.posz))
     end
     if hitBody and hitBody.getPos then
         return hitBody:getPos()
@@ -721,7 +721,11 @@ local function bankSupportsWeapon(bank, weapon)
     return false
 end
 
-local function bankPreference(bank, weapon, declarationIndex)
+---How well a bank suits a weapon: the lower each, the sooner it is drawn from.
+---@return integer exact 0 for a bank made for its size
+---@return integer group 0 for one of its group
+---@return number flexibility How many sizes can use it
+local function preferenceOf(bank, weapon)
     local sizeClass = weapon.mountSizeClass and WeaponMountSizing:normalize(weapon.mountSizeClass)
     local supported = bank.supportedSizeClasses
     local exact = 1
@@ -734,7 +738,11 @@ local function bankPreference(bank, weapon, declarationIndex)
     if weapon.capacitorGroup ~= nil and bank.groupId == weapon.capacitorGroup then
         group = 0
     end
-    local flexibility = supported and #supported or math.huge
+    return exact, group, supported and #supported or math.huge
+end
+
+local function bankPreference(bank, weapon, declarationIndex)
+    local exact, group, flexibility = preferenceOf(bank, weapon)
     return {
         bank = bank,
         exact = exact,
@@ -885,6 +893,38 @@ local function byScarcity(left, right)
         return leftSize > rightSize
     end
     return left.order < right.order
+end
+
+---Pays for a single shot out of the bank it draws from first (`byPreference`), if nothing is reserved and that
+---bank holds enough: what `reserveFirePlan` and `commitFireReservation` do for such a shot, without their lists.
+---@param mode integer
+---@param weapon table
+---@param capacitor table
+---@return boolean paid False: nothing was taken
+local function payOne(mode, weapon, capacitor)
+    if next(getReservationLedger(capacitor)) ~= nil then return false end
+    validateCapacityPolicy(mode, weapon, capacitor)
+    local cost = math.max(0, weapon.capacitorCost or 0)
+    if cost <= ROOT_EPSILON then return false end
+    local banks = getCapacitorBanks(capacitor) or EMPTY
+    local best, bestExact, bestGroup, bestFlexibility = nil, 0, 0, 0
+    for i = 1, #banks do
+        local bank = banks[i]
+        ensureBankId(bank, i)
+        if bankSupportsWeapon(bank, weapon) then
+            local exact, group, flexibility = preferenceOf(bank, weapon)
+            local better = best == nil or exact < bestExact
+            if best and exact == bestExact then
+                better = group < bestGroup or group == bestGroup and (flexibility < bestFlexibility
+                    or flexibility == bestFlexibility and bank.id < best.id)
+            end
+            if better then best, bestExact, bestGroup, bestFlexibility = bank, exact, group, flexibility end
+        end
+    end
+    local free = best and math.max(0, best.charge or 0) or 0
+    if free <= ROOT_EPSILON or cost - math.min(free, cost) > ROOT_EPSILON then return false end
+    best.charge = math.max(0, best.charge - math.min(free, cost))
+    return true
 end
 
 ---@param mode integer
@@ -1112,6 +1152,11 @@ function WeaponSystem:fundStateFirePlan(state, mode, plan, weaponByMount)
     if not state.weaponCapacitor then
         return true
     end
+    -- (A sequence pays for its first shot alone.)
+    if (#plan.shots == 1 or mode == Enums.Weapon.FireMode.Sequence)
+        and payOne(mode, weaponByMount[plan.shots[1]], state.weaponCapacitor) then
+        return true
+    end
     local requestId = self:getStateCapacitorRequestId(state)
     local reservation = self:reserveFirePlan(
         mode,
@@ -1175,7 +1220,18 @@ end
 ---@return number
 local function coolDown(cooldown, dt)
     dt = dt or 0
-    return math.max(-dt, (cooldown or 0) - dt)
+    return (math.max(-dt, (cooldown or 0) - dt))
+end
+
+---Whether a turret `dt` from now can shoot as far as its loading goes: its cooldown is over, or its burst's next shot
+---is due.
+---@param turret table The mount's component
+---@param dt number|nil
+---@return boolean
+function WeaponSystem:isLoadedAfter(turret, dt)
+    local due = (turret.burstGap or 0) - (dt or 0) <= 0
+    if (turret.burstRemaining or 0) > 0 then return due end
+    return coolDown(turret.cooldown, dt) <= 0
 end
 
 ---A turret that just fired starts its cooldown, less the time it was ready before the step ended.
@@ -1530,6 +1586,8 @@ local function firingStoreOf(state)
     return store
 end
 
+---Fires a battery's tracked mounts. A mount's line of sight is asked for once it could fire otherwise: in
+---range, on its aim and loaded.
 ---@param state table
 function WeaponSystem:updateFromTracking(state)
     local control = state.control
@@ -1560,6 +1618,9 @@ function WeaponSystem:updateFromTracking(state)
         state.targetPointByMount = store.points
         state.lastTargetPoint = nil
         control.interShotGap = 0
+        -- Nothing sets these while a battery has no target: once is enough.
+        if state.mountsAtRest then return end
+        state.mountsAtRest = true
         for _, mount in ipairs(state.turrets or {}) do
             mount.component.burstRemaining = 0
             mount.component.burstGap = 0
@@ -1571,15 +1632,24 @@ function WeaponSystem:updateFromTracking(state)
         end
         return
     end
+    state.mountsAtRest = false
 
     for _, mount in ipairs(state.turrets or {}) do
         local turret = mount.component
         local tracking = trackingByMount[mount.mountId] or EMPTY
         local weapon = tracking.weapon or self:resolveWeapon(turret)
-        assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
         weaponByMount[mount.mountId] = weapon
         turret.burstGap = math.max(0, (turret.burstGap or 0) - (state.deltaTime or 0))
         turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
+
+        if tracking.waits then
+            -- It turns, loads or is out of reach (`WeaponTrackingSystem`): no solution, no look along its line.
+            turret.fireSolution, turret.aimPosition, turret.hasLineOfSight = nil, nil, false
+            turret.inRange, turret.ready = tracking.inRange, tracking.ready
+            sightByMount[mount.mountId], readyByMount[mount.mountId] = false, false
+            sightReasonByMount[mount.mountId] = tracking.inRange and "not_ready" or "out_of_range"
+            goto continue
+        end
 
         local solution = tracking.solution
         local sourcePosition = tracking.sourcePosition or mount.body:getPos()
@@ -1591,12 +1661,19 @@ function WeaponSystem:updateFromTracking(state)
             + (sourcePosition.y - targetPoint.y) ^ 2
             + (sourcePosition.z - targetPoint.z) ^ 2)
         local inRange = manual or distance <= weapon.range
+        local aimed = aim ~= nil and aim.ready == true
+        local burstReady = (turret.burstRemaining or 0) > 0
+            and (turret.burstGap or 0) <= 0
+        local couldFire = solution ~= nil and inRange and aimed
+            and (turret.cooldown <= 0 or burstReady)
+            and ((turret.burstRemaining or 0) == 0 or (turret.burstGap or 0) <= 0)
         local hasSight = false
         local sightReason = solution and "none" or "no_solution"
         local sightHitPosition
         if manual then
             hasSight = solution ~= nil
-        elseif solution and inRange then
+        elseif couldFire then
+            -- (A gun that is still turning, or loading, casts no rays: its line is looked at once it could fire.)
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody
@@ -1609,7 +1686,7 @@ function WeaponSystem:updateFromTracking(state)
                 targetPoint,
                 aimPosition)
         elseif solution then
-            sightReason = "out_of_range"
+            sightReason = inRange and "not_ready" or "out_of_range"
         end
         if sightHitPosition and not state.sightHitPosition then
             state.sightHitPosition = sightHitPosition
@@ -1627,18 +1704,12 @@ function WeaponSystem:updateFromTracking(state)
         turret.aimPosition = aimPosition
         turret.inRange = inRange
         turret.hasLineOfSight = hasSight
-        turret.ready = aim ~= nil and aim.ready == true
-        local burstReady = (turret.burstRemaining or 0) > 0
-            and (turret.burstGap or 0) <= 0
-        readyByMount[mount.mountId] = solution ~= nil
-            and inRange
-            and hasSight
-            and turret.ready
-            and (turret.cooldown <= 0 or burstReady)
-            and ((turret.burstRemaining or 0) == 0 or (turret.burstGap or 0) <= 0)
+        turret.ready = aimed
+        readyByMount[mount.mountId] = couldFire and hasSight
         if readyByMount[mount.mountId] then
             readyCount = readyCount + 1
         end
+        ::continue::
     end
 
     state.readyByMount = readyByMount
@@ -1696,7 +1767,7 @@ function WeaponSystem:updateFromTracking(state)
                 local weapon = weaponByMount[mountId]
                 if mount and mount.component.fireSolution then
                     control.shotSerial = control.shotSerial + 1
-                    self:spawnFiringLight(state, mount, weapon, control.shotSerial)
+                    self:spawnFiringLight(state, mount, weapon)
                     rearm(mount.component, weapon)
                     -- A point-defense beam (an arc projector) strikes; the others fire shots.
                     if weapon.effect.kind == Enums.Weapon.Effect.Beam then
@@ -1731,7 +1802,7 @@ function WeaponSystem:updateFromTracking(state)
         local weapon = weaponByMount[mountId]
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
-            self:spawnFiringLight(state, mount, weapon, control.shotSerial)
+            self:spawnFiringLight(state, mount, weapon)
             rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
@@ -1755,16 +1826,15 @@ local MUZZLE_FLASH_SHARE = 0.4
 -- A firing gun's place, its way and where its flash goes, while its light is made.
 local flashOrigin, flashWay, flashMuzzle = Position(), Vec3f(), Position()
 
+---Lights a gun's muzzle as it fires (`MuzzleLights`), and shows its flash.
 ---@param state table
 ---@param mount table
 ---@param weapon WeaponDefinition
----@param shotSerial integer
----@return Entity|nil
-function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
+function WeaponSystem:spawnFiringLight(state, mount, weapon)
     local presentation = WeaponRegistry:getPresentation(weapon)
     local firingLight = presentation and presentation.firingLight
     if not firingLight or not mount or not mount.body then
-        return nil
+        return
     end
 
     local origin = flashOrigin
@@ -1789,11 +1859,9 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     end
 
     local muzzleOffset = math.max(0, firingLight.muzzleOffset or 0)
-    local position = Position(origin.x, origin.y, origin.z)
+    local x, y, z = origin.x, origin.y, origin.z
     if direction then
-        position.x = origin.x + direction.x * muzzleOffset
-        position.y = origin.y + direction.y * muzzleOffset
-        position.z = origin.z + direction.z * muzzleOffset
+        x, y, z = x + direction.x * muzzleOffset, y + direction.y * muzzleOffset, z + direction.z * muzzleOffset
     end
 
     -- The flash itself: a burst and a cone at the barrels' muzzles, as large as the gun's own
@@ -1808,20 +1876,8 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
         ProjectileRenderSystem:addMuzzleFlash(mount.entity, muzzle, direction, presentation, gun * MUZZLE_FLASH_SHARE)
     end
 
-    local entity = PointLightEffectEntity(shotSerial, {
-        kind = "weapon_firing",
-        position = position,
-        pointLight = {
-            color = firingLight.color or presentation.lightColor,
-            radius = firingLight.radius and firingLight.radius * GunSize.glow(mount.body:getScale()),
-            intensity = firingLight.intensity,
-        },
-        duration = firingLight.duration,
-        fadeOutDuration = firingLight.fadeOutDuration,
-    })
-    state.lightEffects = state.lightEffects or {}
-    table.insert(state.lightEffects, entity)
-    return entity
+    MuzzleLights:add(state, x, y, z, firingLight, firingLight.color or presentation.lightColor,
+        (firingLight.radius or 0) * GunSize.glow(mount.body:getScale()))
 end
 
 ---@param state table
@@ -2055,7 +2111,7 @@ function WeaponSystem:update(state, dt)
         local weapon = weaponByMount[mountId]
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
-            self:spawnFiringLight(state, mount, weapon, control.shotSerial)
+            self:spawnFiringLight(state, mount, weapon)
             rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)

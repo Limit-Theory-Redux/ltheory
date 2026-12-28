@@ -944,6 +944,87 @@ mod tests {
         assert_eq!(read_f32(&mut ex, 3, &target_desc), values, "fetched");
     }
 
+    /// A draw whose material block nothing bound is said once, and one with the block bound is not.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_draw_without_its_material_block_is_said_once() {
+        use crate::render::{BindEntry, BindGroupId, BufferId, GLSLCode};
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        ex.fatal_errors = false;
+        let vs = "#version 330\nin vec3 vertex_position;\n\
+            void main() { gl_Position = vec4(2.0 * vertex_position.xy - 1.0, 0.0, 1.0); }\n";
+        let fs = "#version 330\n#group 1\nlayout(std140) uniform MaterialParams { vec4 color; };\n\
+            layout(location = 0) out vec4 outColor;\n\
+            void main() { outColor = color; }\n";
+        let pre = |code: &str| GLSLCode::preprocess_with(code, None, &mut |_| String::new());
+        let (vs, fs) = (pre(vs), pre(fs));
+        let (layout, errors) = ShaderLayout::merge(&[&vs.layout, &fs.layout]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let (tx, rx) = crossbeam::channel::unbounded();
+        ex.execute(RenderCommand::CreateShader {
+            id: ResourceId(1),
+            vertex_src: vs.code,
+            fragment_src: fs.code,
+            layout: Arc::new(layout),
+            reply_tx: tx,
+        });
+        rx.recv().unwrap().expect("shader compiles");
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(2),
+            desc: Box::new(TexDesc::d2(1, 1, TexFormat::RGBA8)),
+            data: None,
+        });
+        ex.cmd_create_buffer(BufferId(0), 256);
+        ex.execute(RenderCommand::CreateBindGroup {
+            id: BindGroupId(0),
+            shader: ResourceId(1),
+            group: 1,
+            entries: Box::new([BindEntry::Uniform {
+                index: 0,
+                buffer: BufferId(0),
+                offset: 0,
+                size: 16,
+            }]),
+        });
+        let mut pipeline = PipelineDesc::new(ResourceId(1));
+        pipeline.vertex = VertexLayout::Fullscreen;
+        ex.execute(RenderCommand::CreatePipeline {
+            id: PipelineId(0),
+            desc: Box::new(pipeline),
+        });
+        let draw = |ex: &mut WgpuCommandExecutor, bind: bool| {
+            let view = TexView::new(ResourceId(2), ViewDim::D2, 0, [1, 1]);
+            ex.execute(RenderCommand::BeginRenderPass(Box::new(
+                RenderPassDesc::with_color("material", view, LoadOp::Clear, [0.0; 4]),
+            )));
+            let mut cmds = vec![PassCmd::SetPipeline(PipelineId(0))];
+            if bind {
+                cmds.push(PassCmd::SetBindGroup {
+                    group: 1,
+                    id: BindGroupId(0),
+                });
+            }
+            cmds.push(PassCmd::DrawFullscreen);
+            ex.execute(RenderCommand::PassCommands(Box::new(PassCommands {
+                slot: 0,
+                uniforms: Vec::new(),
+                vertices: Vec::new(),
+                cmds,
+            })));
+            ex.execute(RenderCommand::EndRenderPass);
+            ex.warned
+                .iter()
+                .filter(|w| w.contains("reads zeros"))
+                .count()
+        };
+        assert_eq!(draw(&mut ex, true), 0, "bound");
+        assert_eq!(draw(&mut ex, false), 1, "not bound");
+        assert_eq!(draw(&mut ex, false), 1, "said once");
+    }
+
     /// `CopyTexture` per mip level (what `Tex2D::deep_clone` sends) copies
     /// every level of a texture into a new one.
     #[test]

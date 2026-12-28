@@ -122,14 +122,14 @@ end
 local function normalized(x, y, z)
     local l = math.sqrt(x * x + y * y + z * z)
     if l < EPS then return nil end
-    return Vec3f(x / l, y / l, z / l)
+    return (Vec3f(x / l, y / l, z / l))
 end
 
 ---The angle between unit direction `dir` and the direction from `from` to `p`.
 local function angleTo(from, dir, p)
     local d = normalized(p.x - from.x, p.y - from.y, p.z - from.z)
     if not d then return 0 end
-    return math.acos(Math.Clamp(d.x * dir.x + d.y * dir.y + d.z * dir.z, -1, 1))
+    return (math.acos(Math.Clamp(d.x * dir.x + d.y * dir.y + d.z * dir.z, -1, 1)))
 end
 
 ---The world direction through a point of the window (logical pixels), from the active camera: the
@@ -167,6 +167,11 @@ function PlayerAim:aimRay(player, shipBody)
     return Position(p.x, p.y, p.z), shipBody:getRot():getForward(), false
 end
 
+local function mostMountsFirst(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    return a.speed > b.speed
+end
+
 ---The weapons on the battery's mounts that fire (`firing`; nil: every mount), one lead group per kind
 ---and speed: { kind, speed, range, weapon, count }, the most mounts first.
 ---@param battery WeaponBattery
@@ -191,10 +196,7 @@ local function leadGroups(battery, firing)
             group.range = math.max(group.range, weapon.range or 0)
         end
     end
-    table.sort(groups, function(a, b)
-        if a.count ~= b.count then return a.count > b.count end
-        return a.speed > b.speed
-    end)
+    table.sort(groups, mostMountsFirst)
     return groups
 end
 
@@ -340,7 +342,10 @@ function PlayerAim:trackOf(entity, body, moved)
             acceleration = Vec3f(0, 0, 0) }
         self.track = track
     elseif moved > EPS then
-        local a, last, k = track.acceleration, track.velocity, 1 - math.exp(-moved / ACCELERATION_S)
+        -- A new track's first change is taken whole: averaged in from none, its lead lags.
+        local a, last = track.acceleration, track.velocity
+        local k = track.measured and 1 - math.exp(-moved / ACCELERATION_S) or 1
+        track.measured = true
         a.x = a.x + ((v.x - last.x) / moved - a.x) * k
         a.y = a.y + ((v.y - last.y) / moved - a.y) * k
         a.z = a.z + ((v.z - last.z) / moved - a.z) * k
@@ -410,7 +415,7 @@ local function carryOf(self, velocity, solid, dt)
     local share, step = self.carryShare or want, dt / config().carryBlendS
     share = share < want and math.min(want, share + step) or math.max(want, share - step)
     self.carryShare = share
-    return Vec3f(velocity.x * share, velocity.y * share, velocity.z * share)
+    return (Vec3f(velocity.x * share, velocity.y * share, velocity.z * share))
 end
 
 ---The missile lock: kept while the target stays within the seeker cone round the aim ray, complete
@@ -535,6 +540,8 @@ function PlayerAim:update(player, battery, world, dt)
     -- The leads, one per weapon group, and the assist's weight on each.
     local leads = {}
     local track
+    -- A track is only of a target followed frame by frame: one that was away starts anew.
+    if not target then self.track = nil end
     if target then
         track = self:trackOf(target.entity, target.body, moved)
         for i, group in ipairs(groups) do

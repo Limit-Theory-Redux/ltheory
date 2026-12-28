@@ -79,6 +79,14 @@ local Kinds = {
         done = function(t) return { "Built", target = t } end,
         methods = { "BuildWithDrones" },
     },
+    -- A derelict gate made to work again, or a new pair built: the galaxy's way `way`, which leads `toward` a
+    -- system; `share` of its goods is there.
+    MendGate = {
+        id = "MendGate",
+        target = { "way", "toward", "share" },
+        done = function(t) return { "Built", target = t } end,
+        methods = { "BringToGate" },
+    },
     -- A ship hired for `job` (`Contractors.Jobs`) at `station`, on it or on `store` (the extension being built at it):
     -- it comes, works and leaves. `pay` is what it gets for all of the work, as it does it.
     HireShip = {
@@ -150,6 +158,15 @@ local Kinds = {
         target = { "station", "subject", "entity" },
         done = function() return nil end,
         methods = { "PostPhoto" },
+    },
+    -- A captain (`person`) in the owner's service (standing: until they resign or are discharged, `Commissions`), by
+    -- `rank`; `due` is the pay they are owed, paid as the owner has it.
+    Commission = {
+        id = "Commission",
+        target = { "person", "rank", "due" },
+        done = function() return nil end,
+        methods = { "Serve" },
+        standing = true,
     },
 }
 

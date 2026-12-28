@@ -77,6 +77,18 @@ function ShipPower.of(ship)
     return slots and slots:getPower()
 end
 
+---The same power for a copy of its slots (`SlotsComponent:copy`): what is asked of its modules and which are
+---switched off stay, and it settles at once. `measure` has to follow.
+---@param slots SlotsComponent
+---@return ShipPower
+function ShipPower:copyFor(slots)
+    local like = ShipPower(slots)
+    like.order, like.asked, like.boost = self.order, ShallowClone(self.asked), self.boost
+    like.off, like.supply = ShallowClone(self.off), {}
+    for _, group in ipairs(like.order) do like.supply[group] = 1 end
+    return like
+end
+
 ---Sets how hard the ship's modules of a type work, if it has power of its own (`ask`).
 ---@param ship Entity
 ---@param moduleType string

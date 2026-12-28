@@ -27,6 +27,7 @@ local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Registry = require('Core.ECS.Registry')
 local CoreComponents = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local Economy = require('Modules.Economy.Components')
 local Factions = require('Modules.Factions.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
@@ -329,6 +330,8 @@ function PirateRealmTest:setRaid()
     -- A hauler of the player's with cargo, and a raider of the realm's near it.
     self.hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = PlayerManager:getPlayer(),
         position = self:beside(1500, RAID_M) })
+    -- One raider can't hold a ship that has a travel drive (`HoldUp`).
+    self.hauler:remove(ConstructComponents.TravelDrive)
     self.raider = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = entry.leader, economy = false,
         position = self:beside(2500, RAID_M) })
     self.raider:add(Factions.CombatAgent(Enums.CombatTask.Raid, {}))

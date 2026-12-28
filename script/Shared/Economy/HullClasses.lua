@@ -60,9 +60,24 @@ end
 ---@param kind string|nil
 ---@return RecipeDefinition|nil
 function HullClasses:recipeOf(kind)
-    local class = self:classOf(kind)
+    return self:recipeOfClass(self:classOf(kind))
+end
+
+---The drydock recipe that makes hulls of a size, or nil when none does.
+---@param size integer `Enums.ShipHulls`
+---@return RecipeDefinition|nil
+function HullClasses:recipeOfSize(size)
+    for class, value in pairs(Enums.ShipHulls) do
+        if value == size then return Items.Constructs["ShipHull," .. class] and self:recipeOfClass(class) or nil end
+    end
+    return nil
+end
+
+---@param class string
+---@return RecipeDefinition|nil
+function HullClasses:recipeOfClass(class)
     if self.recipes[class] == nil then
-        local itemId = self:itemOf(kind)
+        local itemId = Items.Constructs["ShipHull," .. class].id
         self.recipes[class] = false
         for _, recipe in pairs(require("Shared.Definitions.RecipeDefs")) do
             for _, output in ipairs(type(recipe) == "table" and recipe.outputs or {}) do

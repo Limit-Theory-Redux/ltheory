@@ -1,7 +1,7 @@
 -- The action line, beside the reticle (the `action` HUD feed, PlayerActions): the one thing the player
 -- can do now or is doing, the same way for every system. A thing and one value of it; under them its key
--- in a cap (round for a key to hold) and what it does, until the player knows it; and a thin line for how
--- far it has come. Amber when it can't go on.
+-- in a cap (round for a key to hold) and what it does, until the player knows it, with what holding it does
+-- when that is something else; and a thin line for how far it has come. Amber when it can't go on.
 -- Drawn round the painter's anchor, the left end of the first line, in 1080p pixels.
 
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
@@ -11,7 +11,7 @@ local ActionLine = {}
 local HUD, PALE, WHITE = Style.STYLE.hud, Style.STYLE.pale, Style.STYLE.white
 local WARN = { 1, 0.67, 0.2 }
 local TEXT = { size = 17, gap = 9 }
-local HINT = { size = 14, y = 27, cap = 20, pad = 6, gap = 8 }
+local HINT = { size = 14, y = 27, cap = 20, pad = 6, gap = 8, also = 20 }
 local BAR = { y = 8, w = 120, h = 2 }
 
 --- The key's cap with its left edge at x, round y: its width.
@@ -46,7 +46,13 @@ function ActionLine.render(p, action)
     if action.verb then
         local y = action.text and HINT.y or 0
         local left = action.key and drawCap(p, action.key, action.hold, 0, y - 5) + HINT.gap or 0
-        p.text(action.hold and "hold to " .. action.verb or action.verb, left, y, HINT.size, PALE, 0.9)
+        local verb = action.hold and "hold to " .. action.verb or action.verb
+        p.text(verb, left, y, HINT.size, PALE, 0.9)
+        if action.heldVerb and action.key then
+            left = left + p.textWidth(verb, HINT.size) + HINT.also
+            left = left + drawCap(p, action.key, true, left, y - 5) + HINT.gap
+            p.text("hold to " .. action.heldVerb, left, y, HINT.size, PALE, 0.9)
+        end
     end
 end
 

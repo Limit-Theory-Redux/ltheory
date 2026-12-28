@@ -10,8 +10,14 @@ a hold, markets they trade at, contracts they may take and projects they can set
 and makes them the owner of the ship they fly (`Economy.Ownership`), with a hold of `holdCapacity`.
 What the ship earns or spends goes through the ship's ownership to the player's account
 (`AccountManager:accountOf`). The player is independent, with no faction, so only marauders are
-hostile to them. A swapped ship (`replacePlayerShip`) is given to the player the same way, and the
+hostile to them; [in a realm's service](careers.md#the-player) its enemies are too. A swapped ship (`replacePlayerShip`) is given to the player the same way, and the
 player goes with the ship when a game ends.
+
+**The player is a person** as every NPC is ([people.md](people.md)): the player entity carries a
+`PersonComponent` (name, year of birth, home system, traits) and a `CareerComponent`. New Game has a field for
+the name; left empty, the people of the start system name them, by their own naming rules
+(`PlayerManager:beginLife`), and the empty field says so. A save from before the player was a person keeps its
+name, "Captain", until the first death.
 
 ## Docking
 
@@ -98,7 +104,8 @@ key and the station's name.
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
   raw motion too. Steering counts it in full steerings (`SteeringResponse.mouseMovement`): 960
   across and 540 down from the centre to a full turn, the same in every window and on every screen,
-  so neither resolution nor scale changes how the ship steers. The unit is the platform's: the
+  so neither resolution nor scale changes how the ship steers. A count moves the cursor as many
+  pixels either way; where the window goes on past a full turn, so does the cursor. The unit is the platform's: the
   mouse's own counts on Windows and Linux, points after the system's pointer speed on macOS. The
   Mouse Sensitivity setting scales it, for a mouse with a high DPI down to a tenth. The orbit and
   free cameras' sensitivities are radians a point of motion (the free camera's times the Mouse
@@ -219,9 +226,9 @@ is made when the first goods go in and is gone once it is empty and paid for. It
 
 - **The entity.** A warehouse is an entity of its own (`WarehouseComponent`), a child of the player's,
   which owns it, with an inventory for the goods. The market takes it as any holder of goods: it posts
-  asks itself, and its sales pay into the player's account. The ship and the warehouse are one trader
-  (`Traders:treatAsOne`): their orders never trade with each other, so the player can't sell to themself
-  for a contract's fee.
+  asks itself, and its sales pay into the player's account. The player's ships, the one they fly and the
+  rest, and their warehouses are one trader (`Traders:treatAsOne`): their orders never trade with each
+  other, so the player can't sell to themself for a contract's fee.
 - **The fee.** Storing costs `feePerUnitHour` a unit and hour at a station of the player's realm: their
   faction's, its liege's, or one of a faction sworn to the same liege (`FactionManager:sameRealm`, as for
   the market tax). Any other station asks `foreignFactor` times as much, so a player of no faction pays
@@ -297,30 +304,62 @@ little. It tells by brightness alone, so it reads without telling colours apart.
 | whether the laser is on a vein | a big dot in its ring on the reticle |
 | the finds, and with a full hold the station that pays the most for the ore | marks in the view (`MiningRenderSystem`) |
 
-**Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
-take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
-(`PlayerMining:fit`), its price paid to the station. The model is saved with the ship
-(`MiningLaserComponent.model`).
+**Lasers** (`Config.game.mining.lasers`): the player's ship starts with the Mk I; the Mk II and Mk III reach
+further, take more ore a second and hold a longer burn. Docked, they are modules like any other
+([Refitting](#refitting)). A ship built without a mining laser is lent a Mk I when the player flies it; one whose
+laser was sold has none (`ShipFit.minesFromSlots`).
 
 **Old lasers** the player finds ([Signals](discovery.md#signals)) are designs of their own in the same list
-(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: the
-Loadout screen fits it for nothing, to one ship at a time, one that fires a single laser. Taken off, or its ship sold, it
-is the player's again; it is gone with a ship that is lost or taken from them.
+(`LaserDesigns`), each with its maker, year and numbers, saved with the game. One is a single laser: any station
+fits it for nothing ([Refitting](#refitting)), to one ship at a time and as that ship's only laser. Taken out or
+replaced, or its ship sold, it is the player's again, as worn as it was (`condition`): it isn't mended until it is
+on a ship once more ([Wear and repair](fitting.md#wear-and-repair)). It is gone with a ship that is lost or taken
+from them.
 
 **Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
 ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
 refineries, ore works and power plants.
 
+## Refitting
+
+Docked, the player changes the modules in a ship's slots ([Ship modules and slots](fitting.md)) from the
+Loadout screen ([Docked screens](docked-screens.md)): the ship they fly, or another of theirs docked at the same
+station. `PlayerRefit` does it:
+
+- **The store** (`offers`): every station sells a module of every design the game has, but the drone's
+  capacitor, at its market's prices: a module costs what a part of its type and size does in a new ship
+  (`ShipPrices.modulePrice`), a mining laser what its model does. The old lasers the player found are listed first,
+  for nothing (`foundOf`).
+- **One step** (`refit`): the module bought goes straight into the slot, by the rules of what fits where, and the
+  station buys the one that comes out. A module can also be taken out and sold, which leaves the slot empty. The
+  difference is paid between the player's account and the station owner's, booked under `equipment`.
+- **Which slot** (`bestSlot`), when the player picks a module and no slot: an empty one it fits, else in place of a
+  module of another design. A mining laser goes in place of one of another model first: a ship's lasers all work as
+  its first one does (`StatFold`), so a better one beside the old would mine no better.
+- **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health; a laser the
+  player found isn't sold, but theirs again. The market counts for no more than `PlayerShipSales.MOST_FACTOR`, as
+  when a ship is sold, so a module bought and sold back always loses credits.
+- **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a ship that
+  isn't docked there, isn't the player's, or has its mining laser on; a player or a station that can't pay; a
+  hold that would be too small for what it carries; and a laser the player found that is on a ship already, or
+  another laser beside one.
+
+The ship has the new module's numbers at once (`ShipFit`), and its modules are saved with it. Modules aren't
+goods: they can't be carried, stored or traded on the exchange, and a station never runs out of them.
+`Tests/Fitting/RefitTest` checks all of this.
+
 ## The fleet
 
 `PlayerFleet` is the player's ships beyond the one they fly:
 
-- **Buying**: a shipyard sells the player haulers, miners and fighters ready to fly
-  (`PlayerShipyard`: `offers`, `buy`; `PlayerFleet:buy` goes through it) while it has a hull in
+- **Buying**: a shipyard sells the player haulers, miners and fighters ready to fly, and its realm's
+  warships at the standing they take ([law](law.md#reputation-l2))
+  (`PlayerShipyard`: `Shelves`, `offers`, `buy`; `PlayerFleet:buy` goes through it) while it has a hull in
   stock; in a system with no shipyard every market sells them, from afar. Each kind is offered on the
   design the player's next ship of it is built on: their ships of a kind take its designs in turn
   (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
-  is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
+  is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` times its class's
+  weight from afar) plus
   its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it) and
   the modules in its slots, its mining laser among them. A part is priced as other goods are
   (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each
@@ -332,13 +371,16 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Repairs**: any station mends a docked ship when the player asks for it, theirs or another of the fleet
+  ([docking](docking.md#repairs)).
 - **Flying another ship** (`PlayerShipSwap`: `blocker`, `fly`): see "Flying another of your ships".
 - **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
   that is docked there, but not the one the player flies. It pays what the ship would cost new at
   that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), though no
   more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
   where an order put it, the player's own too, also when it is taken back), less the
-  share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
+  share of its hull's price its hull is damaged by, less the share of each module's price that
+  its health lacks (`moduleDamage`), less its wear: a share of the rest (`WEAR`, to
   tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
   back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
   nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the
@@ -382,7 +424,10 @@ refineries, ore works and power plants.
   while typing, and not while the HUD modes' wheel is held: it reads the digits then) and on the
   map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
   other tabs keep the digits for their views). The Fleets screen and Command's card of a ship show its
-  groups as toggles.
+  groups as toggles. For the admiral of a realm's fleet the digit of an empty group, held, opens that fleet's wheel.
+- **Lent ships** (`isLent`, `commands`): those a realm lends its [wing leader](careers.md#in-a-realms-service) take
+  the player's direct orders and are in every list of the fleet, marked as lent. They are not the player's property
+  (`owns`): no sale, no swap, no new name and no standing orders.
 - **Wings** (`PlayerWings`): a group with a name; both are the same ten, so Ctrl+digit makes a wing too,
   called by its number until it is named. A wing made on the Command screen ([map.md](map.md#command))
   gets a name by what its ships are, which the player can type over, and stays when its last ship
@@ -418,7 +463,10 @@ refineries, ore works and power plants.
   its speed, still following. **Jump to** (the map's menu, a row for each linked system; the order
   "jump" with a system) sends ships without the player: each flies to the gate toward the next system
   on the route (else that edge of the system) and there goes on as a record in transit (`jumpS`, 180 s
-  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. It is live again
+  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. A dreadnought needs no
+  gate: it opens [a wormhole of its own](travel-and-weather.md#a-ships-own-wormhole), and ships sent with
+  it go through that (`queueOwn`); a fleet that follows the player's own dreadnought goes in before it and
+  waits at the far end (`landFleet`). A ship is live again
   when it arrives where the player is, or one of that system's records elsewhere, on its standing
   orders. In transit it is saved with the far fleet.
 - **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's
@@ -476,6 +524,45 @@ ship.
 Ships load undocked, so after a load a moored ship flies into a port again, at the same station unless
 every port there is taken.
 
+## When your ship is lost
+
+The player dies with the ship they fly, for good, and goes on as someone else in the same world
+(`Succession`, `Config.game.succession`; the screen and the way into the next ship are
+`States/App/LTheoryRedux/NextLife.lua`). The player entity stays, and with it everything it owns; the person on it
+changes. There is no game over: loading a save (the quick load key, the pause menu) and the main menu stay open.
+
+- **Watching.** For `watchS` seconds of the running world the camera stays on the ship as it breaks apart. No order,
+  key or autopilot acts any more. Its loss is told as any other ship's: the attacker gets the kill, and what was lost
+  goes into the log of the wreck.
+- **The choice.** One line says who died, where and how ("Mira Voss died at Teyl, killed by raiders."), and under it
+  stand at most `choices` people and *Load last save*. The world runs on, without a time limit. A choice whose captain
+  is lost meanwhile goes, and the list is made again.
+- **Going on.** The picture goes dark for `darkenS` seconds and the player sits in the next ship. The lost one is a
+  wreck with its cargo and its log.
+
+| Who | Offered | Ship and credits |
+| --- | --- | --- |
+| One of the player's **captains** | whenever they have one: those in this system first, then by experience | the ship they fly, where it is; everything stays |
+| An **heir**: a new first name, the family's name | without a captain | a plain fighter, paid from the inheritance as far as it goes beyond `leastCredits`; everything else stays |
+| A **free captain** of this system | without a captain, and with nothing owned but credits | their own ship (`freeKinds`) and up to `leastCredits` of what is on them |
+| A **newcomer** | as the free captain | a plain fighter and `leastCredits` |
+
+The heir and the newcomer start at the nearest station that lets them dock, or where a new game would start. A captain
+in another system takes the player there: the system is built as a jump builds one, behind the loading screen
+(`FarAssets:captains`, `awaited`). One between two systems arrives where they were heading.
+
+**What ends with a life**, whoever goes on: bounties; open fines, paid as far as the credits go beyond
+`leastCredits`; contracts taken, at no cost to anyone's trust. Captain and heir keep `standingKept` of the standing with
+each realm, good or bad. A stranger inherits nothing: the credits go to the realm that holds the system, projects and
+operations are called off, stored lasers and people without a ship go their own way, and the standing is gone. The
+Codex, the map and the guided start stay as they are for everyone. Someone who dies during the guided start is helped,
+once, to as many credits as a new game gives.
+
+**Nothing is saved between two lives**, by hand or by itself. The lives that ended are kept
+(`Succession.former`, saved as `player.lives`): name, birth, home, ship, place, how and by whom. The history gets a
+line for each ("Mira Voss dies at Teyl"). `WorldEvents` reports `PlayerDied` and `PlayerWentOn`, and each life is a chapter
+of [the player's story](story.md). No enemy remembers who the player was.
+
 ## What the player leaves in other systems
 
 A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`), but not what they
@@ -502,7 +589,7 @@ own.
   3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
   when the player leaves and sums its hazard at every payment (none for a ship
   [moored](#flying-another-of-your-ships) in its port). Past the threshold, the ship earns no
-  more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
+  more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), `FarShipLost` tells it, and the ship and
   its crew are gone when the player comes back.
 - **Stations away.** A working station goes on trading into its own account (`FarStations`, kept in its
   record as `trade`). It makes what its modules make at start prices, less what they use, for the share of
@@ -621,6 +708,10 @@ has something to say is offered:
 - a ship calls for help and pays for it: the nearest one the player hears, for `offerS` after it called. The key
   takes the contract as the tracked mission. After that it is on the Contracts screen only.
 
+A call that can also be talked over (`held`, with its `heldVerb`: "agree, hold to talk") is said when the key is let
+go, and held for `ActionBinding.holdThreshold` the key does the other thing. A key that went down on one call never
+answers another.
+
 A feature that lets the player say something adds a source (`addSource(order, find)`), not a panel. In a port, or
 on the way in or out, the line and the key are the port's.
 
@@ -638,7 +729,9 @@ on the way in or out, the line and the key are the port's.
   the realm's markets the domestic tax. Every `levyPeriodS` it pays the liege its levy
   (`TerritoryManager:levyOf`) of what the player earned since the last levy. The liege takes its
   side: whoever hits the player, the liege turns against too (`FactionSystem.liegeShare`).
-- **Independence.** `declareIndependence` follows the history's rule. A faction with at least
+- **Service.** Chartered by a player in a realm's service it swears to that realm (`swear`).
+- **Independence.** `declareIndependence` follows the history's rule, and ends the service of the realm.
+  A faction with at least
   `warRatio` of its liege's ships here goes to war with it; a weaker one splits coldly, at a cool
   disposition.
 - **Notices.** The player is told of the charter, each levy paid, each war the liege enters (as taking
@@ -777,7 +870,9 @@ player empties stays empty. The screens only read and ask; they don't seed.
 On the game menu's Ship tab (`doc/script/map.md`) every item in the hold can be dropped or vented, a
 unit or all of it (`PlayerCargo`). A drop leaves the goods in a canister (`CanisterSystem`) thrown
 clear of the ship to its side, drifting on as the ship moved and tumbling slowly; the player's ship
-takes the goods back when it comes within 60 m of the canister, as much as its hold has room for.
+takes the goods back when it comes within 60 m of the canister, as much as its hold has room for,
+once it has been farther from it than that. Cargo given up to a raider stays theirs while the truce
+lasts.
 A canister is gone after half an hour, and with its system. Venting destroys the goods. Neither
 works docked.
 
@@ -788,6 +883,11 @@ the fee by whose station it is, its bill, a player who can't pay, sales out of t
 and by an order, and none to the player's own ship), a haul contract's fee and a mission's delivery for
 them, the net worth, a system left and entered again, goods moved to another station when theirs is gone,
 a lost station, and a save and a load.
+
+`Tests/Player/SuccessionTest` has the player die in the guided start, with credits alone, with a captain here, with one
+in another system, and with a station: it checks who is offered, that nothing is saved meanwhile, what each inherits,
+the wreck with its cargo and log, and a save and a load after each (`LTHEORY_LIFE_SHOTS=<dir>`: the choice, the next
+ship, the wreck's log).
 
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty

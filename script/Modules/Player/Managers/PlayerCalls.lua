@@ -13,7 +13,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---What the player can say over the radio now: one thing at a time, with one key (`ShipActions.Answer`).
 ---A **source** finds what there is to say; the first one that has something, by its order, is offered.
----`action` gives it to the HUD's line, and `press` says it.
+---`action` gives it to the HUD's line, and `press` says it. One that can be talked over (`held`) is said when the
+---key is let go, and talked over when it is held.
 ---
 ---The sources are asked every `lookS`, so a source may look through the open projects or the ships near.
 ---@class PlayerCalls
@@ -35,12 +36,21 @@ end)
 ---@field verb string What the key does
 ---@field warn boolean|nil It is a threat to the player
 ---@field run fun(): boolean Does it; false when it can't be done any more
+---@field heldVerb string|nil What the key does when it is held
+---@field held fun()|nil Does that
 
 ---Forgets what is offered, for a new world.
 function PlayerCallsClass:clear()
     ---@type PlayerCall|nil
     self.offered = nil
     self.lookAt = 0
+    self:letGo()
+end
+
+---Forgets a key that is down: its release says nothing.
+function PlayerCallsClass:letGo()
+    ---@type string|nil What the key went down on, when that can also be held
+    self.downOn = nil
 end
 
 ---Adds something to say. The lower `order` goes first.
@@ -83,13 +93,40 @@ function PlayerCallsClass:press()
     return true
 end
 
+---Follows the answer key, once a frame. A key that went down on one call never answers another.
+---@param key ActionBinding
+---@return boolean taken The key was for a call
+function PlayerCallsClass:answer(key)
+    local call = self:current(PlayerManager:getShip())
+    if not call or not call.held then
+        self:letGo()
+        return call ~= nil and key:isPressed() and self:press()
+    end
+    if key:isPressed() then
+        self.downOn = call.text
+        return true
+    end
+    if self.downOn ~= call.text then
+        self:letGo()
+        return false
+    end
+    if key:isHeld() then
+        self:letGo()
+        call.held()
+        return true
+    end
+    if not key:isReleased() then return false end
+    self:letGo()
+    return self:press()
+end
+
 ---What is offered, as the HUD's action line takes it.
 ---@param ship Entity
 ---@return table|nil
 function PlayerCallsClass:action(ship)
     local call = self:current(ship)
     return call and { id = call.id, text = call.text, value = call.value, binding = ShipActions.Answer,
-        verb = call.verb, keep = true, warn = call.warn } or nil
+        verb = call.verb, heldVerb = call.heldVerb, keep = true, warn = call.warn } or nil
 end
 
 ---What is offered, as one line; empty for nothing.
@@ -98,7 +135,8 @@ end
 function PlayerCallsClass:status(key)
     local call = self:current(PlayerManager:getShip())
     if not call then return "" end
-    return string.format("%s%s  ·  %s to %s", call.text, call.value and ("  " .. call.value) or "", key, call.verb)
+    return string.format("%s%s  ·  %s to %s%s", call.text, call.value and ("  " .. call.value) or "", key, call.verb,
+        call.heldVerb and (", hold to " .. call.heldVerb) or "")
 end
 
 local PlayerCalls = PlayerCallsClass()
@@ -114,9 +152,11 @@ local function rescueCall(ship)
     local RadioSystem = require("Modules.Comms.Systems.RadioSystem")
     local now, here = MarketplaceSystem:now(), EntityPosition.Get(ship)
     local best, bestD, bestWard = nil, math.huge, nil
-    for _, rescue in ipairs(require("Modules.Projects.Systems.RescueProjectSystem"):open()) do
+    local rescues = require("Modules.Projects.Systems.RescueProjectSystem")
+    for _, rescue in ipairs(rescues:open()) do
         local data, ward = rescue.data, Registry:alive(rescue.data.target.ward)
         if ward and data.contract and not data.target.safe and now - data.createdAt <= PlayerCalls.offerS
+            and not rescues:againstPlayer(data)
             and ward:get(PhysicsComponents.RigidBody) and RadioSystem:hears(ward, "distress")
             and not ContractMissions.missionOf(rescue.project) and ProjectMethods.mayTake(data, ship) then
             local d = here:distance(EntityPosition.Get(ward))

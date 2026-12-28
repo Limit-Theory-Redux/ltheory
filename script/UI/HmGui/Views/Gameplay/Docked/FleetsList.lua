@@ -228,7 +228,7 @@ local function shipRow(row, state, doingW)
     Gui:setSpacing(GAP)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     local hover = Style.hover()
-    if hover and Style.pressed() then state.selected = row.ship.id end
+    if hover and Style.clicked() then state.selected = row.ship.id end
     Gui:setBackgroundColor(selected and C.HoloDim or (hover and Color(1, 1, 1, 0.03) or C.Clear))
     Gui:setBorderColor(selected and C.Holo or C.Clear)
     Gui:setBorderWidth(selected and 1 or 0)
@@ -244,9 +244,10 @@ local function shipRow(row, state, doingW)
     Gui:endContainer()
     local hull = row.maxHealth and row.maxHealth > 0 and row.health / row.maxHealth or 0
     barCell(hull, FleetsLook.hullColor(hull), string.format("%d%%", math.floor(hull * 100 + 0.5)))
-    barCell(row.cargoCapacity > 0 and row.cargoMass / row.cargoCapacity or 0, C.Holo,
-        string.format("%s / %s", Style.thousands(math.floor(row.cargoMass + 0.5)),
-            Style.thousands(math.floor(row.cargoCapacity + 0.5))))
+    local capped = row.cargoCapacity and row.cargoCapacity > 0
+    barCell(capped and row.cargoMass / row.cargoCapacity or 0, C.Holo,
+        row.cargoCapacity and string.format("%s / %s", Style.thousands(math.floor(row.cargoMass + 0.5)),
+            Style.thousands(math.floor(row.cargoCapacity + 0.5))) or "no limit")
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(GROUPS_W)
     Gui:setSpacing(4)
@@ -285,7 +286,7 @@ local function groupCell(g, ships, state, cellW)
     Gui:setPadding(0, 6)
     Gui:setSpacing(4)
     local hover = any and Style.hover()
-    if hover and Style.pressed() then state.filter = not on and g or nil end
+    if hover and Style.clicked() then state.filter = not on and g or nil end
     Gui:setBackgroundColor(on and C.HoloDim or (hover and Color(1, 1, 1, 0.03) or C.PanelHi))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(on and C.Holo or C.Line3)

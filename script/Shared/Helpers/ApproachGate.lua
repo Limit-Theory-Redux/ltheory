@@ -34,7 +34,7 @@ end
 function ApproachGate.before(shipPos, stop, axis, profile)
     local length = ApproachGate.length(profile)
     if shipPos:distance(stop) <= length then return nil end
-    return Position(stop.x - axis.x * length, stop.y - axis.y * length, stop.z - axis.z * length)
+    return (Position(stop.x - axis.x * length, stop.y - axis.y * length, stop.z - axis.z * length))
 end
 
 ---The world point of a waypoint at its planned time.

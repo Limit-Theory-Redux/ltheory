@@ -5,6 +5,7 @@ local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 local Economy = require("Modules.Economy.Components")
 local FittingData = require("Modules.Fitting.FittingData")
 local Loadouts = require("Modules.Fitting.Loadouts")
+local ShipModule = require("Modules.Fitting.ShipModule")
 
 -- Design: doc/script/player.md
 
@@ -51,7 +52,8 @@ end
 ---@field type string `hull`, a module type or `weapon`
 ---@field size string|nil
 ---@field revision number|nil
----@field price integer
+---@field price integer New
+---@field condition number|nil The health a module has left, as a share; nil for a hull or a gun
 
 ---The good a part's price follows (`PART_GOODS`).
 ---@param partType string
@@ -91,6 +93,19 @@ function ShipPrices.partPrice(partType, size, market, factors, most)
     return math.floor((BASE_PRICES[partType] or 800) * (SIZE_FACTOR[tostring(size):lower()] or 1) * factor)
 end
 
+---What a module costs at `market`: a mining laser what its model does (`Config.game.mining.lasers`), where
+---that has a price; any other what a part of its type and size does (`partPrice`).
+---@param module ShipModule|ModuleDesign
+---@param market Entity|nil
+---@param factors table<integer, number>|nil
+---@param most number|nil The most the market moves it (`marketFactor`)
+---@return integer
+function ShipPrices.modulePrice(module, market, factors, most)
+    local laser = module.type == "mining-laser" and Economy.MiningLaser.modelOf(module.stats.model)
+    if laser and laser.price > 0 then return laser.price end
+    return ShipPrices.partPrice(module.type, module.size, market, factors, most)
+end
+
 ---The names of the guns a design's mounts get, by mount role, as its kind's armament recipe fits them
 ---(`ArmedShipBuilder:weaponNamesOf`): none for an unarmed kind, or when the recipe fails.
 ---@param def ShipKindDefinition
@@ -105,8 +120,8 @@ function ShipPrices.gunsOf(def, seed, config)
     return ok and names or {}
 end
 
----A design's parts, priced at `market` (`partPrice`): the gun on each mount that gets one (by the
----mount's role), then the modules in its slots.
+---A design's parts, priced at `market`: the gun on each mount that gets one (by the mount's role,
+---`partPrice`), then the modules in its slots (`modulePrice`), each at what a new one costs.
 ---@param slots SlotsComponent
 ---@param guns table<string, string> Gun names by mount role (`gunsOf`)
 ---@param market Entity|nil
@@ -119,8 +134,8 @@ function ShipPrices.partsOf(slots, guns, market, most)
         local gun = slot.kind == "mount" and slot.role and guns[slot.role]
         if module then
             modules[#modules + 1] = { name = module.archetype, type = module.type, size = module.size,
-                revision = module.revision,
-                price = ShipPrices.partPrice(module.type, module.size, market, factors, most) }
+                revision = module.revision, condition = ShipModule.condition(module),
+                price = ShipPrices.modulePrice(module, market, factors, most) }
         elseif gun then
             parts[#parts + 1] = { name = gun, type = "weapon", size = slot.size,
                 price = ShipPrices.partPrice("weapon", slot.size, market, factors, most) }

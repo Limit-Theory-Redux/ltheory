@@ -61,7 +61,7 @@ function AsteroidBaseSystem:update()
                 local lod = AsteroidMeshPool.lodFor(2 * base.scale * ppu / d / perCell, #base.lods)
                 if lod ~= base.lod then
                     base.lod = lod
-                    base.hostEntry.mesh = base.lods[lod]
+                    station:get(Rendering.Render):swapMesh(base.hostEntry, base.lods[lod])
                 end
             end
         end

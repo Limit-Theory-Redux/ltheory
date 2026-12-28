@@ -37,6 +37,10 @@ return {
     Law = {
         Standard = require("Config.Gen.Rulesets.Law.StandardLaw"),
     },
+    -- How a faction's emblem is built (`Shared/Generation/Emblems/EmblemRecipe`).
+    Factions = {
+        Emblems = require("Config.Gen.Rulesets.Factions.StandardEmblems"),
+    },
     -- When a beaten captain gives up, and what for (`SurrenderSystem`).
     Combat = {
         Surrender = require("Config.Gen.Rulesets.Combat.Surrender"),
@@ -44,6 +48,16 @@ return {
     -- What of a history becomes a legend, and what legends are called (`Shared/History/Legends`).
     History = {
         Legends = require("Config.Gen.Rulesets.History.StandardLegends"),
+        -- How civilization spreads, by name (`CivModel.spread`).
+        Spread = {
+            StandardSpread = require("Config.Gen.Rulesets.History.StandardSpread"),
+            OpenSpread = require("Config.Gen.Rulesets.History.OpenSpread"),
+        },
+    },
+    -- What the computed sounds are made of (`SoundBank`).
+    Sound = {
+        Standard = require("Config.Gen.Rulesets.Sound.StandardSounds"),
+        Game = require("Config.Gen.Rulesets.Sound.GameSounds"),
     },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")

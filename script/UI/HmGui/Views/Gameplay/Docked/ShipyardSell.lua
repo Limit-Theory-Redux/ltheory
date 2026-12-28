@@ -1,7 +1,7 @@
 -- The Shipyard screen's Sell yours tab: the player's ships (not the one they fly) in a list, each with
 -- what the yard pays for it and whether it is docked here or what it is doing; and the picked ship's
 -- sale: its hologram (coloured by its hull), its hull's health, the price item by item (a new hull,
--- less its damage; its parts; less its wear), what becomes of its cargo and crew, and Sell, which asks
+-- less its damage; its parts, less theirs; less its wear), what becomes of its cargo and crew, and Sell, which asks
 -- once. A ship that isn't docked here can be ordered in; a line says why one can't be sold. The sales
 -- are read through the docked screens' cache (`DockedCache`). Data: `PlayerShipSales`
 -- (doc/script/player.md).
@@ -95,7 +95,7 @@ local function shipRow(station, sale)
     Style.money(sale.price, 15, C.Ink)
     Gui:endContainer()
     Style.rule()
-    if hover and Style.pressed() then state.selected, state.asking = row.ship.id, nil end
+    if hover and Style.clicked() then state.selected, state.asking = row.ship.id, nil end
 end
 
 ---The list of the player's ships.
@@ -157,6 +157,7 @@ local function linesOf(sale)
         line.count, line.amount = line.count + 1, line.amount + part.price
         line.text = line.count > 1 and string.format("%d \u{00d7} %s", line.count, line.name) or line.name
     end
+    if sale.moduleDamage > 0 then lines[#lines + 1] = { text = "Module damage", amount = -sale.moduleDamage } end
     lines[#lines + 1] = { text = string.format("Wear, %d%%", math.floor(PlayerShipSales.WEAR * 100 + 0.5)),
         amount = -sale.wear }
     return lines

@@ -13,6 +13,7 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---@field seed integer
 ---@field pieces FrameTask|nil What cuts the pieces it breaks into: its final blast waits for them a while
 ---@field blasted boolean Whether the final blast has come
+---@field brokeUp boolean Whether its hull is gone from the picture, broken into its pieces
 ---@field total integer Secondary explosions it had in all (how far along its death is)
 ---@field sites table[]|nil Where its explosions and fires break out, a station's: points on its hull
 ---{offset (Vec3f, its body's axes, scaled), normal (Vec3f, the same axes)}; nil: anywhere on its box
@@ -32,6 +33,7 @@ local DyingComponent = Subclass("DyingComponent", Component, function(self, spec
     self.breaksUp = spec.breaksUp
     self.seed = spec.seed
     self.blasted = false
+    self.brokeUp = false
 end)
 
 return DyingComponent

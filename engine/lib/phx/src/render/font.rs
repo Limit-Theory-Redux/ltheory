@@ -1058,6 +1058,7 @@ impl Font {
     /// `y` the font's line box (ascent + descent). The height is the same for
     /// every text of this font, so descenders fit and lines line up; the
     /// baseline is `ascent()` below the top of the box.
+    #[bind(out_param = true)]
     pub fn get_size2(&self, _r: &mut Renderer, text: &str) -> IVec2 {
         Profiler::begin("Font_GetSize2");
 

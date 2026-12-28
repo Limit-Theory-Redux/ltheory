@@ -10,6 +10,8 @@ local Celestial = require("Modules.CelestialObjects.Components")
 -- A belt's or ring's rocks near the player are entities only while it is near (`AsteroidFieldSystem`
 -- makes them again after a load); what was mined from them is saved with their field, below.
 SaveSchema.transient(Celestial.FieldRock, { entity = true, reason = "made near the player by AsteroidFieldSystem" })
+-- A dense field is laid out again from its spec, which the spawner saves (`spawner.denseFields`).
+SaveSchema.transient(Celestial.DenseField, { entity = true, reason = "laid out again from its spec" })
 SaveSchema.transientAll(Celestial, { reason = "generated from the seed" })
 
 -- A field's key: its seed, the same each time the system is generated.

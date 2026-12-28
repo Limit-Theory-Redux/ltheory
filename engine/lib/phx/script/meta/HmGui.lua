@@ -219,6 +219,23 @@ function HmGui:setShapeFade(centre, visible, gone) end
 ---@param thickness number
 function HmGui:strokeBetween(color, x1, y1, x2, y2, bend, thickness) end
 
+-- A `strokeBetween` with its size, place and look in one call: what
+-- `setFixedSize(width, height)`, `setPosition(left, top)` and
+-- `setStrokeLook(look)` after it would do.
+---@param color Color
+---@param left number
+---@param top number
+---@param width number
+---@param height number
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@param bend number
+---@param thickness number
+---@param look string
+function HmGui:strokePlaced(color, left, top, width, height, x1, y1, x2, y2, bend, thickness, look) end
+
 -- Add a bendable stroke that starts at (`x`, `y`), a fraction of the
 -- widget, leaves in `direction` degrees (0 = up, clockwise) and is
 -- `length` pixels long, turning `bend` degrees in all (positive =

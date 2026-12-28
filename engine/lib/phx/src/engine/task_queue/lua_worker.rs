@@ -247,4 +247,45 @@ end
         assert_eq!((None, None), kind("{[2] = 5}"));
         assert_eq!((None, None), kind("{[1] = 1, [2] = 2, [4] = 4}"));
     }
+
+    // LuaJIT is built with its own stack unwinding on some targets: errors must get past a Rust callback, a coroutine
+    // and compiled code there as everywhere.
+    #[test]
+    fn errors_are_caught_across_rust_coroutines_and_compiled_code() {
+        let lua = Lua::new();
+        let fail = lua
+            .create_function(|_, n: i64| -> mlua::Result<i64> {
+                Err(mlua::Error::RuntimeError(format!("from rust {n}")))
+            })
+            .unwrap();
+        let call = lua
+            .create_function(|_, f: mlua::Function| f.call::<i64>(()))
+            .unwrap();
+        lua.globals().set("fail", fail).unwrap();
+        lua.globals().set("call", call).unwrap();
+        lua.load(
+            r#"
+            local function sum(t) local s = 0 for i = 1, 200 do s = s + t[i] end return s end
+            local t = {}
+            for i = 1, 200 do t[i] = 1 end
+            for i = 1, 300 do
+                local ok, e = pcall(fail, i)
+                assert(not ok and tostring(e):find("from rust " .. i, 1, true))
+                -- Lua, Rust, Lua: the inner error passes the Rust frame.
+                ok, e = pcall(call, function() error("inner") end)
+                assert(not ok and tostring(e):find("inner", 1, true))
+                local co = coroutine.create(function() error("in a coroutine", 0) end)
+                ok, e = coroutine.resume(co)
+                assert(not ok and e == "in a coroutine" and coroutine.status(co) == "dead")
+                assert(sum(t) == 200)
+            end
+            t[150] = nil
+            for _ = 1, 50 do assert(not pcall(sum, t)) end
+            t[150] = 1
+            assert(sum(t) == 200)
+            "#,
+        )
+        .exec()
+        .unwrap();
+    }
 }

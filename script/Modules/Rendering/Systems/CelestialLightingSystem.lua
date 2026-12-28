@@ -49,7 +49,7 @@ local defaultStarColor = Vec3f(1.0, 0.88, 0.82)
 ---@return number
 function CelestialLightingSystem.dimming(flux)
     local cfg = Config.render.spaceLight.starDimming
-    return Math.Clamp(math.max(flux, 1e-12) ^ cfg.power, cfg.least, 1)
+    return (Math.Clamp(math.max(flux, 1e-12) ^ cfg.power, cfg.least, 1))
 end
 
 --- Update directional lighting from a star entity
@@ -108,6 +108,8 @@ function CelestialLightingSystem:update(starEntity)
     })
 end
 
+local function nearestFirst(a, b) return a.dist < b.dist end
+
 --- The planets and moons nearest the camera (at most MAX_OCCLUDERS are used).
 ---@param eye Position
 ---@return LightOccluder[]
@@ -131,7 +133,7 @@ function CelestialLightingSystem:occluders(eye)
     end
     for i = #list, n + 1, -1 do list[i] = nil end
     if n > MAX_OCCLUDERS then
-        table.sort(list, function(a, b) return a.dist < b.dist end)
+        table.sort(list, nearestFirst)
     end
     return list
 end

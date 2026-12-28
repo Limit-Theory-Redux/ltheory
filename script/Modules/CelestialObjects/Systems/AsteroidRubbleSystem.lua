@@ -12,6 +12,9 @@ local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSp
 local AsteroidDebrisSystem = require("Modules.CelestialObjects.Systems.AsteroidDebrisSystem")
 local Pipelines           = require("Render.Pipelines")
 local DebrisImpact        = require("Shared.Helpers.DebrisImpact")
+local DenseFieldLayout    = require("Modules.CelestialObjects.Managers.DenseFieldLayout")
+local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local GroundNoise         = require("Modules.CelestialObjects.GroundNoise")
 
 ---Rubble: in a rubble pocket (AsteroidPockets), the rocks round the player's ship
@@ -30,6 +33,8 @@ local GroundNoise         = require("Modules.CelestialObjects.GroundNoise")
 ---travel speeds): above `impact.minSpeed` a rock's kinetic energy is damage, to
 ---the shield first (its bubble lights) and then the hull, with a spark burst;
 ---from `impact.shatterSpeed` the rock breaks up. Slower, it is only a nudge.
+---
+---The rocks of a dense field (`DenseFieldLayout`) hurt as rubble does when the ship runs into them.
 ---
 ---Only the player's ship has rubble round it; AI ships fly through the drawn
 ---debris. When the ship flies too fast for the lattice (`fastCells` cells a
@@ -68,7 +73,7 @@ function AsteroidRubbleSystem:enable(game)
         local rubble = CelestialComponents.AsteroidRubble()
         local render = Rendering.Render(function(_, blendMode)
             if blendMode == BlendMode.Disabled then self:draw(rubble) end
-        end)
+        end, { BlendMode.Disabled })
         self.entity = Entity.Create("AsteroidRubble", rubble, render)
     end
 end
@@ -180,6 +185,8 @@ function AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, 
                 x, u1 = nextUnit(x); x, u2 = nextUnit(x); x, u3 = nextUnit(x); x, u4 = nextUnit(x)
                 fx, fy, fz = (ix + u1) * cell, (iy + u2) * cell, (iz + u3) * cell
                 r = cfg.radius[1] + (cfg.radius[2] - cfg.radius[1]) * u4 ^ cfg.power
+                -- None in the ways and places a dense field keeps free.
+                if pocket.spec and not DenseFieldLayout.isFree(pocket.spec, fx, fy, fz, r) then goto continue end
             end
             local ex, ey, ez = fx - sx, fy - sy, fz - sz
             local d2 = ex * ex + ey * ey + ez * ez
@@ -191,6 +198,7 @@ function AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, 
                 c.ix[n], c.iy[n], c.iz[n] = ix, iy, iz
             end
         end
+        ::continue::
     end
 end
 
@@ -349,12 +357,58 @@ function AsteroidRubbleSystem:impact(rubble, ship, rock, speed, wx, wy, wz)
     local cfg = Config.render.asteroidDebris.rubble.impact
     if speed < cfg.minSpeed or rubble.time - rock.hitAt < cfg.cooldown then return false end
     rock.hitAt = rubble.time
-    local rMeters = require("Config.Gen.UniverseScaleConfig"):toRealMeters(rock.radius, "starSystem")
+    local rMeters = ScaleConfig:toRealMeters(rock.radius, "starSystem")
     local damage = DebrisImpact.damage(cfg, rMeters, speed)
     DebrisImpact.strike(ship, damage, Position(wx, wy, wz), cfg.spark)
     rubble.hits = rubble.hits + 1
     rubble.damage = rubble.damage + damage
     return speed >= cfg.shatterSpeed
+end
+
+-- The big rocks nearest the ship, picked again every so often
+local BIG_ROCKS, BIG_REFRESH_S = 6, 0.25
+
+---The big rocks of a dense field round the ship are bodies it can't fly through (`AsteroidFieldSystem`): one it
+---runs into at speed hurts it as a rock of the rubble does.
+---@private
+---@param ship Entity
+---@param body RigidBody
+---@param dt number
+function AsteroidRubbleSystem:hitBigRocks(rubble, ship, body, dt)
+    local minSpeed = Config.render.asteroidDebris.rubble.impact.minSpeed
+    local v = body:getVelocity(Vec3f())
+    local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    if ScaleConfig:toRealMeters(speed, "starSystem") < minSpeed then return end
+    local p = body:getPos()
+    if rubble.time >= rubble.bigAt then
+        rubble.bigAt = rubble.time + BIG_REFRESH_S
+        rubble.bigCount = AsteroidFieldSystem:nearestRocks(p.x, p.y, p.z, BIG_ROCKS, rubble.big)
+    end
+    -- What it meets this step, straight ahead of it.
+    local reach = body:getBoundingRadius() + speed * dt
+    for i = 1, rubble.bigCount do
+        local near = rubble.big[i]
+        local rock = near.rock
+        if near.belt:isValid() and near.belt:get(CelestialComponents.DenseField) then
+            local ox, oy, oz = AsteroidFieldSystem.originOf(near.belt)
+            local dx, dy, dz = ox + rock.px - p.x, oy + rock.py - p.y, oz + rock.pz - p.z
+            -- Its surface lies within half as much again of its radius.
+            local most = 1.5 * rock.scale
+            local ahead = dx * v.x + dy * v.y + dz * v.z > 0
+            if ahead and dx * dx + dy * dy + dz * dz < (most + reach) ^ 2 then
+                local k = reach / speed
+                local hit = RaycastHelper:castSegment(self.game.world, p,
+                    Position(p.x + v.x * k, p.y + v.y * k, p.z + v.z * k), RaycastHelper.passing(body))
+                local at = hit and hit.position
+                if at and (at.x - p.x - dx) ^ 2 + (at.y - p.y - dy) ^ 2 + (at.z - p.z - dz) ^ 2 < most * most then
+                    rubble.bigHits[rock] = rubble.bigHits[rock] or { radius = rock.scale, hitAt = -math.huge }
+                    self:impact(rubble, ship, rubble.bigHits[rock], ScaleConfig:toRealMeters(speed, "starSystem"),
+                        at.x, at.y, at.z)
+                    return
+                end
+            end
+        end
+    end
 end
 
 ---Each simulation step: the pocket round the ship, the rocks seen, the bodies
@@ -383,6 +437,7 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
     local ship = self.game.playerShip
     local rbc = ship and ship:isValid() and ship:get(PhysicsComponents.RigidBody)
     local shipBody = rbc and rbc:getRigidBody()
+    if shipBody then self:hitBigRocks(rubble, ship, shipBody, dt) end
     if not shipBody or cap == 0 or not AsteroidDebrisSystem:shapes() then
         self:clear(rubble)
         return

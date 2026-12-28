@@ -76,14 +76,14 @@ PlanFollower.__index = PlanFollower
 local function sub(a, b) return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z } end
 local function scale(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
-local function length(a) return math.sqrt(dot(a, a)) end
+local function length(a) return (math.sqrt(dot(a, a))) end
 local function cross(a, b)
     return { x = a.y * b.z - a.z * b.y, y = a.z * b.x - a.x * b.z, z = a.x * b.y - a.y * b.x }
 end
 
 ---@param v table { x, y, z }
 ---@return Position
-local function toPosition(v) return Position(v.x, v.y, v.z) end
+local function toPosition(v) return (Position(v.x, v.y, v.z)) end
 
 -- The angle, in radians, within which the ship's velocity counts as settled onto its course.
 local SETTLED_ANGLE = 0.05
@@ -111,7 +111,7 @@ function PlanFollower:pointNow(waypoint)
     local offset = waypoint.offset
     if not waypoint.frame then return offset end
     local centre = self.frames[waypoint.frame].rb:getPos()
-    return Position(centre.x + offset.x, centre.y + offset.y, centre.z + offset.z)
+    return (Position(centre.x + offset.x, centre.y + offset.y, centre.z + offset.z))
 end
 
 ---A waypoint's world point at its planned time, which is where the planner placed it.
@@ -121,7 +121,7 @@ function PlanFollower:pointPlanned(waypoint)
     local offset = waypoint.offset
     if not waypoint.frame then return offset end
     local centre = self.frames[waypoint.frame].positionAt(waypoint.time)
-    return Position(centre.x + offset.x, centre.y + offset.y, centre.z + offset.z)
+    return (Position(centre.x + offset.x, centre.y + offset.y, centre.z + offset.z))
 end
 
 ---How far the ship lies from the plan's last leg, the line from the corner before the last point to the
@@ -166,6 +166,16 @@ function PlanFollower:inDriveTurn()
     return self.turning
 end
 
+---Where a corner's neighbour is now: as far from the corner as it was planned.
+---@param corner Position Where it is now
+---@param plannedCorner Position
+---@param planned Position The neighbour's
+---@return Position
+local function around(corner, plannedCorner, planned)
+    return (Position(corner.x + planned.x - plannedCorner.x, corner.y + planned.y - plannedCorner.y,
+        corner.z + planned.z - plannedCorner.z))
+end
+
 ---The arc of the corner the ship is flying to. The corner is where it is now; its neighbours (the
 ---start for the first corner, the goal for the last) keep the planned offset from it, so the arc is
 ---the one the planner cleared even when the corner or a neighbour rides on a moving body.
@@ -182,12 +192,9 @@ function PlanFollower:arcAt(index)
     if waypoint.radius <= 0 then return nil end
     local corner = self:pointNow(waypoint)
     local plannedCorner = self:pointPlanned(waypoint)
-    local function around(planned)
-        return Position(corner.x + planned.x - plannedCorner.x, corner.y + planned.y - plannedCorner.y,
-            corner.z + planned.z - plannedCorner.z)
-    end
-    local before = around(index == 1 and toPosition(self.start) or self:pointPlanned(self.points[index - 1]))
-    local after = around(self:pointPlanned(self.points[index + 1] or self.goal))
+    local before = around(corner, plannedCorner,
+        index == 1 and toPosition(self.start) or self:pointPlanned(self.points[index - 1]))
+    local after = around(corner, plannedCorner, self:pointPlanned(self.points[index + 1] or self.goal))
     local ex, ey, ez, xx, xy, xz, ox, oy, oz, kx, ky, kz, turn = SystemPlanner.cornerArc(
         before.x, before.y, before.z, corner.x, corner.y, corner.z, after.x, after.y, after.z, waypoint.radius)
     if not ex then return nil end
@@ -301,7 +308,7 @@ function PlanFollower:alignedEntry()
     local centre, ship = self:entryCentre(), self.rb:getPos()
     local x, y, z = SystemPlanner.sphereEntry(ship.x - centre.x, ship.y - centre.y, ship.z - centre.z,
         target.x, target.y, target.z, length(entry))
-    return Position(centre.x + x, centre.y + y, centre.z + z)
+    return (Position(centre.x + x, centre.y + y, centre.z + z))
 end
 
 ---Sends the ship along its leg to the entry of `arc`, or to the sharp corner when there is none,

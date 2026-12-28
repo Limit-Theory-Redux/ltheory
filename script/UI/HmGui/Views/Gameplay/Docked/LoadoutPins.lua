@@ -8,6 +8,7 @@
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
+local LoadoutPick = require("UI.HmGui.Views.Gameplay.Docked.LoadoutPick")
 
 local C = Style.Color
 local Group = LoadoutLook.GroupColor
@@ -112,8 +113,40 @@ local function dot(color, x, y, size)
     Gui:setFixedSize(size, size)
 end
 
----Draws the pins on a stage `width` x `height`, those off their spots with a line back to them. Hovering
----one notes its row in `state.hotNext`, a click selects it.
+---Adds a green ring round the pin just begun, over its edge.
+---@param size number The pin's
+local function ring(size)
+    Gui:annulus(C.UpInk, 2, false)
+    Gui:setFixedSize(size, size)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+end
+
+---Draws one pin, `size` across, on the stage's layer.
+---@param pin LoadoutPin
+---@param size number
+---@param many boolean
+---@param state LoadoutPick
+local function drawPin(pin, size, many, state)
+    local row = pin.row
+    Gui:beginVerticalContainer()
+    Gui:setPosition(pin.x - size / 2, pin.y - size / 2)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Center)
+    Gui:setSpacing(3)
+    LoadoutLook.beginDiamond(size, Group[row.group], row.icon, row.name == nil,
+        state.hot == row.id or state.selected == row.id)
+    LoadoutPins.track(row, state)
+    if state.lit and state.lit[row.id] then ring(size) end
+    Gui:endContainer()
+    if not many then
+        local slotRank, moduleRank = LoadoutLook.sizeRank(row.size), LoadoutLook.sizeRank(row.moduleSize)
+        LoadoutLook.pips(math.max(slotRank, moduleRank), moduleRank)
+    end
+    Gui:endContainer()
+end
+
+---Draws the pins on a stage `width` x `height`, those off their spots with a line back to them and those of
+---slots the module on offer fits with a green ring. Hovering one notes its row in `state.hotNext`, a click
+---picks its slot.
 ---@param pins LoadoutPin[]
 ---@param many boolean
 ---@param state LoadoutPick
@@ -131,31 +164,16 @@ function LoadoutPins.draw(pins, many, state, width, height)
     end
     Gui:endContainer()
     local size = many and SMALL_PIN or PIN
-    for _, pin in ipairs(pins) do
-        local row = pin.row
-        Gui:beginVerticalContainer()
-        Gui:setPosition(pin.x - size / 2, pin.y - size / 2)
-        Gui:setChildrenHorizontalAlignment(AlignHorizontal.Center)
-        Gui:setSpacing(3)
-        LoadoutLook.beginDiamond(size, Group[row.group], row.icon, row.name == nil,
-            state.hot == row.id or state.selected == row.id)
-        LoadoutPins.track(row, state)
-        Gui:endContainer()
-        if not many then
-            local slotRank, moduleRank = LoadoutLook.sizeRank(row.size), LoadoutLook.sizeRank(row.moduleSize)
-            LoadoutLook.pips(math.max(slotRank, moduleRank), moduleRank)
-        end
-        Gui:endContainer()
-    end
+    for _, pin in ipairs(pins) do drawPin(pin, size, many, state) end
 end
 
----Notes a hover over (and a click on) the widget just begun as `row`'s.
+---Notes a hover over the widget just begun as `row`'s, and picks its slot at a click (`LoadoutPick.slot`).
 ---@param row LoadoutRow
 ---@param state LoadoutPick
 function LoadoutPins.track(row, state)
     if not Style.hover() then return end
     state.hotNext = row.id
-    if Style.pressed() then state.selected = row.id end
+    if Style.clicked() then LoadoutPick.slot(state, row.id) end
 end
 
 ---Draws the line from a row of the slot list to its pin: level out of the list, then across to it.

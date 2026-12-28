@@ -87,7 +87,7 @@ function Corners.turnSpeed(accel, drag, radius, topSpeed)
     local dragSq = drag * drag
     local speedSq = HALF * radius * radius
         * (-dragSq + sqrt(dragSq * dragSq + 4 * thrust * thrust / (radius * radius)))
-    return min(sqrt(speedSq), topSpeed)
+    return (min(sqrt(speedSq), topSpeed))
 end
 local turnSpeed = Corners.turnSpeed
 
@@ -203,7 +203,7 @@ local pointOnDriveTurn = Corners.pointOnDriveTurn
 ---@param turn number Radians, above zero
 ---@return number
 local function driveTurnSettle(turn)
-    return max(DRIVE_TURN_LEAD_TAUS, log(2 * sin(turn * HALF) / DRIVE_TURN_TOLERANCE))
+    return (max(DRIVE_TURN_LEAD_TAUS, log(2 * sin(turn * HALF) / DRIVE_TURN_TOLERANCE)))
 end
 
 Corners.driveTurnSettle = driveTurnSettle

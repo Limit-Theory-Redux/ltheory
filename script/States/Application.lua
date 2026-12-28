@@ -421,6 +421,9 @@ function Application:onPostRender(data)
     Profiler.LoopMarker()
 end
 
+local function drawRenderInfo() RenderInfoOverlay:draw() end
+local function drawPerfPanel() PerfPanel:draw() end
+
 ---The overlays, drawn last, on top: the render info overlay (hidden in capture mode unless
 ---LTHEORY_OVERLAY=1, so validation captures stay identical) and the performance panel
 ---(Settings > Interface, `ltr --perf-panel`) in the bottom-right corner.
@@ -430,9 +433,9 @@ function Application:drawOverlays(dt)
     GeneralActions.RenderInfoOverlay:update(dt)
     if GeneralActions.RenderInfoOverlay:isPressed() then RenderInfoOverlay:toggle() end
     if RenderInfoOverlay.visible and (not self.captureMode or RenderInfoOverlay.forced) then
-        self:immediateUI(function() RenderInfoOverlay:draw() end)
+        self:immediateUI(drawRenderInfo)
     end
-    if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
+    if PerfPanel.active then self:immediateUI(drawPerfPanel) end
     if ReloadOverlay and not self.captureMode and ReloadOverlay.isDue() then self:immediateUI(ReloadOverlay.draw) end
 end
 

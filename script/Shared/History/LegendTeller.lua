@@ -28,6 +28,14 @@ local function capitalise(text)
     return (text:gsub("^%l", string.upper):gsub("([%.!?] )(%l)", function(stop, c) return stop .. c:upper() end))
 end
 
+-- What raiders without a realm are called where a side's name goes.
+local RAIDERS = "the raiders"
+
+---@param model CivModel
+---@param id integer|nil 0 for raiders without a realm
+---@return string
+local function sideName(model, id) return id == 0 and RAIDERS or Narrator.factionName(model, id) end
+
 ---The battle's own event, or for one that settled nothing what the history knows of it. A live battle's counts
 ---the ships of the whole fight: the chronicle has one for each tick of it.
 ---@param model CivModel
@@ -36,9 +44,13 @@ end
 local function eventOf(model, legend)
     local event = legend.event and model.events[legend.event]
     if event and not (legend.live and legend.kind == Legends.Kind.Battle) then return event end
+    -- A fight of the player's among others counts all it cost; one they fought alone what they destroyed.
+    local fight = legend.who and event and event.outcome
+    local actors = {}
+    for _, id in ipairs(legend.sides) do actors[#actors + 1] = id > 0 and id or nil end
     return { kind = event and event.kind or "battle", year = legend.year, figures = {}, who = legend.who,
-        actors = { legend.sides[1], legend.sides[2] }, place = legend.system,
-        magnitude = legend.lost[1] + (legend.lost[2] or 0) }
+        actors = actors, place = legend.system, outcome = fight or nil,
+        magnitude = fight and legend.weight or legend.lost[1] + (legend.lost[2] or 0) }
 end
 
 ---What a legend tells of, as a line of the history.
@@ -90,7 +102,7 @@ function LegendTeller.site(model, legend)
         if legend.kind == Legends.Kind.Capital then
             lines[#lines + 1] = Narrator.line(model, eventOf(model, legend), teller)
         end
-        words.loser, words.winner = Narrator.factionName(model, teller), Narrator.factionName(model, legend.sides[2])
+        words.loser, words.winner = sideName(model, teller), sideName(model, legend.sides[2])
         local line = Legends.draw(rng, ruleset().found[legend.kind], voice, words)
         lines[#lines + 1] = line and capitalise(line)
         return lines
@@ -125,7 +137,7 @@ function LegendTeller.captain(model, legend, side, nth)
     local told = legend.who and "deed" or side == 1 and "loser" or "winner"
     local values = Legends.filled(ruleset().captain[told],
         Legends.voiceOfFaction(model, own), {
-            us = Narrator.factionName(model, own), them = Narrator.factionName(model, other), who = legend.who,
+            us = sideName(model, own), them = sideName(model, other), who = legend.who,
             admiral = admirals[side], enemy = admirals[3 - side],
         })
     if #values == 0 then return nil end

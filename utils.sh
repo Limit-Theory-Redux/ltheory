@@ -11,12 +11,13 @@ function write_third_party_licenses {
     return 1
 }
 
-# Create a macOS app bundle in the 'bin' directory.
+# Create a macOS app bundle in the 'bin' directory from the binaries there. This also works on Linux.
 function create_app_bundle {
     echo "Creating app bundle './bin/Limit Theory Redux.app'"
 
-    local destination
+    local destination version
     destination="bin"
+    version="${GAME_VERSION:-$PHX_VERSION}"
 
     mkdir "$destination/Limit Theory Redux.app/"
     mkdir "$destination/Limit Theory Redux.app/Contents/"
@@ -29,8 +30,8 @@ function create_app_bundle {
         CFBundleName = "Limit Theory Redux";
         CFBundleDisplayName = "Limit Theory Redux";
         CFBundleIdentifier = "org.LimitTheoryRedux.LimitTheoryRedux";
-        CFBundleVersion = "$PHX_VERSION";
-        CFBundleShortVersionString = "$PHX_VERSION";
+        CFBundleVersion = "$version";
+        CFBundleShortVersionString = "$version";
         CFBundleInfoDictionaryVersion = "6.0";
         CFBundlePackageType = APPL;
         CFBundleSignature = ltrr;
@@ -53,11 +54,8 @@ EOF
     fi
 
     echo "Copying binary..."
-    cp -a "${target_dir}/ltr${binsuffix}" "$destination/Limit Theory Redux.app/Contents/MacOS/ltr"
+    cp -a "$destination/ltr" "$destination/Limit Theory Redux.app/Contents/MacOS/ltr"
 
     echo "Copying dynamic libraries..."
-    cp "${target_dir}/${libprefix}phx${libsuffix}" "$destination/Limit Theory Redux.app/Contents/MacOS/${libprefix}phx${libsuffix}"
-
-    echo "Stripping binary..."
-    strip -u -r "$destination/Limit Theory Redux.app/Contents/MacOS/ltr"
+    cp "$destination/libphx.dylib" "$destination/Limit Theory Redux.app/Contents/MacOS/libphx.dylib"
 }

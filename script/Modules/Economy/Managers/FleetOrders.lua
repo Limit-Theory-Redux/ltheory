@@ -1,5 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local Economy = require("Modules.Economy.Components")
+local Factions = require("Modules.Factions.Components")
 local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 
@@ -15,18 +16,21 @@ local FleetOrders = {}
 ---@field gaveUp { ship: Entity, what: string }[] The contracts given up for the order
 ---@field cant { ship: Entity, why: string }[] The ships that can't take it (`AgentCommands:canTake`)
 
----The captain of a ship as its owner may order them, or nil: not the owner's, or without a captain.
+---The captain of a ship as its owner may order them, or nil: not the owner's, or without a captain. One in a
+---realm's service, or lent to a captain, takes orders from whom it serves under instead (`ServiceComponent`).
 ---@param owner Entity
 ---@param ship Entity
 ---@return EconomyAgentComponent|nil
 function FleetOrders.captainOf(owner, ship)
     local ownership = Registry:alive(ship) and ship:get(Economy.Ownership)
-    if not ownership or ownership:getOwner() ~= owner.id then return nil end
+    local service = ownership and ship:get(Factions.Service)
+    local from = service and service.ordersFrom or ownership and ownership:getOwner()
+    if from ~= owner.id then return nil end
     return PeopleManager:commandOf(ship, Economy.EconomyAgent)
 end
 
----Gives an order to an owner's ships; "resume" lifts the one they have. Ships that aren't the owner's are
----skipped.
+---Gives an order to an owner's ships; "resume" lifts the one they have. Ships that don't take the owner's orders
+---(`captainOf`) are skipped.
 ---@param owner Entity Who owns the ships: the player, a faction's leader
 ---@param ships Entity[]
 ---@param kind string A key of `AgentCommands.Kinds`, or "resume"

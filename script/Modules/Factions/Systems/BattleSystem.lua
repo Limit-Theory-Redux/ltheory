@@ -6,6 +6,8 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local PhysicsComponents = require("Modules.Physics.Components")
+local DroneComponents = require("Modules.Drones.Components")
+local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local BattleSides = require("Shared.Combat.BattleSides")
 local CombatPower = require("Shared.Combat.CombatPower")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
@@ -78,6 +80,8 @@ function BattleSystem:clear()
     ---@type table<integer, table> Ship id -> what is known of it while it is in a fight
     self.known = {}
     self.untilTick = 0
+    -- Ships not known before whose weapons were added up in this frame.
+    self.newcomers = 0
     ---@type BattleLook|nil The look under way
     self.current = nil
     -- Counts the looks begun, and those done, for who shows the battles.
@@ -182,6 +186,25 @@ function BattleSystem.stayingOf(entity)
     return CombatPower.staying(hull, shield, defense and defense:getShieldRegen(), armor), hull + armor, shield
 end
 
+---What a carrier's drones add in a fight, those aboard and those out: the damage their guns deal a second,
+---and the hulls that draw fire off it. Nothing without drones that fight.
+---@param entity Entity
+---@return number rate, number staying
+function BattleSystem.dronesOf(entity)
+    local bay = entity:get(DroneComponents.DroneBay)
+    local kind = bay and DroneKinds[bay.kind]
+    if not (kind and kind.armament) then return 0, 0 end
+    local count = bay.aboard + #bay.out
+    if count == 0 then return 0, 0 end
+    local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
+    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+    local generation = require("Modules.Drones.Systems.DroneSystem").generationFor(entity)
+    local weapon = require("Shared.Content.WeaponResolver")
+        :resolve({ weaponId = ArmamentRecipes.droneWeapon({ generation = generation }) })
+    local each = weapon and CombatPower.weaponRate(weapon, WeaponRegistry:getDamagePerSecond(weapon)) or 0
+    return count * kind.guns * each, count * kind.hullHealth
+end
+
 ---The share of the shots at an entity that hit it (`CombatPower.hitOn`).
 ---@param entity Entity
 ---@param size string Its size class
@@ -205,15 +228,18 @@ function BattleSystem:look(entity)
     if not known then
         local targetable = entity:get(ConstructComponents.Targetable)
         local rate, light, lightGun = BattleSystem.weaponRate(entity)
-        known = { id = entity.id, entity = entity, rate = rate, light = light, lightGun = lightGun, strength = 0,
+        known = { id = entity.id, entity = entity, gunRate = rate, light = light, lightGun = lightGun, strength = 0,
             size = targetable and targetable:getSizeClass() or "small" }
         known.hit = BattleSystem.hitOn(entity, known.size)
         self.known[entity.id] = known
+        self.newcomers = self.newcomers + 1
     end
     if known.lookedAt == self.stamp then return known end
     known.lookedAt = self.stamp
     known.team, known.faction = teamOf(entity)
-    known.staying, known.hull, known.shield = staying, hull, shield
+    local droneRate, droneStaying = BattleSystem.dronesOf(entity)
+    known.rate = known.gunRate + droneRate
+    known.staying, known.hull, known.shield = staying + droneStaying, hull, shield
     known.x, known.y, known.z = at.x, at.y, at.z
     return known
 end
@@ -246,13 +272,15 @@ function BattleSystem:startLook()
     return { agents = agents, at = 0, ships = {}, duels = {}, coming = {} }
 end
 
----Goes on with a look, `lookPerFrame` ships. Returns whether it is through.
+---Goes on with a look, `lookPerFrame` ships, or fewer once `newPerFrame` of them and their targets had their weapons
+---added up. Returns whether it is through.
 ---@param look BattleLook
 ---@param now number
 ---@return boolean
 function BattleSystem:goOn(look, now)
     local range2, last = self.engageRange * self.engageRange, look.at + self.config.lookPerFrame
-    while look.at < #look.agents and look.at < last do
+    self.newcomers = 0
+    while look.at < #look.agents and look.at < last and self.newcomers < self.config.newPerFrame do
         look.at = look.at + 1
         local ship, agent = look.agents[look.at][1], look.agents[look.at][2]
         local target = Registry:alive(ship) and agent.target and Registry:alive(agent.target)
@@ -373,10 +401,13 @@ function BattleSystem:addUp(battle, now)
         for j, other in ipairs(battle.sides) do
             if i ~= j then for _, ship in ipairs(other.ships) do enemies[#enemies + 1] = ship end end
         end
-        side.strength = CombatPower.strength(side.ships, enemies, hitBySize)
+        -- The enemies are the same for each of its ships: what share of its shots lands is reckoned once.
+        local shares, alone = {}, {}
+        side.strength = CombatPower.strength(side.ships, enemies, hitBySize, shares)
         local byTeam = {}
         for _, ship in ipairs(side.ships) do
-            ship.strength = CombatPower.strength({ ship }, enemies, hitBySize)
+            alone[1] = ship
+            ship.strength = CombatPower.strength(alone, enemies, hitBySize, shares)
             ship.side, ship.battle = side, battle
             side.ids[#side.ids + 1] = ship.id
             byTeam[ship.team] = (byTeam[ship.team] or 0) + ship.strength
@@ -473,11 +504,19 @@ function BattleSystem:rest(battle, fighting, now)
     end
     table.sort(resting)
     for _, id in ipairs(resting) do
-        local ship = self:look(Registry:alive(id))
-        local side = ship and sideOf(battle, ship.team)
-        local near = ship and (ship.x - battle.x) ^ 2 + (ship.y - battle.y) ^ 2 + (ship.z - battle.z) ^ 2
-            <= (battle.radius + self.joinRange) ^ 2
-        if side and near then side.ships[#side.ships + 1] = ship else self.known[id] = nil end
+        local entity = Registry:alive(id)
+        local health = entity and entity:get(CoreComponents.Health)
+        if health and health:isDestroyed() then
+            -- A destroyed hull stays while its death effects play: its loss is counted now, as it leaves the
+            -- battle, since `ShipLost` finds it no more.
+            self:onLost(entity)
+        else
+            local ship = self:look(entity)
+            local side = ship and sideOf(battle, ship.team)
+            local near = ship and (ship.x - battle.x) ^ 2 + (ship.y - battle.y) ^ 2 + (ship.z - battle.z) ^ 2
+                <= (battle.radius + self.joinRange) ^ 2
+            if side and near then side.ships[#side.ships + 1] = ship else self.known[id] = nil end
+        end
     end
 end
 

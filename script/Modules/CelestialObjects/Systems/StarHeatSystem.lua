@@ -34,6 +34,9 @@ local StarHeatSystem = Class("StarHeatSystem", function(self)
     self.starCount = -1
 end)
 
+-- Where the ship looked at is (read at once, kept by nobody).
+local scratchPos = Position()
+
 ---@class StarHeatStatus
 ---@field flux number solar constants
 ---@field warnFlux number the warning's threshold for the star
@@ -172,7 +175,7 @@ function StarHeatSystem:onPreSim(data)
         local rbCmp = ship:get(Physics.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
         if rb then
-            local heat = self:heatAt(rb:getPos())
+            local heat = self:heatAt(rb:getPos(scratchPos))
             if heat and heat.perSecond > 0 then self:burn(ship, heat.perSecond * elapsed) end
         end
     end

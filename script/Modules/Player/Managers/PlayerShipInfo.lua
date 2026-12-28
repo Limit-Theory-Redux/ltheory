@@ -191,8 +191,16 @@ end
 ---@return number turnRate deg/s of full steering
 local function agilityOf(profile)
     if not profile then return 0, 0 end
-    local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
-    return profile.thrustForward / profile.mass / perMetre, profile.pilotTurnRate
+    return profile.thrustForward / profile.mass / ScaleConfig:toGameUnits(1, "starSystem"), profile.pilotTurnRate
+end
+
+---Puts what a flight profile makes of a ship in `s`: its mass, its top speed and its agility.
+---@param s PlayerShipSummary
+---@param profile FlightProfile|nil
+local function setFlight(s, profile)
+    s.mass = profile and profile.mass or 0
+    s.maxSpeed = profile and profile.maxSpeed / ScaleConfig:toGameUnits(1, "starSystem") or 0
+    s.acceleration, s.turnRate = agilityOf(profile)
 end
 
 ---What the nimblest kinds of ship reach, as they are built: what a ship's own figures compare with.
@@ -213,13 +221,10 @@ end
 ---@param data ShipDataComponent|nil
 local function addFlight(s, ship, data)
     local profile = Constructs.FlightProfile.ProfileOf(ship)
-    local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
     s.type = data and TYPES[data:getShipType()] or "?"
     s.class = data and (data:getClass() or data:getVariant()) or nil
     s.profile = profile and profile.name or "?"
-    s.mass = profile and profile.mass or 0
-    s.maxSpeed = profile and perMetre > 0 and profile.maxSpeed / perMetre or 0
-    s.acceleration, s.turnRate = agilityOf(profile)
+    setFlight(s, profile)
     s.travelDrive = ship:get(Constructs.TravelDrive) ~= nil
 end
 
@@ -291,6 +296,19 @@ function PlayerShipInfo:summary(ship)
     s.class = fleetKindOf(ship) or s.class
     addCondition(s, ship)
     return s
+end
+
+---A ship's summary as a change of its modules would make it (`ShipFit.try`): its power and how it flies are
+---the change's, the rest is `s`'s.
+---@param s PlayerShipSummary
+---@param trial FitTrial
+---@return PlayerShipSummary
+function PlayerShipInfo:tried(s, trial)
+    local after = {}
+    for key, value in pairs(s) do after[key] = value end
+    after.power = powerOf(trial.slots)
+    if trial.profile then setFlight(after, trial.profile) end
+    return after
 end
 
 return PlayerShipInfo()

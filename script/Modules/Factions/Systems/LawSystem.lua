@@ -190,7 +190,7 @@ function LawSystem:isCrime(attacker, victim)
     if next(FactionManager.hunts) ~= nil and FactionManager:hunting(faction, FactionManager:teamOf(victim)) then
         return false
     end
-    return not FactionManager:isHostile(faction, victimFaction)
+    return not FactionManager:isHostile(FactionManager:sideOf(attacker), FactionManager:sideOf(victim))
         or pirateRealm():keepsPeaceWith(faction, victimFaction)
 end
 
@@ -285,6 +285,7 @@ function LawSystem:onHit(victim, attacker, amount)
     if not LawLedger.watching(self.watch, attacker.id, victim.id, now) and not self:isCrime(attacker, victim) then
         return
     end
+    if require("Modules.Factions.Systems.SurrenderSystem"):underWay(attacker, victim) then return end
     local _, law = self:realmOf(victim)
     if law.enforces == "none" then return end
     local station = isStation(victim)
@@ -298,6 +299,7 @@ end
 function LawSystem:onShipLost(e)
     local killer = e.record and e.record.killer
     if not killer or not Registry:hasEntity(killer) or killer.id == e.ship.id then return end
+    if require("Modules.Factions.Systems.SurrenderSystem"):underWay(killer, e.ship) then return end
     if LawLedger.watching(self.watch, killer.id, e.ship.id, self:now()) or self:isCrime(killer, e.ship) then
         self:offence("murder", killer, e.ship)
     end
@@ -593,7 +595,8 @@ function LawSystem:refreshHunts()
             local status = LawLedger.status(row, law)
             if status == "wanted" or status == "hunted" then
                 local realm = self:realmEntity(row.realm)
-                if realm then
+                -- (Nobody hunts one they have a truce with.)
+                if realm and not require("Modules.Diplomacy.Managers.Diplomacy").holdsTruce(row.owner, row.realm) then
                     local teams, own = self:teamsOf(row.owner)
                     local ownId = own and own.id
                     for _, team in ipairs(teams) do

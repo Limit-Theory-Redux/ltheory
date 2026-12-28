@@ -394,6 +394,46 @@ function PlayerShipSwap:swapTo(ship, station)
     return true, gaveUp
 end
 
+---The player, whose ship `lost` is destroyed, goes on in `ship`: one of the spawner's, whose crew goes ashore
+---first, or one just built for them (`LimitTheoryRedux:createPlayerShip`). Others' orders about the lost ship are
+---about this one now. The lost ship is left as it is, with nobody at its controls, for whoever makes it a wreck.
+---@param game LimitTheoryRedux
+---@param ship Entity
+---@param lost Entity
+function PlayerShipSwap:goOn(game, ship, lost)
+    local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+    local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+    local PlayerAim = require("Modules.Player.Managers.PlayerAim")
+    local entry = leaveFleet(ship)
+    if entry then PlayerArmament:release() else self:clear() end
+    PlayerManager:setShip(ship)
+    if entry then
+        self:board(game, entry)
+    elseif PlayerArmament.battery then
+        PlayerArmament.battery.team = FactionManager:teamOf(ship) or PlayerArmament.battery.team
+    end
+    if game.player:getOrbitTarget() == lost then game.player:setOrbitTarget(nil) end
+    game.player:setShip(ship)
+
+    stayDocked(ship)
+    local phase = DockingSystem:phaseOf(ship)
+    if phase == Enums.DockingPhase.Approaching or phase == Enums.DockingPhase.Failed then
+        DockingSystem:release(ship)
+        phase = nil
+    end
+    -- In a port, or on its glide in or out of one: the port has the controls until the ship is out.
+    if phase then require("Modules.Constructs.Systems.ControlOwnerSystem"):setManual(ship, false) end
+    PlayerDockingSystem.docking, PlayerDockingSystem.lastPhase = phase ~= nil, phase
+    PlayerDockingSystem.inReach, PlayerDockingSystem.waitingAt = nil, nil
+    PlayerDockingSystem:setCourse(nil)
+
+    retarget(lost, ship)
+    PlayerAim:clear()
+    require("Modules.Player.Managers.PlayerShipSales").pick(nil)
+    require("Modules.Player.Managers.PlayerAssets"):rebuild()
+    Log.Info("Player: goes on in %s", nameOf(ship))
+end
+
 ---A load: a flown ship taken from the fleet was rebuilt as a fleet ship, and the player takes it again.
 ---@param game LimitTheoryRedux
 function PlayerShipSwap:resume(game)

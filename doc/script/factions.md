@@ -15,7 +15,8 @@ stations, their relations, the threat at their stations, and the fighting their 
   baseline it drifts back to (`FactionSystem.driftPerSecond`). Two factions are hostile at or below
   `Config.game.dispoHostileThreshold`. Marauders' baseline with everyone is -1.
 - `FactionManager` creates factions and members and answers `factionOf`, `relation`, `isHostile`,
-  `teamOf`; `enlist` gives a ship or station its faction's weapons team.
+  `teamOf`; `enlist` gives a ship or station its faction's weapons team. `sideOf` is the faction whose enemies an
+  entity's are: its own, or the one the independent player serves (`setService`).
 
 ## Allegiance and governed space
 
@@ -367,6 +368,8 @@ are in the scene (`materializeGates`), and fights them live:
 - The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) strike in
   turn with it, each while it has ships to spare and no fleet here.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
+- `Fronts` finds the fronts of other systems by the same rule, from the history alone, and says what a side's law
+  brings a player who shoots at it. The guided start leads to one with it ([missions](missions.md)).
 
 The fronts are not saved: entering a system again (a load too) finds them anew. A loaded game has the ships
 that were there, and their admirals.
@@ -387,6 +390,11 @@ allows.
   ("war", `CareerComponent`) comes from the ships a captain's ship destroys, by their hulls' worth, so a fighter
   pilot can rise to lead the fleet. An admiral whose ship is destroyed survives as every crew does
   ([people.md](people.md)) and the next captain takes over.
+- **Captains in the realm's service** ([careers.md](careers.md#in-a-realms-service)) fly in the fleet too, one with
+  lent ships as a wing of its own. The player among them is asked, not ordered (`orderFor`), and can come to lead the
+  fleet: then its plan is theirs (`direct`, `follow`).
+- **How a plan came out** (`tellEnd`): what they attacked is gone or what they defended is safe, or lost. The world
+  event `FleetOrderEnded` says so.
 - **What they know** (`look`): enemy ships within `sightM` of a wing of theirs or a station of their faction,
   remembered for `memoryS` where they were last seen; the enemy's stations; and for one nobody has looked at, the
   enemy's fleet here by the news (the history's), spread over its stations.

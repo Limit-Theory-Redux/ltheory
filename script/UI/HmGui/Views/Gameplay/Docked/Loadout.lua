@@ -1,25 +1,29 @@
 -- The Loadout screen of the docked station screens: the slots of the player's ship, or of another of theirs
--- docked here, and what is in them (`SlotsComponent`, doc/script/fitting.md). The header's switcher
--- (`LoadoutShips`) names the ship and steps through those docked, with its shields, hull and armor beside
--- it; the stage (`LoadoutStage`) shows the ship from above with a pin on each weapon mount and engine, and
--- lists every slot by section: hardpoints (the mounts and the mining laser), engines and systems (the
--- reactor, the thrusters and the internal slots). The tiles under it (`LoadoutTiles`) are its power and
--- its mass; the card (`LoadoutCard`) shows the selected slot's module, weapon or emptiness; for the mining
--- laser of the ship flown, the models it can be refitted with here. Another ship is read only. Data:
--- `PlayerShipInfo`, `PlayerMining` (doc/script/player.md).
+-- docked here, what is in them (`SlotsComponent`, doc/script/fitting.md), and refitting them from the station's
+-- store. The header's switcher (`LoadoutShips`) names the ship and steps through those docked, with its
+-- shields, hull and armor beside it; the stage (`LoadoutStage`) shows the ship from above with a pin on each
+-- weapon mount and engine, and lists every slot by section: hardpoints (the mounts and the mining lasers),
+-- engines and systems (the reactor, the thrusters and the other internal slots). The tiles under it
+-- (`LoadoutTiles`) are its power and its mass; the card (`LoadoutCard`) shows the module, weapon or emptiness
+-- of the slot picked, and the store beside them (`LoadoutStore`) the modules the station sells. A module
+-- picked there, or about to be taken out, shows what the ship would be with the change (`LoadoutPlan`) before
+-- the card's button makes it (`PlayerRefit`). Data: `PlayerShipInfo` (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
 local LoadoutCard = require("UI.HmGui.Views.Gameplay.Docked.LoadoutCard")
+local LoadoutDrag = require("UI.HmGui.Views.Gameplay.Docked.LoadoutDrag")
+local LoadoutPick = require("UI.HmGui.Views.Gameplay.Docked.LoadoutPick")
+local LoadoutPlan = require("UI.HmGui.Views.Gameplay.Docked.LoadoutPlan")
+local LoadoutStore = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStore")
 local LoadoutShips = require("UI.HmGui.Views.Gameplay.Docked.LoadoutShips")
 local LoadoutTiles = require("UI.HmGui.Views.Gameplay.Docked.LoadoutTiles")
 local FittingComponents = require("Modules.Fitting.Components")
 local FittingData = require("Modules.Fitting.FittingData")
 local ShipModule = require("Modules.Fitting.ShipModule")
 local PlayerShipInfo = require("Modules.Player.Managers.PlayerShipInfo")
-local PlayerManager = require("Modules.Player.Managers.PlayerManager")
-local PlayerMining = require("Modules.Player.Managers.PlayerMining")
+local PlayerRefit = require("Modules.Player.Managers.PlayerRefit")
 
 local C = Style.Color
 local F = Style.Font
@@ -35,8 +39,7 @@ local STAGE_H = 995 - HEADER_H - LoadoutTiles.HEIGHT - CARD_H - 3 * SPACING
 local VITAL_W = 190
 
 ---@class LoadoutRow
----@field id string Its slot's id, or `mining-laser`
----@field kind string|nil `laser` for the mining laser of the ship flown, which can be refitted
+---@field id string Its slot's id
 ---@field section string hardpoints, engines or systems
 ---@field group string Its colour (`LoadoutLook.GroupColor`)
 ---@field icon string
@@ -46,13 +49,13 @@ local VITAL_W = 190
 ---@field size string|nil Its slot's size
 ---@field moduleSize string|nil
 ---@field condition number|nil Its module's health share, 0 to 1
----@field slot HullSlot|nil
+---@field slot HullSlot
 ---@field module ShipModule|nil
 ---@field weapon string|nil
 ---@field pin boolean Whether the stage pins it (a mount's, an engine's)
 
 ---@type LoadoutPick
-local state = { selected = nil, hot = nil, hotNext = nil }
+local state = {}
 local clock = nil
 -- The ship last drawn: another one starts at its first row.
 local shipId = nil
@@ -94,28 +97,17 @@ local function slotRow(slot, module, weapons, data)
     return row
 end
 
----The rows of the ship's slots, and, for the ship flown, the mining laser's among the hardpoints, in place
----of the row of the slot it is in.
+---The rows of the ship's slots.
 ---@param ship Entity
 ---@param summary PlayerShipSummary|nil
 ---@param data FittingTables
 ---@return LoadoutRow[]
 local function rowsOf(ship, summary, data)
-    local weapons = {}
+    local weapons, rows = {}, {}
     for _, mount in ipairs(summary and summary.mounts or {}) do weapons[tostring(mount.id)] = mount.weapon end
-    -- (`laserOf` fits a ship that has none with its first one: the ship flown only.)
-    local slots, laser = ship:get(FittingComponents.Slots), nil
-    if ship == PlayerManager:getShip() then laser = PlayerMining:laserOf(ship) end
-    local rows = {}
-    for _, slot in ipairs(slots and slots:getSlots() or {}) do
-        local module = slots:getModule(slot.id)
-        if not (laser and module and module.type == "mining-laser") then
-            rows[#rows + 1] = slotRow(slot, module, weapons, data)
-        end
-    end
-    if laser then
-        rows[#rows + 1] = { id = "mining-laser", kind = "laser", section = "hardpoints", group = "utility",
-            icon = LoadoutLook.Icon.miningLaser, name = laser:getStats().name, label = "Mining laser", pin = false }
+    local slots = ship:get(FittingComponents.Slots)
+    for i, slot in ipairs(slots and slots:getSlots() or {}) do
+        rows[i] = slotRow(slot, slots:getModule(slot.id), weapons, data)
     end
     return rows
 end
@@ -188,17 +180,97 @@ local function selectedOf(rows)
     return rows[1]
 end
 
----Selects a row by its id (a slot's, or `mining-laser`), as a click on it does. An id without a row
----selects the first row when the screen is next drawn.
+---Picks a slot by its id, as a click on its row does (`LoadoutPick.slot`). An id without a row picks the first
+---when the screen is next drawn.
 ---@param id string
 function Loadout.select(id)
-    state.selected = id
+    LoadoutPick.slot(state, id)
 end
 
 ---The selected row's id, as last drawn.
 ---@return string|nil
 function Loadout.selected()
     return state.selected
+end
+
+---Puts a design of the store on offer for the ship shown, as a click on it there does (`LoadoutPick.offer`).
+---@param station Entity
+---@param design ModuleDesign
+function Loadout.offer(station, design)
+    local entry = LoadoutShips.shown(station)
+    if entry then LoadoutPick.offer(state, entry.ship, design) end
+end
+
+---What the last frame showed as about to change, or what the module picked would bring; nil for neither.
+---@return LoadoutPlan|nil
+function Loadout.plan()
+    return state.plan
+end
+
+---What a change made is told as.
+---@param quote RefitQuote
+---@return string
+local function toldAs(quote)
+    if not quote.design then
+        if quote.keeps then return string.format("Took out the %s. It stays yours.", quote.old.archetype) end
+        return string.format("Sold the %s for %s cr.", quote.old.archetype, Style.thousands(quote.refund))
+    end
+    local name = quote.design.archetype
+    if quote.net == 0 then return string.format("Fitted the %s.", name) end
+    return string.format(quote.net < 0 and "Fitted the %s, and got %s cr back." or "Fitted the %s for %s cr.", name,
+        Style.thousands(math.abs(quote.net)))
+end
+
+---Makes the change planned, and tells what came of it.
+---@param ctx DockedContext
+---@param ship Entity
+---@param plan LoadoutPlan
+local function refit(ctx, ship, plan)
+    local quote = plan.quote
+    if not quote then return end
+    local ok, why = PlayerRefit.refit(ctx.station, ship, quote.slot.id, plan.design)
+    LoadoutPick.clear(state)
+    ctx.refresh()
+    if not ok then return ctx.notify(why or "It can't be done") end
+    if plan.design then state.fitsOf = nil end
+    ctx.notify(toldAs(quote))
+end
+
+---Does what was clicked on the card (`LoadoutCard.draw`).
+---@param action string|nil
+---@param ctx DockedContext
+---@param ship Entity
+---@param plan LoadoutPlan|nil
+function Loadout.act(action, ctx, ship, plan)
+    if action == "takeOut" then
+        state.takeOut = true
+    elseif action == "keep" then
+        LoadoutPick.clear(state)
+    elseif action and plan then
+        refit(ctx, ship, plan)
+    end
+end
+
+---Draws the ship's side of the screen, `width` wide: the stage, the tiles and the card.
+---@param ship Entity
+---@param s PlayerShipSummary
+---@param rows LoadoutRow[]
+---@param selected LoadoutRow|nil
+---@param plan LoadoutPlan|nil
+---@param width number
+---@return string|nil action What was clicked on the card
+local function shipSide(ship, s, rows, selected, plan, width)
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(width)
+    Gui:setSpacing(SPACING)
+    -- The stage's border is outside its size.
+    local border = Style.borderSize(LoadoutStage.BORDER)
+    LoadoutStage.draw(ship, share(s.health, s.maxHealth) or 1, rows, state, width - 2 * border,
+        STAGE_H - 2 * border, clock:getElapsed())
+    LoadoutTiles.draw(s, width, plan and plan.after)
+    local action = LoadoutCard.draw(selected, plan, FittingData.get(), width, CARD_H)
+    Gui:endContainer()
+    return action
 end
 
 ---Draws the Loadout screen into the content area.
@@ -209,25 +281,31 @@ function Loadout.draw(ctx)
     local entry = LoadoutShips.shown(ctx.station)
     local s = entry and PlayerShipInfo:summary(entry.ship)
     if not entry or not s then return Style.text("You have no ship.", 14, C.Ink2, F.Regular) end
-    local ship, data = entry.ship, FittingData.get()
+    local ship = entry.ship
     if ship.id ~= shipId then
-        if shipId then state.selected, state.hot = nil, nil end
+        if shipId then state = {} end
         shipId = ship.id
     end
-    local rows = rowsOf(ship, s, data)
+    LoadoutDrag.follow(state)
+    local rows = rowsOf(ship, s, FittingData.get())
     local selected = selectedOf(rows)
     state.selected = selected and selected.id
+    local plan = LoadoutPlan.of(ctx.station, ship, s, state)
+    state.plan = plan
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(SPACING)
     header(ctx.station, s, ship:get(FittingComponents.Slots))
-    -- The stage's border is outside its size.
-    local border = Style.borderSize(LoadoutStage.BORDER)
-    LoadoutStage.draw(ship, share(s.health, s.maxHealth) or 1, rows, state, ctx.width - 2 * border,
-        STAGE_H - 2 * border, clock:getElapsed())
-    LoadoutTiles.draw(s, ctx.width)
-    LoadoutCard.draw(selected, ship, data, CARD_H)
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setSpacing(SPACING)
+    local action = shipSide(ship, s, rows, selected, plan, ctx.width - LoadoutStore.WIDTH - SPACING)
+    LoadoutStore.draw(ctx.station, ship, state)
     Gui:endContainer()
+    LoadoutDrag.draw(state, plan)
+    Gui:endContainer()
+    if LoadoutDrag.drop(state) then action = "buy" end
+    Loadout.act(action, ctx, ship, plan)
 end
 
 return Loadout

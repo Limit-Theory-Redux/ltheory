@@ -3,6 +3,7 @@
 local TravelComponents = require("Modules.Travel.Components")
 local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
+local WormholeDriveSystem = require("Modules.Travel.Systems.WormholeDriveSystem")
 
 return function(MapView)
     local same = MapView.same
@@ -37,13 +38,14 @@ return function(MapView)
         return gate and gate.entity or nil
     end
 
-    ---Where the autopilot flies for a selected battle, ore field or discovery mark: the place, or the middle of where a
-    ---detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
-    ---a mark that no longer shows.
+    ---Where the autopilot flies for a selected battle, ore field or discovery mark: the place (of a dense field, the
+    ---mouth of its lane), or the middle of where a detected thing may be (as it is now: it narrows as the thing is
+    ---resolved); nil for anything else or a mark that no longer shows.
     ---@return Position|nil
     function MapView:pilotPoint()
         if self.away then return nil end
         local s = self.selected
+        if s and s.entry and s.entry.kind == "rocks" then return s.entry.flyTo end
         if s and s.entry and (s.entry.kind == "field" or s.entry.kind == "battle") then return s.entry.pos end
         local mark = s and s.entry and s.entry.mark
         mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
@@ -76,6 +78,26 @@ return function(MapView)
             return "engage"
         end
         return active and "cancel" or nil
+    end
+
+    ---What the ship the player flies can do about a wormhole of its own to the selection, a system next door or the
+    ---gate there: "open" one, or "stop" the one it charges for; nil for a ship that opens none, or for anything else.
+    ---@return "open"|"stop"|nil what
+    ---@return integer|nil to
+    function MapView:wormholeAction()
+        local s = self.selected
+        local to = s and (s.system or s.entry and s.entry.gateToward)
+        local drive = to and not self.away and WormholeDriveSystem:driveOf(self.playerShip)
+        if not drive or not WormholeDriveSystem:isNextDoor(to) then return nil end
+        if drive.to ~= to then return (not drive.to or drive:isCharging()) and "open" or nil, to end
+        return drive:isCharging() and "stop" or nil, to
+    end
+
+    ---Opens a wormhole to the selection, or breaks off the one it charges for (`wormholeAction`).
+    function MapView:runWormholeAction()
+        local what, to = self:wormholeAction()
+        if what == "open" then WormholeDriveSystem:beginForPlayer(to) end
+        if what == "stop" then WormholeDriveSystem:stop(self.playerShip) end
     end
 
     ---Does what the autopilot's key or button does now (`pilotAction`).

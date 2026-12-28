@@ -55,7 +55,7 @@ function FieldMark:getPos(out)
         out.x, out.y, out.z = p.x, p.y, p.z
         return out
     end
-    return Position(p.x, p.y, p.z)
+    return (Position(p.x, p.y, p.z))
 end
 
 ---How fast its item goes now (game units a second): written into `out` if given, else into a new vector.
@@ -68,7 +68,7 @@ function FieldMark:getVelocity(out)
         out.x, out.y, out.z = v.x, v.y, v.z
         return out
     end
-    return Vec3f(v.x, v.y, v.z)
+    return (Vec3f(v.x, v.y, v.z))
 end
 
 ---@param out Quat|nil Written to if given, else a new one is returned

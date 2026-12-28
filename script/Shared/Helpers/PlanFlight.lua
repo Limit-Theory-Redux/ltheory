@@ -80,7 +80,7 @@ function PlanFlight.standOff(targetRadius, shipRadius, profile, gap, radii)
     assert((gap == nil) ~= (radii == nil), "PlanFlight.standOff: takes either a gap or radii")
     local touching = targetRadius + shipRadius
     if gap then return touching + gap end
-    return math.max(targetRadius * radii, touching + profile.approachGapRadii * shipRadius)
+    return (math.max(targetRadius * radii, touching + profile.approachGapRadii * shipRadius))
 end
 
 ---How far from its stand-off point a ship counts as arrived: `NavConfig.arrivalShare` of the gap
@@ -103,7 +103,7 @@ end
 ---@param arrivalRadius gameunit
 ---@return gameunit
 function PlanFlight.placeSpacing(shipRadius, arrivalRadius)
-    return math.max(NavConfig.approachSpread * shipRadius, arrivalRadius)
+    return (math.max(NavConfig.approachSpread * shipRadius, arrivalRadius))
 end
 
 ---The shortest leg the travel drive is used on: what the ship covers in `NavConfig.driveMinLegTimeS`
@@ -142,10 +142,10 @@ function PlanFlight.standOffGoal(shipPos, steerPos, steerDist, targetDist, safeR
         return shipPos
     end
     local back = safeRange / steerDist
-    return Position(
+    return (Position(
         steerPos.x + (shipPos.x - steerPos.x) * back,
         steerPos.y + (shipPos.y - steerPos.y) * back,
-        steerPos.z + (shipPos.z - steerPos.z) * back)
+        steerPos.z + (shipPos.z - steerPos.z) * back))
 end
 
 -- A body's place and an offset from it, for one call.
@@ -332,7 +332,7 @@ local function request(shipEntity, rb, profile, goal, frameEntity, driveMinLengt
     local frameIndex = frameEntity and snapshot:indexOf(frameEntity)
     local goalFrame, gx, gy, gz = SystemPlanner.SYSTEM_FRAME, goal.x, goal.y, goal.z
     if frameIndex then
-        local centre = snapshot.frames[frameIndex].rb:getPos()
+        local centre = snapshot.rigidBodies[frameIndex]:getPos()
         goalFrame, gx, gy, gz = frameIndex - 1, goal.x - centre.x, goal.y - centre.y, goal.z - centre.z
     end
     local at = rb:getPos()
@@ -492,7 +492,7 @@ function PlanFlight.crossesBody(plan, from, to)
         local base = (i - 1) * BODY_STRIDE + 1
         local safe = bodies[base + Body.SafeRadius]
         if bodies[base + Body.Radius] > 0 then
-            local c = snapshot.frames[i].rb:getPos(scratchBody)
+            local c = snapshot.rigidBodies[i]:getPos(scratchBody)
             local along = math.max(0, math.min(1,
                 ((c.x - from.x) * abx + (c.y - from.y) * aby + (c.z - from.z) * abz) / lengthSq))
             local dx, dy, dz = from.x + abx * along - c.x, from.y + aby * along - c.y, from.z + abz * along - c.z
