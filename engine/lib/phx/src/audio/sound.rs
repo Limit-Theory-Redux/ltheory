@@ -1,11 +1,13 @@
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use battle_music::Track;
 use kira::backend::Backend;
 use kira::sound::static_sound::StaticSoundData;
-use kira::sound::streaming::StreamingSoundData;
+use kira::sound::streaming::{Decoder, StreamingSoundData};
 use kira::sound::{EndPosition, FromFileError, PlaybackPosition, Region, SoundData};
 use kira::track::{SpatialTrackHandle, TrackHandle};
-use kira::{AudioManager, Decibels, PlaySoundError, Tween};
+use kira::{AudioManager, Decibels, Frame, PlaySoundError, Tween};
 use tracing::error;
 
 use super::sound_instance::SoundHandle;
@@ -27,6 +29,51 @@ enum SoundSource {
     Static(Box<StaticSoundData>),
     /// A decoder cannot be shared, so every instance opens the file anew.
     Streaming { duration: Duration },
+    /// Computed samples, which belong to whoever made them; instances share them for as long as they play. They are
+    /// kept as they are, at half of what decoded audio takes, and turned into frames bit by bit while they play.
+    Computed {
+        track: Weak<Track>,
+        duration: Duration,
+    },
+}
+
+/// Reads a [`Track`] in memory for one instance.
+struct TrackReader {
+    track: Arc<Track>,
+    at: usize,
+}
+
+impl TrackReader {
+    /// Frames handed out at a time.
+    const CHUNK: usize = 2048;
+}
+
+impl Decoder for TrackReader {
+    type Error = FromFileError;
+
+    fn sample_rate(&self) -> u32 {
+        self.track.rate
+    }
+
+    fn num_frames(&self) -> usize {
+        self.track.frames.len()
+    }
+
+    fn decode(&mut self) -> Result<Vec<Frame>, Self::Error> {
+        let rest = &self.track.frames[self.at..];
+        let chunk = &rest[..rest.len().min(Self::CHUNK)];
+        self.at += chunk.len();
+        let level = |x: i16| f32::from(x) / 32768.0;
+        Ok(chunk
+            .iter()
+            .map(|&[left, right]| Frame::new(level(left), level(right)))
+            .collect())
+    }
+
+    fn seek(&mut self, index: usize) -> Result<usize, Self::Error> {
+        self.at = index.min(self.track.frames.len());
+        Ok(self.at)
+    }
 }
 
 pub struct Sound {
@@ -81,8 +128,21 @@ impl PlayableSound {
 }
 
 impl Sound {
+    /// A sound of computed samples, silent once they are gone. `name` stands for its path.
+    pub(crate) fn computed(name: String, track: &Arc<Track>, is_looping: bool) -> Self {
+        let seconds = track.frames.len() as f64 / f64::from(track.rate);
+        Self {
+            path: name,
+            is_looping,
+            source: SoundSource::Computed {
+                track: Arc::downgrade(track),
+                duration: Duration::from_secs_f64(seconds),
+            },
+        }
+    }
+
     /// Prepares an instance of the sound. Fails if the file of a streamed sound
-    /// can no longer be opened.
+    /// can no longer be opened, or the samples of a computed one are gone.
     pub(crate) fn instantiate(
         &self,
         volume: Decibels,
@@ -102,6 +162,17 @@ impl Sound {
                     .loop_region(loop_region)
                     .volume(volume)
                     .fade_in_tween(fade_in),
+            ),
+            SoundSource::Computed { track, .. } => PlayableSound::Streaming(
+                StreamingSoundData::from_decoder(TrackReader {
+                    track: track.upgrade().ok_or_else(|| {
+                        FromFileError::IoError(std::io::ErrorKind::NotFound.into())
+                    })?,
+                    at: 0,
+                })
+                .loop_region(loop_region)
+                .volume(volume)
+                .fade_in_tween(fade_in),
             ),
         })
     }
@@ -145,7 +216,9 @@ impl Sound {
     pub fn get_duration(&self) -> f32 {
         match &self.source {
             SoundSource::Static(data) => data.duration().as_secs_f32(),
-            SoundSource::Streaming { duration } => duration.as_secs_f32(),
+            SoundSource::Streaming { duration } | SoundSource::Computed { duration, .. } => {
+                duration.as_secs_f32()
+            }
         }
     }
 
@@ -288,6 +361,50 @@ mod tests {
 
         assert!(instance.is_playing());
         assert!(instance.get_play_pos() < 5.0);
+    }
+
+    #[test]
+    fn computed_sound_loops_and_can_be_played_twice() {
+        let track = Arc::new(Track {
+            rate: SAMPLE_RATE,
+            frames: vec![[8192, -8192]; 12 * SAMPLE_RATE as usize],
+        });
+        let sound = Sound::computed("music".into(), &track, true);
+        assert_eq!(sound.get_duration(), 12.0);
+        assert!(!sound.is_streaming());
+
+        let mut manager = mock_manager();
+        let mut first = play(&mut manager, &sound);
+        first.set_play_pos(11.5);
+        render(&mut manager, 0.25, || false);
+        let second = play(&mut manager, &sound);
+        render(&mut manager, 5.0, || {
+            first.get_play_pos() < 5.0 && second.get_play_pos() > 0.2
+        });
+        assert!(first.is_playing() && first.get_play_pos() < 5.0);
+        assert!(second.is_playing() && second.get_play_pos() > 0.2);
+
+        // What plays goes on without its owner.
+        drop(track);
+        let before = second.get_play_pos();
+        render(&mut manager, 5.0, || second.get_play_pos() > before + 0.2);
+        assert!(second.get_play_pos() > before + 0.2);
+    }
+
+    #[test]
+    fn computed_sound_whose_samples_are_gone_cannot_be_instantiated() {
+        let track = Arc::new(Track {
+            rate: SAMPLE_RATE,
+            frames: vec![[0; 2]; 8],
+        });
+        let sound = Sound::computed("music".into(), &track, false);
+        drop(track);
+
+        assert!(
+            sound
+                .instantiate(Decibels::IDENTITY, Tween::default())
+                .is_err()
+        );
     }
 
     #[test]
