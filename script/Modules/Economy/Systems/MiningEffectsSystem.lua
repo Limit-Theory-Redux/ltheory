@@ -151,7 +151,7 @@ function MiningEffectsSystem:spray(ship, mining, spot, dt)
     end
     local spec = { pos = spot, way = way, moves = Vec3f(0, 0, 0), onFor = 0, seed = self.rng:getUniformRange(0, 100) }
     local entity = Entity.Create("RockSpray", PhysicsComponents.Transform(),
-        Rendering.Render(function(_, blendMode) RockSpray.draw(blendMode, spec) end))
+        Rendering.Render(function(_, blendMode) RockSpray.draw(blendMode, spec) end, { BlendMode.Additive }))
     entity:get(PhysicsComponents.Transform):setPos(spot)
     self.sprays[#self.sprays + 1] = { entity = entity, ship = ship.id, spec = spec, seen = true }
 end

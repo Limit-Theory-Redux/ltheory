@@ -7,6 +7,7 @@
 local ProceduralContentIdentity = require("Shared.Content.ProceduralContentIdentity")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 
 local function isEnumValue(enum, value)
@@ -56,6 +57,10 @@ end
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
+
+-- How near its target's middle a missile goes off, where the target's hull does not reach as far: near enough that it
+-- is seen to strike the ship.
+local FUSE = ScaleConfig:toGameUnits(80, "starSystem")
 
 local IDENTITY_ARGUMENTS = {
     "baseWeaponId",
@@ -289,6 +294,7 @@ function WeaponGenerator:generate(args)
         -- Distinct exhaust look: missiles burn hot orange-white with a long
         -- smoky trail instead of inheriting the plasma bolt's blue glow.
         if effect.visual then
+            effect.visual.grows = nil -- a small launcher's are smaller, a large one's no larger
             effect.visual.bodyColor = Color(2.4, 1.1, 0.35, 1.0)
             effect.visual.lightColor = Color(3.0, 1.3, 0.45, 1.0)
             effect.visual.lightIntensity = 0.30
@@ -304,12 +310,12 @@ function WeaponGenerator:generate(args)
             end
             if isTorpedo then
                 -- Heavier, slower-burning plume.
-                effect.visual.headSize = (effect.visual.headSize or 0.24) * 1.5
+                effect.visual.headSize = effect.visual.headSize or 0.022
                 effect.visual.tailWidth = (effect.visual.tailWidth or 0.12) * 1.6
                 effect.visual.tailLength = (effect.visual.tailLength or 1.19) * 1.8
             else
                 -- Rockets/guided: slim, fast exhaust.
-                effect.visual.headSize = (effect.visual.headSize or 0.24) * 0.9
+                effect.visual.headSize = (effect.visual.headSize or 0.022) * 0.5
                 effect.visual.tailWidth = (effect.visual.tailWidth or 0.12) * 0.7
                 effect.visual.tailLength = (effect.visual.tailLength or 1.19) * 1.25
             end
@@ -336,8 +342,7 @@ function WeaponGenerator:generate(args)
                 or effect.speed * (isRocket and 1.85
                     or (isTorpedo and 1.35 or rng:getUniformRange(1.65, 1.95))),
             fuelLifetime = args.fuelLifetime or effect.lifetime,
-            proximityRadius = args.proximityRadius or (isTorpedo and 0.22
-                or rng:getUniformRange(0.10, 0.16)),
+            proximityRadius = args.proximityRadius or FUSE,
         }
         effect.speed = args.launchSpeed
             or effect.speed * launchSpeedMultiplier

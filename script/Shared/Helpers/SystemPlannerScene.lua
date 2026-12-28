@@ -342,7 +342,7 @@ local function gapAt(profile, k, i, ax, ay, az, ux, uy, uz, t)
     local along = distanceAt(profile, t, k)
     local cx, cy, cz = legBodyPosition(i, t)
     local dx, dy, dz = ax + ux * along - cx, ay + uy * along - cy, az + uz * along - cz
-    return sqrt(dx * dx + dy * dy + dz * dz)
+    return (sqrt(dx * dx + dy * dy + dz * dz))
 end
 
 ---The next time of a step of `step` seconds from `t` in interval `k`, held to the interval's end:

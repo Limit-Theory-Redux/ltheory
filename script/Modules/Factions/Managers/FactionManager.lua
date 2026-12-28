@@ -40,6 +40,9 @@ local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.Tr
 ---a ship's guns take for it (`attackersOf`) differs for two: the ship the player flies picks its own
 ---targets, and an attacker fired at by the player's ships fires back, with no right to.
 ---
+---**Service** (`setService`, by `PlayerCommission`): while the player serves a realm, its enemies are theirs, and
+---they are its enemies': of the independent player's ships, or of their own faction's. No relation is changed.
+---
 ---**Truces** (`setTruce`, by `SurrenderSystem`): a ship that gave up is no one's enemy and has none, whatever
 ---its owner's: its team is `TRUCE_TEAM`.
 ---@class FactionManager
@@ -61,12 +64,16 @@ FactionManager.TRUCE_TEAM = "truce"
 FactionManager.truces = {}
 ---@type table<string, table<string, boolean>> A weapons' team -> the teams it is at peace with (`setPeace`)
 FactionManager.peace = {}
+---@type table<string, table<string, table<string, boolean>>> The same, by who set it
+FactionManager.peaceSources = {}
 ---@type table<string, table<integer, boolean>> An offender's team -> the ids of the factions hunting it
 FactionManager.hunts = {}
 ---@type table<integer, table<integer, boolean>> A ship defending itself -> the ids of its attackers
 FactionManager.defences = {}
 ---@type table<integer, table<integer, boolean>> A ship -> the ids its guns take besides its team's enemies
 FactionManager.defenceTargets = {}
+---@type { realm: integer, own: integer|nil }|nil The faction the player serves, and the player's own faction
+FactionManager.service = nil
 
 ---@return Entity[] factions Every faction there is
 function FactionManager:all()
@@ -120,21 +127,31 @@ function FactionManager:createMember(faction, name, credits)
     return player
 end
 
+---The faction `entity` tells of itself (it is one, or is a member of one), else its owner.
+---@param entity Entity
+---@return Entity|nil faction
+---@return Entity|nil owner
+local function factionOrOwner(entity)
+    if entity:get(Factions.Faction) then return entity, nil end
+    local membership = entity:get(Factions.FactionMembership)
+    if membership then return (Registry:alive(membership:getFaction())), nil end
+    local ownership = entity:get(Economy.Ownership)
+    return nil, ownership and Registry:alive(ownership:getOwner()) or nil
+end
+
 ---The faction an entity belongs to: itself for a faction, its membership's for a player, its owner's
 ---for an owned ship or station.
 ---@param entityOrId Entity|integer|nil
 ---@return Entity|nil faction
 function FactionManager:factionOf(entityOrId)
     local entity = Registry:alive(entityOrId)
-    for _ = 1, 3 do
-        if not entity then return nil end
-        if entity:get(Factions.Faction) then return entity end
-        local membership = entity:get(Factions.FactionMembership)
-        if membership then return (Registry:alive(membership:getFaction())) end
-        local ownership = entity:get(Economy.Ownership)
-        entity = ownership and Registry:alive(ownership:getOwner()) or nil
-    end
-    return nil
+    if not entity then return nil end
+    -- JIT note: a ship's player and the player's faction, step by step. A loop over so few steps never compiles,
+    -- and keeps what calls it from compiling.
+    local faction, owner = factionOrOwner(entity)
+    if owner then faction, owner = factionOrOwner(owner) end
+    if owner then faction = factionOrOwner(owner) end
+    return faction
 end
 
 ---The faction a faction is sworn to (`AllegianceComponent`), when it has one here.
@@ -203,7 +220,44 @@ function FactionManager:isHostile(a, b)
         return other ~= nil and FactionManager:isMarauders(other)
     end
     if a.id == b.id then return false end
-    return FactionManager:relation(a, b) <= Config.game.dispoHostileThreshold
+    if FactionManager:relation(a, b) <= Config.game.dispoHostileThreshold then return true end
+    -- The enemies of the realm the player serves are their own faction's too.
+    local own = self.service and self.service.own
+    if own ~= a.id and own ~= b.id then return false end
+    local realm, other = self:served(), own == a.id and b or a
+    return realm ~= nil and realm.id ~= other.id
+        and FactionManager:relation(realm, other) <= Config.game.dispoHostileThreshold
+end
+
+---Sets whom the player serves (`PlayerCommission`); nil: no one.
+---@param realm Entity|nil
+---@param own Entity|nil The player's own faction
+function FactionManager:setService(realm, own)
+    FactionManager.service = realm and { realm = realm.id, own = own and own.id or nil } or nil
+end
+
+---The faction the player serves here, or nil.
+---@return Entity|nil
+function FactionManager:served()
+    local realm = self.service and Registry:alive(self.service.realm)
+    return realm and realm:get(Factions.Faction) and realm or nil
+end
+
+---The faction whose enemies an entity's are: its own, or, for the independent player's ships, the one they serve.
+---@param entity Entity|nil
+---@return Entity|nil
+function FactionManager:sideOf(entity)
+    local faction = self:factionOf(entity)
+    if faction or not entity or not self.service then return faction end
+    return self:servedBy(self:teamOf(entity))
+end
+
+---The faction a weapons' team serves: the independent player's ships', in service.
+---@param team string|nil
+---@return Entity|nil
+function FactionManager:servedBy(team)
+    if team ~= FactionManager.PLAYER_TEAM and team ~= FactionManager.PLAYER_FLEET_TEAM then return nil end
+    return self:served()
 end
 
 ---@param faction Entity|nil
@@ -288,19 +342,27 @@ function FactionManager:teamsHostile(own, other)
     -- The player's missiles are any faction's to shoot down.
     if other == FactionManager.PLAYER_SHOT_TEAM then return own == nil or ownId ~= nil end
     local fleet, flown = FactionManager.PLAYER_FLEET_TEAM, FactionManager.PLAYER_TEAM
+    -- In a realm's service the player's ships have its enemies.
+    if self.service and (ownId or otherId) then
+        local realm = self:servedBy(ownId and other or own)
+        if realm then return self:isHostile(realm, Registry:alive(ownId or otherId)) end
+    end
     return self:baseHostile(own == fleet and FactionManager.INDEPENDENT_TEAM or own,
         (other == fleet or other == flown) and FactionManager.INDEPENDENT_TEAM or other, ownId, otherId)
 end
 
 ---Whether a team's weapons pick a ship of another as their target: an enemy's (`teamsHostile`), but the
----ship the independent player flies only for those hunting them.
+---ship the independent player flies only for those hunting them and, marauders aside, the enemies of the
+---realm they serve.
 ---@param own string|nil
 ---@param other string|nil
 ---@return boolean
 function FactionManager:teamsEngage(own, other)
     if other == FactionManager.PLAYER_TEAM then
         local ownId, hunted = own and tonumber(own:match("^faction:(%d+)$")), self.hunts[other]
-        return hunted ~= nil and ownId ~= nil and hunted[ownId] == true
+        if hunted ~= nil and ownId ~= nil and hunted[ownId] == true then return true end
+        return self.service ~= nil and ownId ~= nil and not self:isMarauders(Registry:alive(ownId))
+            and self:teamsHostile(own, other)
     end
     return self:teamsHostile(own, other)
 end
@@ -397,8 +459,17 @@ end
 ---Sets which teams hold their fire at each other whatever their factions' relations, save where one
 ---hunts the other (`PirateRealmSystem`: a realm and the sides that hold its pass).
 ---@param peace table<string, table<string, boolean>>
-function FactionManager:setPeace(peace)
-    FactionManager.peace = peace
+---@param source string|nil Whose peace it is: each source's stands beside the others'
+function FactionManager:setPeace(peace, source)
+    FactionManager.peaceSources[source or "pass"] = peace
+    local all = {}
+    for _, one in pairs(FactionManager.peaceSources) do
+        for team, others in pairs(one) do
+            all[team] = all[team] or {}
+            for other in pairs(others) do all[team][other] = true end
+        end
+    end
+    FactionManager.peace = all
 end
 
 ---Whether a side is at peace with an entity's side (`setPeace`).
@@ -414,7 +485,7 @@ end
 
 ---Whether a faction's ships fight an entity (`CombatAgentSystem`, `DormantShipSystem`): its side is the
 ---faction's enemy and not at peace with it (`atPeace`), or the faction hunts its owner. The ship the
----independent player flies is a target of its hunters only.
+---independent player flies is a target of its hunters only, and of the enemies of the realm they serve.
 ---@param own Entity|nil
 ---@param other Entity
 ---@param ship Entity|nil The ship that fights: a factionless one's side is its own, and may hold a peace
@@ -424,11 +495,16 @@ function FactionManager:engages(own, other, ship)
     local faction = self:factionOf(other)
     if faction then
         if self:hunting(own, faction:get(Factions.Faction):getTeam()) then return true end
-        return self:isHostile(own, faction) and not self:atPeace(own or ship, other)
+        return self:isHostile(own or self:sideOf(ship), faction) and not self:atPeace(own or ship, other)
     end
     -- Factionless: an independent's (an enemy of marauders), or the player's.
     local team = self:teamOf(other)
     if self:hunting(own, team) then return true end
+    local realm = self:servedBy(team)
+    if realm then
+        return self:isHostile(own, realm) and not self:atPeace(own or ship, other)
+            and not (team == FactionManager.PLAYER_TEAM and self:isMarauders(own))
+    end
     return team ~= FactionManager.PLAYER_TEAM and self:isHostile(own, nil) and not self:atPeace(own or ship, other)
 end
 

@@ -7,6 +7,11 @@ function onDef_Audio_t(t, mt)
         return (Core.ManagedObject(libphx.Audio_Play(self, sound, vol, fadeTime), libphx.SoundInstance_Free))
     end
 
+    mt.__index.playIn = function(self, group, sound, initialVolume, fadeMS)
+        return (Core.ManagedObject(libphx.Audio_PlayIn(self, group, sound, initialVolume or 1.0, fadeMS or 0),
+            libphx.SoundInstance_Free))
+    end
+
     mt.__index.play3d = function(self, sound, initialVolume, fadeMS, initPos, minDistance, maxDistance)
         local vol = initialVolume or 1.0
         local fadeTime = fadeMS or 0 -- set fade time or default to instant

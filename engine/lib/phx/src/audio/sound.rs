@@ -4,7 +4,7 @@ use kira::backend::Backend;
 use kira::sound::static_sound::StaticSoundData;
 use kira::sound::streaming::StreamingSoundData;
 use kira::sound::{EndPosition, FromFileError, PlaybackPosition, Region, SoundData};
-use kira::track::SpatialTrackHandle;
+use kira::track::{SpatialTrackHandle, TrackHandle};
 use kira::{AudioManager, Decibels, PlaySoundError, Tween};
 use tracing::error;
 
@@ -17,7 +17,7 @@ use super::sound_instance::SoundHandle;
 const STREAMING_THRESHOLD: Duration = Duration::from_secs(10);
 
 /// The whole of a looping sound is its loop.
-const WHOLE_SOUND: Region = Region {
+pub(crate) const WHOLE_SOUND: Region = Region {
     start: PlaybackPosition::Seconds(0.0),
     end: EndPosition::EndOfAudio,
 };
@@ -53,6 +53,12 @@ impl<B: Backend> SoundPlayer for AudioManager<B> {
 }
 
 impl SoundPlayer for SpatialTrackHandle {
+    fn play_data<D: SoundData>(&mut self, data: D) -> Result<D::Handle, PlaySoundError<D::Error>> {
+        self.play(data)
+    }
+}
+
+impl SoundPlayer for TrackHandle {
     fn play_data<D: SoundData>(&mut self, data: D) -> Result<D::Handle, PlaySoundError<D::Error>> {
         self.play(data)
     }

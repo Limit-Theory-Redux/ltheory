@@ -256,6 +256,13 @@ function StationDroneSystem.along(route, s)
     return math.cos(theta) * rho, math.sin(theta) * rho, h
 end
 
+---A point of a station (`a`, `b`, `c` of its radii to its right, up and forward) in the world.
+local function inWorld(pos, right, up, forward, radius, a, b, c)
+    return pos.x + (right.x * a + up.x * b + forward.x * c) * radius,
+        pos.y + (right.y * a + up.y * b + forward.y * c) * radius,
+        pos.z + (right.z * a + up.z * b + forward.z * c) * radius
+end
+
 ---Where the `k`th drone on a route is at time `t`: its point (station radii), its heading's next point
 ---and whether it flies back (to the route's start), or nil while it waits at an end.
 local function placeOn(route, k, t, radius)
@@ -359,8 +366,9 @@ function StationDroneSystem:clear()
 end
 
 function StationDroneSystem:onPreRender(e)
+    -- Nobody sees them without a camera.
+    if not CameraManager:getActiveCameraEntity() then return end
     local eye = CameraManager:getEye()
-    if not eye then return end
     self.untilPick = self.untilPick - e:deltaTime()
     if self.untilPick <= 0 then
         self.untilPick = PICK_S
@@ -397,13 +405,8 @@ function StationDroneSystem:onPreRender(e)
                 local drone = self:drone(s.first + k - 1, meshes[1].material, crate == true)
                 local render = drone:get(Rendering.Render)
                 if x then
-                    local function world(a, b, c)
-                        return pos.x + (right.x * a + up.x * b + forward.x * c) * radius,
-                            pos.y + (right.y * a + up.y * b + forward.y * c) * radius,
-                            pos.z + (right.z * a + up.z * b + forward.z * c) * radius
-                    end
-                    local wx, wy, wz = world(x, y, z)
-                    local hx, hy, hz = world(ax, ay, az)
+                    local wx, wy, wz = inWorld(pos, right, up, forward, radius, x, y, z)
+                    local hx, hy, hz = inWorld(pos, right, up, forward, radius, ax, ay, az)
                     local rb = bodyOf(drone)
                     rb:setPos(Position(wx, wy, wz))
                     rb:setScale(size)

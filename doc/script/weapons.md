@@ -71,7 +71,8 @@ deterministic identity in `ProceduralCatalog`.
   few pixels on screen far off, where their detail is left out, and are not drawn
   beyond 100 km. Guided shots leave a trail of motor dust, lit by the star,
   that widens evenly as each grain flies on (`effect/smoke_trail.glsl`), kept after the shot is gone and drawn
-  premultiplied in the alpha pass so it can darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
+  premultiplied in the alpha pass so it can darken. It comes in behind the missile and fades out toward where it
+  began; its pieces give way to one another where they overlap, so no seam shows from any side. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
   second.
 - **Muzzle flashes**: firing adds what that weapon lets out
   (`ProjectileRenderSystem:addMuzzleFlash`, `muzzleFlash` in `effect/shot.glsl`): a gun
@@ -90,9 +91,11 @@ deterministic identity in `ProceduralCatalog`.
   covers, the more of its core takes its own colour, so its weapon is told by it from any distance.
 - **The gun's size**: a visual's widths are authored for a gun of one size, and `Shared/Helpers/GunSize.lua`
   fits them to the gun that fires: a beam is as much thinner as its gun is smaller (`GunSize.beam`), and
-  thicker by the square root for a larger one. Shots' glow, their smoke, and the reach of shots', beams' and
-  firing guns' lights shrink by the square root and never grow (`GunSize.glow`); so do a beam's impact flashes,
-  to half at the least (a shot's go by its damage). A muzzle flash is as large as its turret. A mining laser
+  thicker by the square root for a larger one. A shot, its smoke, and the reach of shots', beams' and firing guns'
+  lights shrink by the square root and never grow (`GunSize.glow`), but a ball or ring of plasma (`grows` in its
+  visual) does grow with a capital gun (`GunSize.shot`). Missiles don't. Hits shrink likewise, to half
+  at the least, on a hull and on a shield (`GunSize.hit`), and are larger the more damage they do. As a rule what
+  shows of a shot is no wider than its gun's ring. A muzzle flash is as large as its turret. A mining laser
   counts as a gun of a twentieth of its ship's radius (`GunSize.emitterOf`), and is wider the stronger its model.
 - **Impacts**: `ImpactEffectEntity` throws off what was hit, out of its surface
   (`HullSide`) and at its speed: a small `VacuumBlast` of the preset's `kind`, energy
@@ -151,17 +154,34 @@ Turrets aim at points on a target's hull, not at its centre. A hull's
 `TargetSurface` (its mesh's triangles by area, made once per mesh by
 `WeaponSystem:targetSurfaceOf` and freed with the mesh) is what the points are
 drawn from. Each battery has an `AimField`
-(`engine/lib/phx/src/physics/aim_field.rs`) that `WeaponTrackingSystem:update`
-calls once per mount a frame:
+(`engine/lib/phx/src/physics/aim_field.rs`), and the engine moves and aims the
+turrets of all batteries in two calls a frame (`gun_batteries.rs`):
 
-- `AimField:aim`, for shot weapons, picks a triangle facing the mount (kept
-  while the mount's view of the target turns less than about 25 degrees), places
+- `AimField.PlaceGuns` puts every turret where its ship moved, turned as its
+  component says.
+- `AimField.AimGuns` aims every mount that has a target, over a few threads
+  when there are many. The result doesn't depend on how many.
+
+`WeaponCombatSystem:update` therefore takes all batteries whose turn it is
+through one step before the next: they choose their targets and triggers
+(`AIWeaponSystem`), fill their entries (`WeaponTrackingSystem:prepare`), are
+aimed together, and then each takes its answers (`WeaponTrackingSystem:update`)
+and fires. A battery's guns are kept as an array of `GunRow` (`GunRows`): what a
+gun and its weapon are is written once, its target and that one's track each
+turn. A mount that turns, loads or is out of reach gets no solution, only that
+it waits.
+
+For each mount:
+
+- A shot weapon's aim (`AimField:aim` does it for one) picks a triangle
+  facing the mount (kept while the mount's view of the target turns less than about 25 degrees), places
   the point on it, solves the intercept of the target's track
   (`Intercept::solve`), applies the weapon's spread and jitter, turns the turret
   toward the result at its traverse rate within its limits, and sets the mount
   body's rotation.
-- `AimField:point` gives only the point, for beams, which the script aims
-  itself (`BeamAimHelper`).
+- A beam gets only the point (`AimField:point`); the script aims it itself
+  (`BeamAimHelper`). A mount that aims at a missile in flight, which has no
+  body, is aimed by the script too.
 
 Each mount takes the next seed of the battery's target-point stream, in mount
 order, so a battery's picks repeat from run to run. Aiming by hand

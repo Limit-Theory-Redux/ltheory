@@ -11,6 +11,8 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 local Rendering = require("Modules.Rendering.Components")
 local NearbyBodies = require("Shared.Helpers.NearbyBodies")
+local PhysicalEntity = require("Modules.PhysicalEntity")
+local Core = require("Modules.Core.Components")
 
 -- The gates of the star system the player is in: the galaxy's gate records (`GalaxyGates`) of that
 -- system, built as gate entities at its edge, each in the direction of the system its link leads to,
@@ -29,10 +31,25 @@ local GateManager = Class("GateManager", function(self)
     self.results = setmetatable({}, { __mode = "k" })
     -- The hulls being made on the workers (`HullJobs`), by design.
     self.jobs = {}
+    ---@type table<integer, OwnWormhole> The wormholes nobody made that stand open in the live system, by the entity id
+    ---of the way they are (`tendNatural`)
+    self.natural = {}
+    ---@type table<integer, string> What each gate of the live system was built as (`lookOf`), by its entity id
+    self.looks = {}
 end)
 
 -- The mouth's radius in metres, by the gate's size: a ship of the size's class passes through it.
 GateManager.MOUTH_M = { 300, 500, 900 }
+-- How far off the place at the edge that points to where it leads a passing wormhole opens (metres).
+local ASIDE_M = 90000
+-- What the player hears of a gate of the system they are in whose state changed.
+local NEWS = {
+    building = "A gate to %s is being built here",
+    active = "The gate to %s is open",
+    damaged = "The gate to %s is damaged, but still works",
+    derelict = "The gate to %s has fallen silent",
+    closed = "The gate to %s is closed",
+}
 -- The lights round a gate's mouth, on its front (the system's side): how many, how far out and in
 -- front (mouth radii), how far each reaches, and how bright (by the mouth's radius: a light's
 -- brightness falls with its distance, so a bigger gate's lights are as bright on its hull). Their
@@ -46,7 +63,7 @@ local LIGHT_COLORS = {
 }
 
 ---The galaxy's gates for `galaxy` and the history `model` (nil: open gates everywhere), made once
----for each pair.
+---for each pair and kept up with the history's ways.
 ---@param galaxy GalaxyGraph
 ---@param model CivModel|nil
 ---@return GalaxyGates
@@ -57,6 +74,7 @@ function GateManager:gatesOf(galaxy, model)
         local crossable, links = self.gates:count()
         Log.Info("GateManager: %d of the galaxy's %d links have working gates", crossable, links)
     end
+    self.gates:refresh()
     return self.gates
 end
 
@@ -156,6 +174,69 @@ function GateManager:build(gate, model, position, inward)
     return entity
 end
 
+---Makes the way through a wormhole nobody made: a body without a hull, as wide as its mouth, that everything that knows
+---gates takes for one. Its picture is `tendNatural`'s.
+---@param gate GalaxyGate
+---@param position Position
+---@param inward Vec3f Unit length, into the system
+---@return Entity entity
+function GateManager:buildNatural(gate, position, inward)
+    local entity = PhysicalEntity("WormholeEntity", gate.seed,
+        Travel.Gate(gate.id, gate.toward, { right = 0, up = 0, forward = 0, radius = 1, ring = 1 }, {}),
+        Physics.RigidBody(), Core.Health(nil))
+    local rb = RigidBody.CreateSphere()
+    rb:setKinematic(true)
+    rb:setCollidable(false)
+    rb:setCollisionGroup(NearbyBodies.GATE_GROUP)
+    rb:setPos(position)
+    rb:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0)))
+    rb:setScale(ScaleConfig:toGameUnits(GateManager.MOUTH_M[gate.size] or GateManager.MOUTH_M[1], "starSystem"))
+    entity:get(Physics.RigidBody):setRigidBody(rb)
+    return entity
+end
+
+---Keeps the pictures of the live system's wormholes that nobody made: one opens for each way there is without a gate,
+---and is let go of with it. Not while a jump runs, whose tunnel ends in one of them.
+---@param gates table<integer, Entity> The live system's, by the system each leads to
+function GateManager:tendNatural(gates)
+    local OwnWormholeSystem = require("Modules.Travel.Systems.OwnWormholeSystem")
+    for id, wormhole in pairs(self.natural) do
+        if not Registry:hasEntity(wormhole.door) then
+            OwnWormholeSystem:close(wormhole)
+            self.natural[id] = nil
+        end
+    end
+    for toward, entity in pairs(gates) do
+        local record = self:recordOf(entity)
+        if record and record.isNatural and not self.natural[entity.id] then
+            local mouth, radius, forward = self:frameOf(entity)
+            local passing = record.passing
+            local wormhole = OwnWormholeSystem:addNatural(
+                OwnWormholeSystem.frameFor(mouth, radius, forward, Vec3f(0, 1, 0)),
+                { isStable = passing == nil, seed = record.seed, left = passing and passing.left,
+                    isOpen = passing and passing.wasSeen })
+            if passing then passing.wasSeen = true end
+            wormhole.to, wormhole.door = toward, entity
+            self.natural[entity.id] = wormhole
+        end
+    end
+end
+
+---The record a gate in the live system was built from.
+---@param entity Entity|nil
+---@return GalaxyGate|nil
+function GateManager:recordOf(entity)
+    local gate = entity and Registry:hasEntity(entity) and entity:get(Travel.Gate)
+    return gate and self.gates and self.gates.list[gate.gateId] or nil
+end
+
+---The wormhole nobody made that stands open where `entity` is; nil for a gate.
+---@param entity Entity|nil
+---@return OwnWormhole|nil
+function GateManager:naturalAt(entity)
+    return entity and self.natural[entity.id] or nil
+end
+
 ---Lights a gate's mouth (`LIGHTS`), in its state's colour: a ring of lights on its front, which light
 ---its rim and what passes through it. A derelict gate stays dark.
 ---@param entity Entity A gate, placed
@@ -215,8 +296,49 @@ function GateManager:pointOnAxis(entity, k)
     return Position(mouth.x + f.x * d, mouth.y + f.y * d, mouth.z + f.z * d)
 end
 
----Builds the gates of the galaxy's system `systemId` (those that are anything but `none`) in the
----live scene of `game`, each at the system's edge toward the system it leads to
+---What a gate looks like by its record: one whose look changed is built anew (`renew`).
+---@param record GalaxyGate
+---@return string
+local function lookOf(record)
+    return string.format("%s|%d|%s|%s", record.state, record.size, tostring(record.owner), tostring(record.isNatural))
+end
+
+---Builds a gate's entity where it stands in the live system, and adds it to the scene.
+---@param game LimitTheoryRedux
+---@param record GalaxyGate
+---@param model CivModel|nil
+---@return Entity
+function GateManager:place(game, record, model)
+    local position, inward = game:systemEdgeToward(record.toward)
+    if record.passing then position = self:besideWays(position, inward, record.seed) end
+    local entity
+    if record.isNatural then
+        entity = self:buildNatural(record, position, inward)
+        game:addSceneEntity(entity)
+    else
+        entity = self:build(record, model, position, inward)
+        game:addSceneEntity(entity, { occludes = true, addBody = true })
+    end
+    self.looks[entity.id] = lookOf(record)
+    FrameScheduler:checkpoint()
+    return entity
+end
+
+---Where a passing wormhole opens: off the place at the edge that points to where it leads, clear of a gate there.
+---@param edge Position
+---@param inward Vec3f
+---@param seed integer
+---@return Position
+function GateManager:besideWays(edge, inward, seed)
+    local aside = ScaleConfig:toGameUnits(ASIDE_M, "starSystem")
+    local rot = Quat.FromLookUp(inward, Vec3f(0, 1, 0))
+    local r, u, angle = rot:getRight(), rot:getUp(), (seed % 360) * math.pi / 180
+    local x, y = math.cos(angle) * aside, 0.4 * math.sin(angle) * aside
+    return Position(edge.x + r.x * x + u.x * y, edge.y + r.y * x + u.y * y, edge.z + r.z * x + u.z * y)
+end
+
+---Builds the ways of the galaxy's system `systemId` (the gates that are anything but `none`, and the wormholes nobody
+---made) in the live scene of `game`, each at the system's edge toward the system it leads to
 ---(`game:systemEdgeToward`), and adds them to the scene. Returns them by the system they lead to.
 ---@param game LimitTheoryRedux
 ---@param systemId integer
@@ -224,23 +346,82 @@ end
 ---@return table<integer, Entity> gates
 function GateManager:materialize(game, systemId, model)
     local gates = self:gatesOf(game.galaxy, model)
+    self.looks, self.shownChanges, self.renewing = {}, gates.changes, false
     -- Every hull is started first, so the workers make them side by side.
     for _, gate in ipairs(gates.bySystem[systemId] or {}) do
-        if gate.state ~= "none" then
+        if gate.state ~= "none" and not gate.isNatural then
             self:requestHull(gate.seed, HullStyles.gateGenerationOf(styleOf(gate, model), gate.size, gate.state))
         end
     end
     local built = {}
     for _, gate in ipairs(gates.bySystem[systemId] or {}) do
-        if gate.state ~= "none" then
-            local position, inward = game:systemEdgeToward(gate.toward)
-            local entity = self:build(gate, model, position, inward)
-            game:addSceneEntity(entity, { occludes = true, addBody = true })
-            built[gate.toward] = entity
-            FrameScheduler:checkpoint()
-        end
+        if gate.state ~= "none" then built[gate.toward] = self:place(game, gate, model) end
     end
     return built
+end
+
+---Tells the player what became of a way out of the system they are in.
+---@param game LimitTheoryRedux
+---@param record GalaxyGate|{ toward: integer, state: string }
+function GateManager:tell(game, record)
+    local line = not record.isNatural and NEWS[record.state]
+    local there = game.galaxy.systems[record.toward]
+    if line and there then
+        require("UI.HmGui.Views.Gameplay.InGame"):noticef(line, there.name or ("system " .. record.toward))
+    end
+end
+
+---Brings the live system's gates up to their records, once the history built one, or let one fall into ruin: those
+---whose look changed are built anew, over frames. `game.gates` is another table then.
+---@param game LimitTheoryRedux
+---@param model CivModel|nil
+function GateManager:renew(game, model)
+    local gates = self:gatesOf(game.galaxy, model)
+    if self.shownChanges == gates.changes or self.renewing then return end
+    self.shownChanges = gates.changes
+    local changed, systemId = {}, game.galaxySystem
+    for _, record in ipairs(gates.bySystem[systemId] or {}) do
+        local entity = game.gates[record.toward]
+        local look = entity and self.looks[entity.id] or nil
+        if look ~= (record.state ~= "none" and lookOf(record) or nil) then changed[#changed + 1] = record end
+    end
+    -- One that closed has no record any more.
+    for toward, entity in pairs(game.gates) do
+        if not gates:between(systemId, toward) then changed[#changed + 1] = { toward = toward, state = "none" } end
+        if not Registry:hasEntity(entity) then game.gates[toward] = nil end
+    end
+    if #changed == 0 then return end
+    self.renewing = true
+    FrameScheduler:spawn("gates", function()
+        for _, record in ipairs(changed) do
+            local entity = record.state ~= "none" and game.galaxySystem == systemId and self:place(game, record, model)
+                or nil
+            -- The player may have left while its hull was made: it goes with the system it was for.
+            if game.galaxySystem ~= systemId or not game.gates then
+                if entity then game:removeSceneEntity(entity) end
+                break
+            end
+            self:tell(game, record)
+            local shown = {}
+            for toward, other in pairs(game.gates) do shown[toward] = other end
+            local old = shown[record.toward]
+            shown[record.toward] = entity
+            game.gates = shown
+            if entity then
+                require("Modules.Factions.Systems.WarFrontSystem"):regate(record.toward, entity)
+            end
+            if old and Registry:hasEntity(old) then
+                require("Modules.Travel.Systems.GateGuideSystem"):remove(old)
+                game:removeSceneEntity(old)
+            end
+        end
+        self.renewing = false
+    end)
+end
+
+---Forgets the live system's gates (it is left, or the game ends).
+function GateManager:leave()
+    self.natural, self.looks, self.shownChanges, self.renewing = {}, {}, nil, false
 end
 
 ---Whether `entity` is a gate still in the registry.

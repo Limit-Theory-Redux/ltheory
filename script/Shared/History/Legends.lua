@@ -17,10 +17,10 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 ---@class HistoryLegends
 local Legends = {}
 
----The kinds of legend: a battle, what a war's trail may end at, where a faction rose, and an admiral's flagship
----(`ShipLegends`).
+---The kinds of legend: a battle, what a war's trail may end at, where a faction rose, an admiral's flagship
+---(`ShipLegends`), and good the player did at a place (`LiveDeeds`).
 Legends.Kind = { Battle = "battle", Capital = "capital", Fleet = "fleet", Cache = "cache", Cradle = "cradle",
-    Flagship = "flagship" }
+    Flagship = "flagship", Honour = "honour" }
 
 local TRAIL_ENDS = { capital = true, fleet = true, cache = true }
 
@@ -29,9 +29,10 @@ local TRAIL_ENDS = { capital = true, fleet = true, cache = true }
 ---@return boolean
 function Legends.isTrailEnd(legend) return TRAIL_ENDS[legend.kind] == true end
 
----What came of a battle for the system it was fought in; a deed is the player's.
+---What came of a battle for the system it was fought in. A deed is the player's: over a realm's ships, as a
+---crime before its law, or over raiders.
 Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizure", Raid = "raid", Battle = "battle",
-    Deed = "deed" }
+    Deed = "deed", Crime = "crime", Defence = "defence" }
 
 ---@class CivLegend
 ---@field id integer Its index in `legends`
@@ -41,7 +42,7 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@field war integer|nil The war's event
 ---@field event integer|nil The event it tells of (a battle's outcome, the capital's fall)
 ---@field remnant integer|nil A battle's battlefield (`CivRemnant.id`)
----@field outcome string|nil A battle's `Legends.Outcome`
+---@field outcome string|nil A battle's `Legends.Outcome`; for an honour what was done (`PlayerDeed.kind`)
 ---@field sides integer[] The factions: the losing side first; a cradle's or a flagship's own alone
 ---@field lost number[] The ships each side lost, as `sides`
 ---@field figures integer[] Who took part: the outcome's admiral, else who declared it; a founder; a flagship's admiral
@@ -56,6 +57,12 @@ Legends.Outcome = { Capital = "capital", Conquest = "conquest", Seizure = "seizu
 ---@field who string|nil The player, as a battle of theirs calls them
 ---@field at number[]|nil Where in its system a live battle was fought: { x, y, z }
 ---@field gone boolean|nil It was lost
+---@field fight integer|nil The player's fight it tells of (`PlayerFight.id`)
+---@field open boolean|nil Whether that fight cost ships in the last tick
+---@field own number|nil The ships of their own the player lost in it
+---@field weight number|nil What a deed of the player's weighs against another for a name (`LiveDeeds`)
+---@field played number|nil Seconds of play it was done at
+---@field site string|nil The station an honour is about
 
 ---The legends' ruleset.
 ---@return table
@@ -88,7 +95,7 @@ local function wordsOf(model, legend)
         system = system and (system.name or "system " .. system.id),
         victor = victor and victor.family, defender = defender and defender.family,
         loser = loser and loser.name, winner = winner and winner.name, founder = founder and founder.family,
-        who = legend.who,
+        who = legend.who, site = legend.site,
     }
 end
 
@@ -165,18 +172,19 @@ end
 ---@param legend CivLegend
 local function nameIt(model, legend)
     local names = ruleset().names[legend.kind]
-    if legend.kind == Legends.Kind.Battle then names = names[legend.outcome] end
+    if legend.kind == Legends.Kind.Battle or legend.kind == Legends.Kind.Honour then names = names[legend.outcome] end
     local name = Legends.draw(Legends.rngOf(model, legend.id), names, Legends.voiceOf(model, legend),
         wordsOf(model, legend))
     legend.name = name and name:gsub("^%l", string.upper)
 end
 
 ---The name a battle gives an ore field near it, for the admiral who lost or won it, or for the player who
----did; nil when the history knows none of them.
+---did; an honour gives it its own. Nil when the history knows none of them.
 ---@param model CivModel
 ---@param legend CivLegend
 ---@return string|nil
 function Legends.fieldName(model, legend)
+    if legend.kind == Legends.Kind.Honour then return legend.name end
     local rules = legend.who and ruleset().deedFields or ruleset().fields
     local name = Legends.draw(Legends.rngOf(model, legend.id, FIELD), rules, Legends.voiceOf(model, legend),
         wordsOf(model, legend))
@@ -372,7 +380,8 @@ local function trailEnd(model, trail, capital, id, fleetShips, admirals)
             figures = { owner }, victor = side == 1 and most.victor or most.defender, defender = owner, notable = true }
     end
     -- Hidden a jump away from where the war was lost.
-    local links = model.systems[last.system].links
+    local lost = model.systems[last.system]
+    local links = lost.open or lost.links
     local system = #links > 0 and links[Legends.rngOf(model, id, 1):getInt(1, #links)] or last.system
     return { kind = Legends.Kind.Cache, system = system, year = last.year, war = last.war, sides = { last.sides[1],
         last.sides[2] },

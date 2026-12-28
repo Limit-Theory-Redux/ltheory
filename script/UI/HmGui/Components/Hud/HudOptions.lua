@@ -34,14 +34,14 @@ function HudOptions.color(hex)
     local digits = hex:match("^#(%x+)$")
     if not digits or (#digits ~= 6 and #digits ~= 8) then return nil end
     local function channel(i) return tonumber(digits:sub(i, i + 1), 16) / 255 end
-    return Color(channel(1), channel(3), channel(5), #digits == 8 and channel(7) or 1)
+    return (Color(channel(1), channel(3), channel(5), #digits == 8 and channel(7) or 1))
 end
 
 --- `color` written as hud.toml keeps it: "#rrggbb", with its alpha ("#rrggbbaa") below 1.
 ---@param color Color
 ---@return string
 function HudOptions.hex(color)
-    local function byte(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+    local function byte(v) return (math.floor(math.max(0, math.min(1, v)) * 255 + 0.5)) end
     local hex = string.format("#%02x%02x%02x", byte(color.r), byte(color.g), byte(color.b))
     if byte(color.a) < 255 then hex = hex .. string.format("%02x", byte(color.a)) end
     return hex
@@ -69,7 +69,7 @@ function HudOptions.value(field, v)
     local kind = field.type
     if kind == "number" then
         if type(v) ~= "number" or v ~= v then return nil, "not a number" end
-        return math.max(field.min, math.min(field.max, v))
+        return (math.max(field.min, math.min(field.max, v)))
     elseif kind == "boolean" then
         if type(v) ~= "boolean" then return nil, "not true or false" end
         return v

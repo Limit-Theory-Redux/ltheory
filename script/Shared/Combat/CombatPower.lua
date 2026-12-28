@@ -109,20 +109,51 @@ function CombatPower.hitShare(targets, hitBySize, gun)
     return hits / total
 end
 
+---`hitShare`, reckoned once for each kind of gun as long as `shares` is kept.
+---@param targets Combatant[]
+---@param hitBySize table<string, number>
+---@param gun LightGun|nil
+---@param shares HitShares|nil
+---@return number share
+local function shareOf(targets, hitBySize, gun, shares)
+    if not shares then return (CombatPower.hitShare(targets, hitBySize, gun)) end
+    if not gun then
+        shares.all = shares.all or CombatPower.hitShare(targets, hitBySize)
+        return shares.all
+    end
+    for i = 1, #shares do
+        local known = shares[i]
+        local other = known.gun
+        if other == gun or other.shieldRate == gun.shieldRate and other.hullRate == gun.hullRate
+            and other.toLarge == gun.toLarge and other.mostS == gun.mostS then
+            return known.share
+        end
+    end
+    local share = CombatPower.hitShare(targets, hitBySize, gun)
+    shares[#shares + 1] = { gun = gun, share = share }
+    return share
+end
+
+---What was reckoned against the same enemies in the same state (`CombatPower.strength`): begins empty.
+---@class HitShares
+---@field all number|nil Of the guns that take on anything
+---@field [integer] { gun: LightGun, share: number } Of each kind of light gun
+
 ---A side's strength against its enemies: a number that grows evenly with its ships and falls as they are
 ---hurt.
 ---@param side Combatant[]
 ---@param enemies Combatant[]
 ---@param hitBySize table<string, number>
+---@param shares HitShares|nil For many asked against the same enemies: what is reckoned is kept in it
 ---@return number
-function CombatPower.strength(side, enemies, hitBySize)
-    local landed, staying, share = 0, 0, CombatPower.hitShare(enemies, hitBySize)
+function CombatPower.strength(side, enemies, hitBySize, shares)
+    local landed, staying, share = 0, 0, shareOf(enemies, hitBySize, nil, shares)
     -- The light guns of one rate land the same share: reckoned once while the ships that follow have the same.
     local lightRate, lightShare = nil, 0
     for _, c in ipairs(side) do
         local light, gun = c.light or 0, c.lightGun
         if gun and gun.rate ~= lightRate then
-            lightRate, lightShare = gun.rate, CombatPower.hitShare(enemies, hitBySize, gun)
+            lightRate, lightShare = gun.rate, shareOf(enemies, hitBySize, gun, shares)
         end
         landed = landed + (c.rate - light) * share + (gun and light * lightShare or 0)
         staying = staying + c.staying

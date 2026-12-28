@@ -10,6 +10,7 @@ LimitTheoryRedux = require('States.Application')
 -- Sound / persistence
 local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
+local SoundVolumes = require('Shared.Audio.SoundVolumes')
 local InitFiles    = require('Legacy.Systems.Files.InitFiles')
 local UserSettings = require('Shared.UserSettings')
 local Looks = require('Shared.Rendering.Looks')
@@ -51,6 +52,7 @@ local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem
 local PhotoContractRenderSystem = require('Modules.UI.Systems.PhotoContractRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local GameMenu                 = require('Modules.Map.GameMenu')
+local ScreenEvents             = require('Shared.Helpers.ScreenEvents')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
 local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
@@ -93,15 +95,18 @@ require('Modules.Docking.Systems.DockingEffectsSystem')
 -- The holograms of stations' large berths (it subscribes when loaded).
 require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
+local Succession               = require('Modules.Player.Managers.Succession')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 -- The rest of the player's systems, each subscribing when loaded: its operations run step by step,
 -- its security contracts, its book, its project reports, and its ships in other systems paid as
 -- time passes.
 require('Modules.Player.Systems')
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
-local RadioSystem              = require('Modules.Comms').Radio -- what ships and stations near say
+local Comms                    = require('Modules.Comms') -- what ships and stations near say
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local Intel                    = require('Modules.Intel') -- what the player learned that brokers buy
+local News                     = require('Modules.News') -- what happens in the galaxy, told at stations
+local Diplomacy                = require('Modules.Diplomacy') -- agreements with the galaxy's realms
 local DevTools                 = require('Shared.Tools.DevTools')
 local DevSwitches              = require('Shared.Tools.DevSwitches')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
@@ -255,6 +260,8 @@ function LimitTheoryRedux:onInit()
     Window:setCursorPosition(Vec2f(GameState.ui.cursorX, GameState.ui.cursorY))
     SoundManager:init()
     MusicPlayer:loadMusic()
+    SoundVolumes.apply(0)
+    require('Modules.Audio.Systems.SoundSystem'):prepare()
     -- Captures (LTHEORY_CAPTURE) are silent: nobody listens to them, and the
     -- render validation runs a dozen in a row. (Not saved: captures never
     -- write user.ini.)
@@ -466,6 +473,7 @@ end
 --- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
+    ScreenEvents:report("menuOpen")
     if self.mapMode and self.mapMode > 0 then
         self.pausedFromMap = self.mapMode
         self:setMapMode(0)
@@ -479,6 +487,7 @@ end
 
 --- Close the in-game pause menu and resume the sim.
 function LimitTheoryRedux:closePauseMenu()
+    if self.pauseMenuOpen then ScreenEvents:report("menuClose") end
     self.pauseMenuOpen = false
     self.debugOpen = false
     if self.settingsOpen then
@@ -611,6 +620,8 @@ function LimitTheoryRedux:endGame()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Salvage.Managers.LeftWrecks'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
+    require('Modules.Player.Managers.PlayerCommission'):clear()
+    require('Modules.Player.Systems.PlayerStorySystem'):clear()
     require('Modules.Economy.Managers.LaserDesigns').clear()
     require('Modules.Factions.Systems.LureSystem'):forget()
     PlayerArmament:clear()
@@ -620,6 +631,8 @@ function LimitTheoryRedux:endGame()
     Discovery.Signals:clear()
     Discovery.System:clear()
     Intel.Store:clear()
+    News.System:clear()
+    Diplomacy.System:clear()
     GateEntrySystem:clear()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
@@ -631,6 +644,7 @@ function LimitTheoryRedux:endGame()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
     require('Modules.Travel.Systems.GateGuideSystem'):clear()
+    require('Modules.Travel.Managers.GateManager'):leave()
     require('Modules.Docking.Systems.BerthGuideSystem'):clear()
     require('Modules.Construction.Systems.ConstructionRenderSystem'):clear()
     TravelSheathSystem:clear()
@@ -717,6 +731,8 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self.playTime = 0
     self.autosaveAt = nil
     local load = options and options.load
+    -- (A load has set it to the save's.)
+    if not load then GameState.gen.spaceVersion = Config.gen.spaceVersion end
     local clock = TimeStamp.Now()
     -- A load runs as a task (`loadGame`): its frames are drawn between the steps of the start.
     FrameScheduler:checkpoint()
@@ -788,6 +804,9 @@ function LimitTheoryRedux:finishStartGame()
     require('Modules.Factions.Systems.HunterSystem'):setGame(self)
     require('Modules.Factions.Systems.LureSystem'):setGame(self)
     require('Modules.Convoys.Systems.ConvoySystem'):setGame(self)
+    require('Modules.Travel.Systems.PassingWormholeSystem'):setGame(self)
+    require('Modules.Travel.Systems.GateMendSystem'):setGame(self)
+    require('Modules.Travel.Systems.ExpeditionSystem'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
     -- A new game's first missions; a load brings back its own.
@@ -861,6 +880,8 @@ function LimitTheoryRedux:buildScene(timelapse, load)
         Genesis:seedFrom(run, self.galaxy)
         FrameScheduler:checkpoint()
     end
+    -- Who the player is follows from the history: the start's people name them, unless New Game did.
+    if self.isNewGame then PlayerManager:beginLife(self.galaxySystem, GameState.player.newName) end
 end
 
 --- Starts the universe's history (`Genesis:begin`) when the game has one: New Game's length unless
@@ -887,6 +908,7 @@ function LimitTheoryRedux:beginHistory()
         systems = gen.historySystems, record = every, frames = frames,
         onModel = timelapse and function(model) timelapse:setModel(model) end or nil,
         onDone = timelapse and function(run) timelapse:finish(run.model, run.annals) end or nil,
+        spread = self.scenario.historySpread or (self.isNewGame and gen.historySpread) or nil,
         settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
 end
 
@@ -895,7 +917,8 @@ end
 function LimitTheoryRedux:attachSpawner()
     SpawnerSystem:attach(self.world, self.constructManager, {
         weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label)
+        onSpawned = function(entity, label, kind)
+            if kind == "denseField" then table.insert(self.beltEntities, entity) end
             if label then table.insert(self.occluders, { entity = entity }) end
         end,
     })
@@ -935,6 +958,8 @@ function LimitTheoryRedux:setupScenario()
     self.scenarioData = {}
     -- The speed effects, as Settings has them (a scenario may try others)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
+    -- Engines, guns, blasts, work and signals (Settings: Audio)
+    require('Modules.Audio.Systems.SoundSystem'):enable(self)
     -- Small rocks, gravel and dust round the camera in asteroid fields (Settings: Asteroid Detail)
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):enable(self)
     -- In rubble pockets, rocks round the player's ship it can push and hit
@@ -1148,6 +1173,12 @@ function LimitTheoryRedux:destroyScene(keepShip)
     CinematicDirector:reset()
     StationViewSystem:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+    -- On a jump the ship is heard on through the lane.
+    if keepShip then
+        require('Modules.Audio.Systems.SoundSystem'):leave()
+    else
+        require('Modules.Audio.Systems.SoundSystem'):disable()
+    end
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
     require('Modules.CelestialObjects.Systems.StarHeatSystem'):disable()
@@ -1176,6 +1207,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Factions.Systems.AdmiralSystem'):clear()
     require('Modules.Factions.Systems.HomeFleetSystem'):clear()
     require('Modules.Factions.Systems.OfficerSystem'):clear(keepShip)
+    require('Modules.Factions.Systems.CommissionSystem'):clear()
     -- The system's offences and its own ledger (the history's keeps the lasting rows)
     require('Modules.Factions.Systems.LawSystem'):clear()
     require('Modules.Factions.Systems.LawlessnessSystem'):clear()
@@ -1190,13 +1222,20 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Player.Managers.PlayerCalls'):clear()
     require('Modules.Factions.Systems.BattleSystem'):clear()
     require('Modules.Player.Managers.BattleReports'):clear()
-    RadioSystem:clear()
+    Comms.clear()
     -- The system's hunts and the wings in it (the history's hunts go on, `HunterSystem:leave`)
     require('Modules.Factions.Systems.HunterSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
-    if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
+    if not keepShip then
+        require('Modules.Strategy.Systems.LiveHistorySystem'):clear()
+        require('Modules.History').PlayerDeeds:clear()
+    end
     -- So do the convoys between its systems (a jump keeps them, `ConvoySystem:leave`).
-    if not keepShip then require('Modules.Convoys.Systems.ConvoySystem'):clear() end
+    if not keepShip then
+        require('Modules.Convoys.Systems.ConvoySystem'):clear()
+        require('Modules.Travel.Systems.PassingWormholeSystem'):clear()
+        require('Modules.Travel.Systems.ExpeditionSystem'):clear()
+    end
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()
@@ -1532,7 +1571,7 @@ function LimitTheoryRedux:onRender(data)
     local overlay = self:updateAutopilotOverlay()
 
     -- The HUD text (In_Game view) hides with the HUD toggle and in the 3D map.
-    UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming)
+    UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming and not Succession:isBetween())
 
     if self.mapMode == 2 then
         -- The map stands in for the world: the world is not drawn under it. Its own clock runs while
@@ -1580,6 +1619,7 @@ function LimitTheoryRedux:onRender(data)
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
+                and not Succession:isBetween()
                 and not StationViewSystem:isActive()
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
@@ -1621,7 +1661,9 @@ function LimitTheoryRedux:onRender(data)
                 SlowWorldNotice.draw(Window:width(), Window:height(),
                     SimPace.ofClock(self.simPace.speed, self.simPace:typical()))
             end
-            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown() then
+            -- Between two lives every card waits: who they are for isn't settled.
+            if not self.hudHidden and not self.pauseMenuOpen and not filming and not self:isStationShown()
+                and not Succession:isBetween() then
                 -- Over the docked screens a card would cover their heads: a mission's is told in their message
                 -- line, and a discovery's waits until they are closed.
                 local tell = self:dockedTell()
@@ -1638,6 +1680,7 @@ function LimitTheoryRedux:onRender(data)
             end
             -- Just begun, the game comes up out of the black.
             EnterScreen.drawArrival(Window:width(), Window:height())
+            self:drawNextLife(Window:width(), Window:height())
         end)
         SubscriberProfile:mark("render: hud", t)
     end
@@ -1801,6 +1844,10 @@ function LimitTheoryRedux:setMapMode(mode)
     self.mapMode = mode
     if mode ~= 0 and was == 0 then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "map" }) end
     if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
+    if (was == 2) ~= (mode == 2) then
+        local screen = GameMenu.onMap() and "map" or "menu"
+        ScreenEvents:report(screen .. (mode == 2 and "Open" or "Close"))
+    end
     if mode == 2 then
         self:map():open()
         CursorManager:free()
@@ -1865,6 +1912,8 @@ function LimitTheoryRedux:onInput(data)
     if not self.playerShip then return end
     local dt = data:deltaTime()
 
+    -- The picture goes dark on the way to the next life: nothing opens over it.
+    if Succession:isLeaving() then return self:updateNextLife(dt, realDt) end
     if self:handleFilmingInput(realDt) then return end
 
     -- Escape toggles the pause menu, from flight and from the maps alike; from
@@ -1884,6 +1933,8 @@ function LimitTheoryRedux:onInput(data)
             if self.mapMode == 2 then self.gameMap:letGoKeys() end
         elseif self.mapMode == 2 and self.gameMap:closeBattle() then
             -- The window on a battle closes first.
+        elseif self.mapMode == 2 and require('Modules.Map.Screens.RealmsPage').closeTalk() then
+            -- So does a talk with a leader.
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
@@ -1894,6 +1945,7 @@ function LimitTheoryRedux:onInput(data)
     if self.pauseMenuOpen then return end
     DevTools:update(self)
     DevSwitches.update()
+    if Succession:isBetween() then return self:updateNextLife(dt, realDt) end
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
@@ -1916,6 +1968,12 @@ function LimitTheoryRedux:onInput(data)
     -- While the map's search is typed into, the keys are its.
     local typing = self:capturesText()
     -- The game menu's tabs (M the map, back to the flight view from it).
+    local asked = self.menuAsked
+    if asked then
+        -- A docked screen asked for one.
+        self.menuAsked = nil
+        asked()
+    end
     if GeneralActions.CycleMapMode:isPressed() and not typing then self:toggleMenu("map") end
     if GeneralActions.ShipMenu:isPressed() and not typing then self:toggleMenu("ship") end
     if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end
@@ -2070,11 +2128,12 @@ function LimitTheoryRedux:onPreSim(data)
     AsteroidFieldSystem:update(dt, self.beltEntities, self.world, self.playerShip)
     MemoryReporter:update(dt)
 
+    Succession:update(self, dt)
     self.player:update(dt)
     -- The aim follows the cursor the controller just moved; the trigger fires along it.
     PlayerAim:update(self.player, PlayerArmament.battery, self.world, dt)
-    PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
-    self:updateDocking()
+    PlayerArmament:setTrigger(self.mapMode ~= 2 and not Succession:isBetween() and self.player:fireHeld())
+    if not Succession:isBetween() then self:updateDocking() end
 end
 
 --- Sim: this handler owns the order, since the bus has none inside a stage. Bodies move, then
@@ -2170,17 +2229,21 @@ require('States.App.LTheoryRedux.PlayerShip')(LimitTheoryRedux)
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
 -- Travelling to another star system.
 require('States.App.LTheoryRedux.SystemSwitch')(LimitTheoryRedux)
+-- The player's death, and who they go on as.
+require('States.App.LTheoryRedux.NextLife')(LimitTheoryRedux)
 -- The docked view, and what typed text keeps from the keys.
 require('States.App.LTheoryRedux.DockedInput')(LimitTheoryRedux)
 
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true
     MusicPlayer:setVolume(MusicPlayer.lastVolume)
+    SoundVolumes.apply()
 end
 
 function LimitTheoryRedux:soundOff()
     GameState.audio.soundEnabled = false
     MusicPlayer:setVolume(0)
+    SoundVolumes.apply()
 end
 
 --* any operations we want to do before exiting the game

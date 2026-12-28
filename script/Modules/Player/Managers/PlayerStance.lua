@@ -11,13 +11,16 @@ local PlayerStance = {}
 -- The disposition above which a faction counts as a friend.
 local FRIENDLY = 0.3
 
----The stance between two factions, as the player's side sees it.
+---The stance between two factions, as the player's side sees it: the realm the player serves is a friend, and its
+---enemies are theirs.
 ---@param playerFaction Entity|nil The player's (nil: an independent)
 ---@param faction Entity|nil The other's (nil: an independent)
 ---@return Stance
 function PlayerStance.between(playerFaction, faction)
     if playerFaction and faction and playerFaction.id == faction.id then return "own" end
-    if FactionManager:isHostile(playerFaction, faction) then return "hostile" end
+    local served = FactionManager:served()
+    if FactionManager:isHostile(playerFaction or served, faction) then return "hostile" end
+    if served and faction and served.id == faction.id then return "friendly" end
     if playerFaction and faction and FactionManager:relation(playerFaction, faction) > FRIENDLY then
         return "friendly"
     end

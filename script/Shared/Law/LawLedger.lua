@@ -48,13 +48,9 @@ LawLedger.MEMORY_S = 120
 
 local laws = {}
 
----A realm's law, by its kind of state (an `Enums.FactionType` name); a kind the ruleset leaves out
----takes the defaults, and nil is a land with no law ("none").
----@param kind string|nil
----@return Law
-function LawLedger.lawFor(kind)
+---`lawFor`, read from the ruleset.
+local function readLaw(kind)
     local key = kind or "-"
-    if laws[key] then return laws[key] end
     local rules = Rulesets.Law.Standard
     local context = GenerationContext()
     context:set("kind", kind or "-")
@@ -89,6 +85,14 @@ function LawLedger.lawFor(kind)
     end
     laws[key] = law
     return law
+end
+
+---A realm's law, by its kind of state (an `Enums.FactionType` name); a kind the ruleset leaves out
+---takes the defaults, and nil is a land with no law ("none").
+---@param kind string|nil
+---@return Law
+function LawLedger.lawFor(kind)
+    return laws[kind or "-"] or readLaw(kind)
 end
 
 -- Ledgers --------------------------------------------------------------------------------------------

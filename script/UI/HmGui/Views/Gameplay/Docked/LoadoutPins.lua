@@ -173,7 +173,7 @@ end
 function LoadoutPins.track(row, state)
     if not Style.hover() then return end
     state.hotNext = row.id
-    if Style.pressed() then LoadoutPick.slot(state, row.id) end
+    if Style.clicked() then LoadoutPick.slot(state, row.id) end
 end
 
 ---Draws the line from a row of the slot list to its pin: level out of the list, then across to it.

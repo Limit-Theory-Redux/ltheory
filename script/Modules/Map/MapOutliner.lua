@@ -175,7 +175,7 @@ local function drawColumns(row, x, y, h, nameX, tone)
     for _, col in ipairs(COLUMNS) do
         local cx, cw = x + col.x * k, (col.to - col.x) * k
         if col.key == "name" then
-            local text = OutlinerRows.fit(row, row.name, F.Medium, 13, x + col.to * k - nameX - (row.count and 22 or 0) * k)
+            local text = OutlinerRows.fit(row.name, F.Medium, 13, x + col.to * k - nameX - (row.count and 22 or 0) * k)
             MapStyle.text(text, 13, nameX, y, cw, h, C.Ink, 1, F.Medium)
             if row.count then
                 local tw = MapStyle.font(F.Medium, 13):getSize2(text).x
@@ -201,7 +201,7 @@ local function drawColumns(row, x, y, h, nameX, tone)
                 if col.right then
                     MapStyle.text(text, 12, cx, y, cw, h, c, 1, F.Number, 1)
                 else
-                    MapStyle.text(OutlinerRows.fit(row, text, face, 12, cw), 12, cx, y, cw, h, c, 1, face)
+                    MapStyle.text(OutlinerRows.fit(text, face, 12, cw), 12, cx, y, cw, h, c, 1, face)
                 end
             end
         end
@@ -262,11 +262,11 @@ local function drawRow(overlay, row, x, y, w, h)
     local note, noteW = nil, 0
     if row.note then
         local full = MapStyle.font(F.Medium, 13):getSize2(row.name).x
-        note = OutlinerRows.fit(row, row.short or row.note, F.Regular, 12,
+        note = OutlinerRows.fit(row.short or row.note, F.Regular, 12,
             math.floor(math.max(room * 0.36, room - full - extra - 10 * k)))
         noteW = MapStyle.font(F.Regular, 12):getSize2(note).x + 10 * k
     end
-    local name = OutlinerRows.fit(row, row.name, F.Medium, 13, math.ceil(room - extra - noteW))
+    local name = OutlinerRows.fit(row.name, F.Medium, 13, math.ceil(room - extra - noteW))
     local nw = MapStyle.font(F.Medium, 13):getSize2(name).x
     MapStyle.text(name, 13, nameX, y, room, h, C.Ink, 1, F.Medium)
     if row.count then MapStyle.text(tostring(row.count), 12, nameX + nw + 6 * k, y, room, h, C.Ink3, 1, F.Number) end

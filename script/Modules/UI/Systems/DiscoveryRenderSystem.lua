@@ -14,6 +14,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
 local PanelNews = require("Modules.UI.PanelNews")
 local ScanReads = require("Modules.Sensors.Managers.ScanReads")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 
 local Level = DiscoveryDefs.Level
@@ -43,7 +44,9 @@ end)
 local CARD_S, LINE_S, FADE_IN, FADE_OUT = 5, 2.5, 0.25, 0.6
 local CARD_W, CARD_TEXT, LINE_H = 440, 12, 18
 -- The most lines of a card's title and text; past them it ends in "…".
-local TITLE_LINES, TEXT_LINES = 2, 6
+local TITLE_LINES, TEXT_LINES = 2, 10
+-- What a card that comes up is on the screen, by its eyebrow; the others are text that appears.
+local MOMENTS = { ["SIGNAL LOCATED"] = "contact", ["WAR FRONT"] = "news" }
 -- About how wide "Unknown signal" is.
 local UNKNOWN_W = 90
 local RING_SEGMENTS = 48
@@ -120,10 +123,14 @@ function DiscoveryRenderSystem:onExamined(e)
         return
     end
     local holds = signal.holds or {}
-    local text = holds.log or ""
-    if (holds.credits or 0) > 0 then text = string.format("%s  +%d cr", text, holds.credits) end
-    self.cards[#self.cards + 1] = { eyebrow = "SIGNAL EXAMINED", title = nameOfEvent({ entity = e.entity, what = "signal" }), text = text }
+    -- The credits have a line of their own under the log, which a long log doesn't cut.
+    local note = (holds.credits or 0) > 0 and string.format("+%d cr", holds.credits) or nil
+    self.cards[#self.cards + 1] = { eyebrow = "SIGNAL EXAMINED",
+        title = nameOfEvent({ entity = e.entity, what = "signal" }), text = holds.log or "", note = note }
 end
+
+---@param counts table<string, integer> by kind of thing
+local function bodiesIn(counts) return (counts.star or 0) + (counts.planet or 0) + (counts.moon or 0) end
 
 ---The system's things found of those the last scan counted: "Bodies 4 of 7 · Signals 1 of 3".
 ---@return string|nil
@@ -137,10 +144,8 @@ function DiscoveryRenderSystem:countsText()
         end
     end
     local c = scan.counts
-    local function n(t, ...) local s = 0 for _, k in ipairs({ ... }) do s = s + (t[k] or 0) end return s end
     return string.format("Bodies %d of %d  ·  Stations %d of %d  ·  Signals %d of %d",
-        n(known, "star", "planet", "moon"), n(c, "star", "planet", "moon"), n(known, "station"), n(c, "station"),
-        n(known, "signal"), n(c, "signal"))
+        bodiesIn(known), bodiesIn(c), known.station or 0, c.station or 0, known.signal or 0, c.signal or 0)
 end
 
 -- Marks ------------------------------------------------------------------------------------------------
@@ -364,10 +369,12 @@ function DiscoveryRenderSystem:drawCards(w, h)
     if not card and #self.cards > 0 then
         card = table.remove(self.cards, 1)
         self.cardAt = now
+        ScreenEvents:report(MOMENTS[card.eyebrow] or "typing")
         MapStyle.setWindow(w, h)
         local room = (CARD_W - 32) * MapStyle.scale
         card.titleLines = MapStyle.wrap(card.title, F.Semibold, 17, room, TITLE_LINES)
         card.lines = MapStyle.wrap(card.text, F.Regular, CARD_TEXT, room, TEXT_LINES)
+        if card.note then card.lines[#card.lines + 1] = card.note end
         card.seconds = CARD_S + math.max(0, #card.lines - 1) * LINE_S
     end
     self.card = card

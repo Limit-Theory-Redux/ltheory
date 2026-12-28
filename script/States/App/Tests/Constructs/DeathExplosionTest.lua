@@ -1,7 +1,7 @@
 -- Death explosions at their hulls' scale, in the Destruction Showcase: a fighter, a frigate and a
 -- station are worn down until they die (the showcase hits its hull on a timer), and each final
 -- blast (`DestructionSystem`) is checked against its hull:
--- - A ship's fireball is its own 3.5 hull radii, and its light reaches 1.5 fireball sizes.
+-- - A ship's fireball is its own 2.6 hull radii, and its light reaches 1.5 fireball sizes.
 -- - Its size class's (`Config.weapons.deathExplosion`, the class's largest hull's) is at most a few
 --   times its own, so the ship's share of it sets how bright and long its blast is, not a floor.
 -- - A station's fireball is 1.6 of its radius.
@@ -38,7 +38,7 @@ local SHOT_AFTER_S, NEXT_AFTER_S = 0.3, 2.0
 local DIE_WITHIN_S = 90
 -- A ship's fireball and its light, in hull radii and fireball sizes, and a station's, in its
 -- radius (as `DestructionSystem` sizes them).
-local BLAST_RADII, LIGHT_SIZES, STATION_BLAST = 3.5, 1.5, 1.6
+local BLAST_RADII, LIGHT_SIZES, STATION_BLAST = 2.6, 1.5, 1.6
 -- The least share of its class's fireball a ship's may be.
 local MIN_SHARE = 0.15
 

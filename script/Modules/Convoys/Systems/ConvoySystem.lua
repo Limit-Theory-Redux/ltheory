@@ -17,6 +17,7 @@ local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local GateManager = require("Modules.Travel.Managers.GateManager")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
+local CargoList = require("Shared.Helpers.CargoList")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 
 -- Design: doc/script/convoys.md
@@ -50,6 +51,7 @@ local ConvoySystem = Class("ConvoySystem", function(self)
     self:clear()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     WorldEvents:subscribe("Surrendered", function(e) self:onSurrendered(e.ship) end)
+    WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
 end)
 
 ---@class Convoy
@@ -71,6 +73,10 @@ end)
 ---@field atGate number|nil When its leading ship got to the gate it leaves through
 ---@field point { x: number, y: number, z: number }|nil Where it gathers
 ---@field ships ConvoyShip[] Its ships that are not in the scene
+---@field cargo { item: string, count: integer }[]|nil What it set off with last, by item name
+---@field lost integer|nil Its ships destroyed so far
+---@field killer integer|nil The history's faction that destroyed the last of them
+---@field raiders boolean|nil Whether that was marauders
 
 ---Forgets every convoy: the game ends.
 function ConvoySystem:clear()
@@ -492,6 +498,31 @@ function ConvoySystem:onSurrendered(ship)
     Log.Info("[Convoys] %s: a %s gave up and is out of it", member.convoy, member.role)
 end
 
+---@param e table
+function ConvoySystem:onShipLost(e)
+    local member = e.ship:get(Convoys.Member)
+    local convoy = member and member.role ~= "raider" and self.convoys[member.convoy]
+    if not convoy then return end
+    local by = e.record.killerFaction
+    convoy.lost = (convoy.lost or 0) + 1
+    convoy.killer = by and liveHistory().factionOf[by.id] or nil
+    convoy.raiders = by and FactionManager:isMarauders(by) or nil
+end
+
+---Tells that a convoy is no more.
+---@param convoy Convoy
+---@param outcome "home"|"lost"|"broken"
+function ConvoySystem:ended(convoy, outcome)
+    local cargo = {}
+    for _, line in ipairs(convoy.cargo or {}) do
+        local item = SaveTypes.itemId(line.item)
+        if item then cargo[#cargo + 1] = { item = item, count = line.count } end
+    end
+    WorldEvents:report("ConvoyEnded", { key = convoy.key, faction = convoy.faction, home = convoy.home, away = convoy.away,
+        outcome = outcome, traded = convoy.back, lost = convoy.lost or 0, killer = convoy.killer,
+        raiders = convoy.raiders or false, cargo = cargo })
+end
+
 -- In the scene ---------------------------------------------------------------------------------------
 
 ---Buys what a docked ship is to buy at its station, as far as the convoy's purse goes.
@@ -651,12 +682,14 @@ function STAGES.gather(self, convoy, cargo, guards, entry, now)
     if not allNear(cargo, placeAt(convoy, 1), reach) and now - convoy.since < Config.gatherMostS then return end
     -- What it carries now, at the start prices: what raiders see. With nothing aboard there is no convoy.
     local worth = 0
+    convoy.cargo = {}
     for _, m in ipairs(cargo) do
         for _, c in ipairs(ConvoyShips.cargoOf(m.ship)) do
             worth = worth + c.count * MarketplaceSystem:getStartPrice(c.item)
+            CargoList.add(convoy.cargo, SaveTypes.itemKey(c.item), c.count)
         end
     end
-    if worth <= 0 and not convoy.back then return self:finish(convoy, "nothing to carry") end
+    if worth <= 0 and not convoy.back then return self:finish(convoy, "nothing to carry", "broken") end
     convoy.value = worth
     self:go(convoy, "outbound", now)
 end
@@ -680,7 +713,7 @@ end
 
 function STAGES.outbound(self, convoy, cargo, guards, entry, now)
     local place, reach = self:gatePoint(convoy.to)
-    if not place then return self:finish(convoy, "its gate is gone") end
+    if not place then return self:finish(convoy, "its gate is gone", "broken") end
     guard(cargo, guards)
     flyTo(cargo, place)
     self:raiders(convoy, cargo, guards, entry, convoy.to)
@@ -692,13 +725,13 @@ function STAGES.outbound(self, convoy, cargo, guards, entry, now)
         self:endEscorts(convoy, true)
         return self:go(convoy, "crossing", now)
     end
-    if now - convoy.since > Config.flyMostS then self:finish(convoy, "it never got to the gate") end
+    if now - convoy.since > Config.flyMostS then self:finish(convoy, "it never got to the gate", "broken") end
 end
 
 function STAGES.crossing(self, convoy, cargo, guards, entry, now)
     local place = self:gatePoint(convoy.to)
     if not place then
-        if not self:goOnCrossed(convoy, entry, now) then self:finish(convoy, "its gate is gone") end
+        if not self:goOnCrossed(convoy, entry, now) then self:finish(convoy, "its gate is gone", "broken") end
         return
     end
     guard(cargo, guards)
@@ -741,7 +774,7 @@ function STAGES.unload(self, convoy, cargo, guards, entry, now)
         self:unload(convoy, entry.entity, ship, member, station)
     end)
     if not done and now - convoy.since < Config.loadMostS then return end
-    if convoy.back then return self:finish(convoy, "home") end
+    if convoy.back then return self:finish(convoy, "home", "home") end
     self:turnHome(convoy, cargo, entry, now)
 end
 
@@ -792,7 +825,7 @@ function ConvoySystem:turnHome(convoy, cargo, entry, now)
         member.lines, member.station = shares[i], shares[i][1] and shares[i][1].station or nil
         member.done, member.stops, member.underWay, member.arrived = member.station == nil, 0, true, false
     end
-    convoy.back, convoy.to, convoy.value, convoy.raid = true, convoy.home, value, nil
+    convoy.back, convoy.to, convoy.value, convoy.raid, convoy.cargo = true, convoy.home, value, nil, nil
     self:go(convoy, "load", now)
     self:hire(convoy, entry, 1)
 end
@@ -809,13 +842,15 @@ end
 ---crossed already are lost with it, which the log says.
 ---@param convoy Convoy
 ---@param why string
-function ConvoySystem:finish(convoy, why)
+---@param outcome "home"|"lost"|"broken"
+function ConvoySystem:finish(convoy, why, outcome)
     ConvoyRaiders.stop(convoy)
     self:endEscorts(convoy, false)
     self:releaseShips(convoy)
     self.convoys[convoy.key] = nil
     Log.Info("[Convoys] %s ends: %s%s", convoy.key, why,
         #convoy.ships > 0 and string.format(" (%d ships that had crossed are lost)", #convoy.ships) or "")
+    self:ended(convoy, outcome)
 end
 
 -- Between systems ------------------------------------------------------------------------------------
@@ -854,6 +889,10 @@ function ConvoySystem:buyFar(convoy, lines)
             end
         end
     end
+    convoy.cargo = {}
+    for _, ship in ipairs(ships) do
+        for _, c in ipairs(ship.cargo) do CargoList.add(convoy.cargo, c.item, c.count) end
+    end
 end
 
 ---Sells what a record's ships carry into the stock of the system it is at. What it can't pay for stays
@@ -878,7 +917,8 @@ end
 ---names.
 ---@param convoy Convoy
 ---@param why string
-function ConvoySystem:endFar(convoy, why)
+---@param outcome "home"|"broken"
+function ConvoySystem:endFar(convoy, why, outcome)
     local home = liveHistory():model().systems[convoy.home]
     if home then home.credits = (home.credits or 0) + convoy.purse end
     local units = 0
@@ -888,6 +928,7 @@ function ConvoySystem:endFar(convoy, why)
     self.convoys[convoy.key] = nil
     Log.Info("[Convoys] %s ends, %s: %d credits to system %d, %d units unsold", convoy.key, why,
         math.floor(convoy.purse), convoy.home, units)
+    self:ended(convoy, outcome)
 end
 
 ---A record that has traded for its time at a system the history runs: at home it ends, its purse the
@@ -905,7 +946,7 @@ function ConvoySystem:tradeFar(convoy, now)
             convoy.to = convoy.away
             return self:depart(convoy, now + Config.jumpS, now)
         end
-        return self:endFar(convoy, "home")
+        return self:endFar(convoy, "home", "home")
     end
     self:buyFar(convoy, (ConvoyMarkets.plan(ConvoyMarkets.offersOf(model, convoy.system),
         ConvoyMarkets.wantsOf(model, convoy.home), self:roomOf(convoy), convoy.purse)))
@@ -996,7 +1037,7 @@ function ConvoySystem:stepRecord(convoy, now)
         local entry = self:entryOf(convoy)
         if not entry or #ConvoyMarkets.stationsFor(entry.entity) == 0 then
             -- No one here trades with it any more: it turns back.
-            if convoy.back then return self:endFar(convoy, "no station here takes it in") end
+            if convoy.back then return self:endFar(convoy, "no station here takes it in", "broken") end
             convoy.back, convoy.system, convoy.to = true, place, convoy.home
             return self:depart(convoy, now + Config.jumpS, now)
         end
@@ -1033,6 +1074,7 @@ function ConvoySystem:leave(from, to)
                 self.convoys[convoy.key] = nil
                 Log.Info("[Convoys] %s ends as the player leaves: %s", convoy.key,
                     entry and "it has no cargo ships" or "its faction is gone")
+                self:ended(convoy, entry and "lost" or "broken")
             else
                 self:leadCrosses(convoy, nil, entry)
                 if stage == "outbound" or stage == "crossing" then
@@ -1061,11 +1103,11 @@ function ConvoySystem:step(convoy, now)
     if not stage then return self:stepRecord(convoy, now) end
     local cargo, guards = ConvoyShips.membersOf(convoy.key, "cargo"), ConvoyShips.membersOf(convoy.key, "guard")
     local entry = self:entryOf(convoy)
-    if not entry then return self:finish(convoy, "its faction is gone") end
+    if not entry then return self:finish(convoy, "its faction is gone", "broken") end
     if #cargo == 0 then
         -- The ones that crossed before the last here was lost go on.
         if convoy.stage == "crossing" and self:goOnCrossed(convoy, entry, now) then return end
-        return self:finish(convoy, "its cargo ships are lost")
+        return self:finish(convoy, "its cargo ships are lost", "lost")
     end
     stage(self, convoy, cargo, guards, entry, now)
 end

@@ -449,7 +449,7 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
         entity:add(renderCmp)
     end
     local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh)
-    renderCmp:setRenderFn(renderFn)
+    renderCmp:setRenderFn(renderFn, { BlendMode.Disabled })
     renderCmp:setShadowFn(shadowFn)
     renderCmp:setVisible(true)
 end
@@ -586,7 +586,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
         beltEntity:add(beltRenderCmp)
     end
     local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh)
-    beltRenderCmp:setRenderFn(renderFn)
+    beltRenderCmp:setRenderFn(renderFn, { BlendMode.Disabled })
     beltRenderCmp:setShadowFn(shadowFn)
     beltRenderCmp:setVisible(true)
     Registry:attachEntity(entity, beltEntity)

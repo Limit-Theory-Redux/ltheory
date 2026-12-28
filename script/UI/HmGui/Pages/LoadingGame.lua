@@ -473,6 +473,26 @@ local function playTime(seconds)
     return format("%d:%02d played", math.floor(seconds / 3600), math.floor(seconds / 60) % 60)
 end
 
+---Line `i` of what happened to the player last, as the save tells it (`PlayerStory:lines`).
+---@param i integer
+---@return string
+local function storyLine(i)
+    local j = job()
+    local story = j and j.info and j.info.story
+    return type(story) == "table" and type(story[i]) == "string" and story[i] or ""
+end
+
+---@param i integer
+local function storyText(i)
+    return UIComponent.Text {
+        visible = function() return storyLine(i) ~= "" end,
+        text = function() return storyLine(i) end,
+        font = FONT.Regular,
+        size = 16,
+        color = fading(i == 1 and UI.Ink or UI.Ink2),
+    }
+end
+
 LoadingGame:addContent(UIComponent.Container {
     visible = function() return shown() > 0 end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
@@ -545,6 +565,9 @@ LoadingGame:addContent(UIComponent.Container {
             size = 15,
             color = fading(UI.Ink2),
         },
+        storyText(1),
+        storyText(2),
+        storyText(3),
     },
 })
 

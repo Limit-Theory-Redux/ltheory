@@ -18,8 +18,9 @@ sim:fills()   -- how well stocked it is with each of the history's goods
 - the stations, their lines, starting stock and credits, from the same plan (`EconomyPlanner`);
 - what stations bid, ask and pay for supply: `Shared/Economy/MarketRules`, the code the game runs;
 - taxes, harbour and berth fees, fuel-free flight, mining yields and ships' holds;
-- the money circuit: stations, faction treasuries, ships their crews own, fighters' upkeep, and ships
-  bought from the work left undone. Every credit is accounted for.
+- the money circuit: stations, faction treasuries, ships their crews own, fighters' upkeep, ships
+  bought from the work left undone, what stations pay their faction and what a faction keeps back for its
+  working ships ([the money circle](economy.md#the-money-circle)). Every credit is accounted for.
 
 ## What is simpler
 

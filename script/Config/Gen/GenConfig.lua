@@ -39,8 +39,12 @@ Config.gen = {
     economyDensity                   = 1.0,
     -- A galaxy scenario's galaxy, as New Game sets it (`Config/Gen/Rulesets/Galaxy/GalaxySettings`):
     -- size (Single, Small, Normal, Huge), connection (Sparse, Normal, Dense), clustering (Low,
-    -- Normal, High), wild links, dimensions (2 or 3).
-    galaxy                           = { size = "Normal", connection = "Normal", clustering = "Normal", wildLinks = false, dimensions = 2 },
+    -- Normal, High), stable wormholes (None, Few, Normal, Many), dimensions (2 or 3), and whether
+    -- unstable wormholes open as the game runs.
+    galaxy                           = {
+        size = "Normal", connection = "Normal", clustering = "Normal", stableWormholes = "Normal", dimensions = 2,
+        unstableWormholes = true,
+    },
     economyDensities                 = { { name = "Off", value = 0 }, { name = "Light", value = 0.5 },
                                          { name = "Normal", value = 1.0 }, { name = "Busy", value = 2.0 } },
     -- What the player knows when a New Game starts (`DiscoveryDefs.StartKnowledge`): "home",
@@ -54,6 +58,11 @@ Config.gen = {
     -- How hard the history finds it to settle a new system (poor, dangerous and far ones are hardest):
     -- 1 as calibrated, more leaves more of the galaxy uncivilized, less civilizes more.
     historySettleDifficulty          = 1.0,
+    -- The rule it spreads by (`Config/Gen/Rulesets/History`): StandardSpread, or OpenSpread.
+    historySpread                    = "StandardSpread",
+    -- The version of what a system's stations and rocks are laid out by, kept with a game: from 1 on mines and
+    -- dens sit in rocks and there are dense places (doc/script/dense-places.md). A game saved without one has 0.
+    spaceVersion                     = 1,
     -- New Game plays the history's ownership timelapse (`UI/HistoryTimelapse`) while the game is built:
     -- a frame every `historyTimelapseEvery` years, played over `historyTimelapseSeconds`.
     historyTimelapse                 = true,

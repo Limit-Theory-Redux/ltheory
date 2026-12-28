@@ -36,7 +36,9 @@ local BODY_KINDS = {
 ---@class PlannerSnapshot
 ---@field bodies number[] The planner's body buffer, `count * BODY_STRIDE` numbers
 ---@field count integer
+---@field layout PlannerLayout What it shares with the snapshots of the same bodies
 ---@field entities Entity[] The entity of each body, 1-based like a plan's `frame`
+---@field rigidBodies RigidBody[] The rigid body of each
 ---@field frames PlanFrame[] A frame per body, for `PlanFollower`
 ---@field index table<EntityId, integer> The 1-based body index of an entity
 ---@field stations integer[] The 1-based body indices of the stations
@@ -59,6 +61,43 @@ end
 local function parentOf(entity)
     local parentCmp = entity:get(CoreComponents.Parent)
     return parentCmp and parentCmp:getParent() or nil
+end
+
+---What a walk over the bodies met, in its order: each body's id, kind, rigid body and parent's id.
+---@class PlannerWalk
+---@field ids EntityId[]
+---@field kinds string[]
+---@field rbs RigidBody[]
+---@field parents (EntityId|false)[]
+---@field count integer
+
+---Walks the bodies of the system into `met`, and tells whether they are the ones it already holds.
+---@param met PlannerWalk
+---@return boolean same
+local function walkBodies(met)
+    local ids, kinds, rbs, parents = met.ids, met.kinds, met.rbs, met.parents
+    local n, same = 0, true
+    for i = 1, #BODY_KINDS do
+        local kind = BODY_KINDS[i].kind
+        for entity in Registry:view(BODY_KINDS[i].marker) do
+            local rbCmp = entity:get(PhysicsComponents.RigidBody)
+            local rb = rbCmp and rbCmp:getRigidBody()
+            if rb then
+                local parent = parentOf(entity)
+                local parentId = parent and parent.id or false
+                n = n + 1
+                if ids[n] ~= entity.id or kinds[n] ~= kind or rbs[n] ~= rb or parents[n] ~= parentId then
+                    ids[n], kinds[n], rbs[n], parents[n] = entity.id, kind, rb, parentId
+                    same = false
+                end
+            end
+        end
+    end
+    if n ~= met.count then
+        for i = n + 1, met.count do ids[i], kinds[i], rbs[i], parents[i] = nil, nil, nil, nil end
+        met.count, same = n, false
+    end
+    return same
 end
 
 ---The bodies of the system, each with its kind, in no order.
@@ -96,12 +135,11 @@ local function parentsFirst(found)
     return ordered
 end
 
----The zone each body declares, by body id.
----@return table<EntityId, table>
-local function zonesByBody()
-    local zones = {}
+---Fills `zones` with the zone each body declares now, by body id.
+---@param zones table<EntityId, table>
+local function readZones(zones)
+    for id in pairs(zones) do zones[id] = nil end
     for _, zone in ipairs(GravityWellSystem.zones) do zones[zone.zoneEntity.id] = zone end
-    return zones
 end
 
 ---Where a body is not on an orbit that the snapshot holds, it stays: its own position, or, for an
@@ -115,62 +153,112 @@ local function anchorOf(entity, orbit, parent)
     return EntityPosition.Get(entity)
 end
 
----Writes the body row of `item` into `values`.
----@param values number[]
----@param item { entity: Entity, kind: string }
----@param indexOf table<EntityId, integer>
----@param zone table|nil
-local function appendBody(values, item, indexOf, zone)
-    local entity = item.entity
-    local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+---Writes the row of body `i` into the layout's buffer.
+---@param layout PlannerLayout
+---@param i integer
+local function writeBody(layout, i)
+    local entity, rb = layout.entities[i], layout.rigidBodies[i]
     -- The orbit the scene runs; a body whose orbit is not run is a fixed one, as it is for the prediction.
     local orbit = OrbitalSystem:runningOrbit(entity)
     local parent = parentOf(entity)
-    local parentIndex = orbit and parent and indexOf[parent.id]
-    local outsideParent = not parentIndex and parent or nil
-    local at = anchorOf(entity, orbit, outsideParent)
-    local drive = Config.game.travelDrive.maxSpeedByZone
+    local parentIndex = orbit and parent and layout.index[parent.id]
+    local at = anchorOf(entity, orbit, not parentIndex and parent or nil)
+    local zone = layout.zoneOfBody[entity.id]
     local radius = rb:getBoundingRadius()
 
-    local row = {}
-    row[Body.Parent + 1] = parentIndex and parentIndex - 1 or NO_PARENT
-    row[Body.X + 1], row[Body.Y + 1], row[Body.Z + 1] = at.x, at.y, at.z
-    row[Body.OrbitRadius + 1] = orbit and orbit:getOrbitRadius() or 0
-    row[Body.Phase + 1] = orbit and orbit:getPhase() or 0
-    row[Body.AngularSpeed + 1] = orbit and orbit:getAngularSpeed() or 0
-    row[Body.Inclination + 1] = orbit and orbit:getInclination() or 0
-    row[Body.Node + 1] = orbit and orbit:getNode() or 0
-    row[Body.Periapsis + 1] = orbit and orbit:getPeriapsis() or 0
-    row[Body.Eccentricity + 1] = orbit and orbit:getEccentricity() or 0
-    row[Body.Radius + 1] = radius
-    row[Body.SafeRadius + 1] = PlannerSnapshot.safeRadius(radius, item.kind)
-    row[Body.ZoneRadius + 1] = zone and zone.radius or 0
-    row[Body.ZoneCap + 1] = zone and drive[zone.zoneType] or 0
-    for i = 1, SystemPlanner.BODY_STRIDE do values[#values + 1] = row[i] end
+    local values, base = layout.bodies, (i - 1) * SystemPlanner.BODY_STRIDE + 1
+    values[base + Body.Parent] = parentIndex and parentIndex - 1 or NO_PARENT
+    values[base + Body.X], values[base + Body.Y], values[base + Body.Z] = at.x, at.y, at.z
+    values[base + Body.OrbitRadius] = orbit and orbit:getOrbitRadius() or 0
+    values[base + Body.Phase] = orbit and orbit:getPhase() or 0
+    values[base + Body.AngularSpeed] = orbit and orbit:getAngularSpeed() or 0
+    values[base + Body.Inclination] = orbit and orbit:getInclination() or 0
+    values[base + Body.Node] = orbit and orbit:getNode() or 0
+    values[base + Body.Periapsis] = orbit and orbit:getPeriapsis() or 0
+    values[base + Body.Eccentricity] = orbit and orbit:getEccentricity() or 0
+    values[base + Body.Radius] = radius
+    values[base + Body.SafeRadius] = PlannerSnapshot.safeRadius(radius, layout.kinds[i])
+    values[base + Body.ZoneRadius] = zone and zone.radius or 0
+    values[base + Body.ZoneCap] = zone and Config.game.travelDrive.maxSpeedByZone[zone.zoneType] or 0
 end
 
----Takes a snapshot of the system as it is now.
+---What the snapshots of the same bodies have in common: which bodies there are, in which order, and the
+---buffer, which each snapshot fills anew.
+---@class PlannerLayout
+---@field bodies number[]
+---@field count integer
+---@field entities Entity[]
+---@field kinds string[]
+---@field rigidBodies RigidBody[]
+---@field index table<EntityId, integer>
+---@field stations integer[]
+---@field met PlannerWalk The walk the layout was made after
+---@field zoneOfBody table<EntityId, table>
+
+-- The layout of the last snapshot. The snapshots hold it: with none left, a scene that is gone is let go.
+---@type { layout: PlannerLayout|nil }
+local last = setmetatable({}, { __mode = "v" })
+
+---@return PlannerLayout
+local function newLayout()
+    local ordered = parentsFirst(collectBodies())
+    local made = {
+        bodies = {}, count = #ordered, entities = {}, kinds = {}, rigidBodies = {}, index = {}, stations = {},
+        met = { ids = {}, kinds = {}, rbs = {}, parents = {}, count = 0 }, zoneOfBody = {},
+    }
+    walkBodies(made.met)
+    for i = 1, #ordered * SystemPlanner.BODY_STRIDE do made.bodies[i] = 0 end
+    for i, item in ipairs(ordered) do
+        local entity = item.entity
+        made.entities[i], made.kinds[i], made.index[entity.id] = entity, item.kind, i
+        made.rigidBodies[i] = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+        if item.kind == "station" then made.stations[#made.stations + 1] = i end
+    end
+    return made
+end
+
+-- A snapshot's frames are made as they are asked for: a plan's waypoints ride on one or two of the bodies.
+local Frames = {}
+Frames.__index = function(frames, i)
+    local snapshot = rawget(frames, "snapshot")
+    local entity = snapshot.entities[i]
+    if not entity then return nil end
+    local frame = {
+        rb = snapshot.rigidBodies[i],
+        -- The entity's orbit runs on from now; the snapshot's time zero was `age` seconds ago.
+        positionAt = function(t) return OrbitalSystem:predictPos(entity, t - snapshot.age) end,
+    }
+    frames[i] = frame
+    return frame
+end
+
+---@param costProfile CostProfile|nil
+---@param index table<EntityId, integer> each body's frame
+---@return number[] values
+---@return integer count
+local function collectZones(costProfile, index)
+    return CostZones.collect(costProfile, function(entity) return index[entity.id] end)
+end
+
+---Takes a snapshot of the system as it is now. `bodies` holds until the next one is taken: later its
+---moving numbers (the orbits' phases, the places) are the later snapshot's.
 ---@param costProfile CostProfile|nil How the ship weighs the cost zones; nil takes each at its path cost
 ---@return PlannerSnapshot
 function PlannerSnapshot.take(costProfile)
-    local self = setmetatable({ bodies = {}, entities = {}, frames = {}, index = {}, stations = {}, age = 0 },
-        PlannerSnapshot)
-    local ordered = parentsFirst(collectBodies())
-    for i, item in ipairs(ordered) do self.index[item.entity.id] = i end
-    local zones = zonesByBody()
-    for i, item in ipairs(ordered) do
-        appendBody(self.bodies, item, self.index, zones[item.entity.id])
-        self.entities[i] = item.entity
-        if item.kind == "station" then self.stations[#self.stations + 1] = i end
-        local entity = item.entity
-        self.frames[i] = {
-            rb = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
-            -- The entity's orbit runs on from now; the snapshot's time zero was `age` seconds ago.
-            positionAt = function(t) return OrbitalSystem:predictPos(entity, t - self.age) end,
-        }
+    local layout = last.layout
+    -- (A layout whose bodies have changed is left to the snapshots that have it.)
+    if not layout or not walkBodies(layout.met) then
+        layout = newLayout()
+        last.layout = layout
     end
-    self.count = #ordered
-    self.zones, self.zoneCount = CostZones.collect(costProfile, function(entity) return self.index[entity.id] end)
+    readZones(layout.zoneOfBody)
+    for i = 1, layout.count do writeBody(layout, i) end
+    local self = setmetatable({
+        bodies = layout.bodies, count = layout.count, entities = layout.entities, rigidBodies = layout.rigidBodies,
+        index = layout.index, stations = layout.stations, layout = layout, age = 0,
+    }, PlannerSnapshot)
+    self.frames = setmetatable({ snapshot = self }, Frames)
+    self.zones, self.zoneCount = collectZones(costProfile, layout.index)
     return self
 end
 

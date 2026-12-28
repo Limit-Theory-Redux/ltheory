@@ -68,8 +68,8 @@ end
 ---@return number
 local function starStandOff(star, luminosity)
     local cfg = NavConfig.starStandOff
-    return math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
-        PlanFlight.radiusOf(star) * cfg.radii)
+    return (math.max(StarHeat.radius(Config.game.starHeat.warn, luminosity:getLuminosity()) * cfg.warnRadii,
+        PlanFlight.radiusOf(star) * cfg.radii))
 end
 
 ---The direction from `centre` in which a stop `distance` out is `keep` or more from `other`, nearest to
@@ -261,6 +261,7 @@ local function aimAt(shipEntity, ap, place)
         ControlOwnerSystem:setManual(shipEntity, false)
     end
     ap:setPlaceEngagement(order, place, centre)
+    place.aimedRadius = place.radius()
     return true
 end
 
@@ -294,7 +295,8 @@ local function followPlace(shipEntity, ap)
     elseif not place.frame() then
         local reach = math.max(PLACE_DRIFT * EntityPosition.Get(shipEntity):distance(now),
             PLACE_DRIFT_NEAR * (place.stopGap or place.radius() * place.stopRadii))
-        if now:distance(at) > reach then aimAt(shipEntity, ap, place) end
+        -- A wreck's hull is built only when near: the stop is taken again once it shows its size.
+        if now:distance(at) > reach or place.radius() > place.aimedRadius then aimAt(shipEntity, ap, place) end
     end
 end
 

@@ -129,7 +129,7 @@ local function drawPools()
         Gui:endContainer()
         Gui:endContainer()
         Style.rule()
-        if hover and Style.pressed() then Funds.select(op.id) end
+        if hover and Style.clicked() then Funds.select(op.id) end
     end
     for _, run in ipairs(running) do row(run) end
     if #running == 0 then
@@ -158,7 +158,7 @@ local function drawPools()
             Style.gap(10, 0)
             Style.money(op.econ.reserve, 13, C.UpInk)
             Gui:endContainer()
-            if hover and Style.pressed() then Funds.select(op.id) end
+            if hover and Style.clicked() then Funds.select(op.id) end
         end
     end
     if #ended > 0 then

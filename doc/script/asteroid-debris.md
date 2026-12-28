@@ -80,6 +80,9 @@ plane. In a pocket:
   nowhere, lit by the star like the dust clouds, so a pocket reads from afar as a dusty patch in the field.
 - **Rocks you can push and hit** (`AsteroidRubbleSystem`, below).
 
+A [dense field](dense-places.md) has no band: its knots are its pockets, and its lane is kept free of debris,
+which lies thicker along the lane's edge (`dbLane`).
+
 ## Rubble round the player's ship
 
 In a pocket, the rocks round the player's ship are things it can push aside and that hit it

@@ -23,6 +23,9 @@
 //! size. The threshold is lower to become a dot than to stop being one, so a
 //! body at the threshold doesn't flicker between the two.
 //!
+//! `addBodies` (`scene_bodies.rs`) adds all bodies of a frame at once, with
+//! their items and levels of detail, and says which cast a shadow.
+//!
 //! Bodies fade (`setFade`) rather than pop: each body (by its rigid body) keeps
 //! a presence from frame to frame. A body that appears (a new or woken ship)
 //! fades in, and a switch between its mesh and its dot cross-fades the two:
@@ -35,7 +38,10 @@ use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
 
-use super::{BindGroupId, DRAW_USER_FLOATS, DrawBlock, Material, PassCmd, PipelineId};
+use super::scene_bodies::PartDraw;
+use super::{
+    BindGroupId, DRAW_USER_FLOATS, DrawBlock, Material, PassCmd, PipelineId, SceneCaster, SceneDue,
+};
 use crate::physics::RigidBody;
 use crate::render::{
     BlendMode, CameraRenderData, Color, ImmDebugState, Mesh, Renderer, ResourceId,
@@ -45,7 +51,7 @@ use crate::system::Metric;
 /// One entity's transform. `repr(C)`: Lua writes it through a pointer
 /// (`ffi_ext/SceneList.lua` declares the same struct).
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SceneTransform {
     /// Local to camera-relative world, column-major.
     pub world: [f32; 16],
@@ -62,8 +68,8 @@ pub struct SceneTransform {
     pub _pad: [u32; 2],
 }
 
-#[derive(Debug, Clone, Copy)]
-struct SceneItem {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct SceneItem {
     transform: u32,
     mesh: ResourceId,
     index_count: u32,
@@ -113,8 +119,8 @@ struct Presence {
     frame: u64,
 }
 pub struct SceneList {
-    transforms: Vec<SceneTransform>,
-    items: Vec<SceneItem>,
+    pub(super) transforms: Vec<SceneTransform>,
+    pub(super) items: Vec<SceneItem>,
     /// Per-draw values of each item (`drawUser`), zeroed when the item is
     /// added; Lua fills those of the survivors that have a callback.
     users: Vec<[f32; DRAW_USER_FLOATS]>,
@@ -139,6 +145,12 @@ pub struct SceneList {
     frame: u64,
     /// How much a presence moves a frame (`setFade`): 1 is at once.
     fade_step: f32,
+    /// What `SceneList_AddBodies` says of the star's shadow map this frame.
+    pub(super) casters: Vec<SceneCaster>,
+    /// The items whose draw values Lua fills, as they were added...
+    pub(super) due: Vec<SceneDue>,
+    /// ...and those of them that survived the last `prepare`.
+    pub(super) due_now: Vec<SceneDue>,
 }
 
 /// A body this many times `DotRule::above_px` shows as its mesh alone, however
@@ -174,6 +186,9 @@ impl SceneList {
             presence: HashMap::new(),
             frame: 0,
             fade_step: 1.0,
+            casters: Vec::new(),
+            due: Vec::new(),
+            due_now: Vec::new(),
         }
     }
 
@@ -189,6 +204,9 @@ impl SceneList {
         self.stats = SceneStats::default();
         self.dotted = 0;
         self.dots.clear();
+        self.casters.clear();
+        self.due.clear();
+        self.due_now.clear();
         // A body not seen last frame is gone: if it comes back, it fades in.
         let frame = self.frame;
         self.presence.retain(|_, p| p.frame >= frame);
@@ -282,19 +300,7 @@ impl SceneList {
         self.transforms.last_mut().expect("just pushed")
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn push_item(
-        &mut self,
-        bucket: BlendMode,
-        transform: u32,
-        mesh: ResourceId,
-        index_count: u32,
-        vertex_count: u32,
-        pipeline: PipelineId,
-        bind_group: BindGroupId,
-        material: u32,
-        local_radius: f32,
-    ) -> u32 {
+    pub(super) fn push_item(&mut self, transform: u32, draw: &PartDraw) -> u32 {
         assert!(
             (transform as usize) < self.transforms.len(),
             "SceneList:addItem: transform {transform} was not added"
@@ -302,16 +308,16 @@ impl SceneList {
         let index = self.items.len() as u32;
         self.items.push(SceneItem {
             transform,
-            mesh,
-            index_count,
-            vertex_count,
-            pipeline,
-            bind_group,
-            material,
-            local_radius,
+            mesh: draw.mesh,
+            index_count: draw.index_count,
+            vertex_count: draw.vertex_count,
+            pipeline: draw.pipeline,
+            bind_group: draw.bind_group,
+            material: draw.material,
+            local_radius: draw.local_radius,
         });
         self.users.push([0.0; DRAW_USER_FLOATS]);
-        self.buckets[bucket as usize].push(index);
+        self.buckets[draw.bucket as usize].push(index);
         index
     }
 
@@ -356,6 +362,13 @@ impl SceneList {
                 self.order.push(i);
             }
         }
+
+        let (due, visible) = (&self.due, &self.visible);
+        self.due_now.clear();
+        self.due_now.extend(
+            due.iter()
+                .filter(|d| d.bucket == bucket as u32 && visible[d.item as usize] != 0),
+        );
 
         let visible = self.order.len() as u32;
         self.stats.submitted += total;
@@ -485,26 +498,8 @@ impl SceneList {
         mesh: &mut Mesh,
         material: &mut Material,
     ) -> u32 {
-        let bind_group = material.ensure_ready(r);
-        let pipeline = material.pipeline(r);
-        let (mesh_id, index_count) = mesh.resource_and_index_count(r);
-        // Sphere around the mesh's local origin that contains the mesh: its
-        // own radius plus the distance of its centre from the origin. Exact
-        // for origin-centred meshes, conservative otherwise.
-        let mut center = glam::Vec3::ZERO;
-        mesh.get_center(&mut center);
-        let local_radius = center.length() + mesh.get_radius();
-        self.push_item(
-            material.blend_mode(),
-            transform,
-            mesh_id,
-            index_count,
-            mesh.get_vertex_count().max(0) as u32,
-            pipeline,
-            bind_group,
-            material.uid(),
-            local_radius,
-        )
+        let draw = PartDraw::of(r, mesh, material);
+        self.push_item(transform, &draw)
     }
 
     /// Cull and sort the items of the bucket `blend`; returns how many
@@ -718,15 +713,17 @@ mod tests {
         t.scale = scale;
         let index = t.index;
         list.push_item(
-            bucket,
             index,
-            ResourceId(mesh),
-            36,
-            24,
-            PipelineId(pipeline),
-            BindGroupId(material),
-            material,
-            1.0,
+            &PartDraw {
+                bucket,
+                mesh: ResourceId(mesh),
+                index_count: 36,
+                vertex_count: 24,
+                pipeline: PipelineId(pipeline),
+                bind_group: BindGroupId(material),
+                material,
+                local_radius: 1.0,
+            },
         )
     }
 

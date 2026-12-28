@@ -35,20 +35,24 @@ local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
 local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
+local Travel              = require("Modules.Travel.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
+local SpawnNames          = require("Modules.Spawning.Managers.SpawnNames")
 local ShipRemoval         = require("Modules.Spawning.Managers.ShipRemoval")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
 local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
 local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
 local AsteroidBaseSystem  = require("Modules.Constructs.Systems.AsteroidBaseSystem")
+local DensePlaces         = require("Modules.Spawning.Managers.DensePlaces")
+local DenseFields         = require("Modules.CelestialObjects.Managers.DenseFields")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
 -- Design: doc/script/spawning.md
 
 ---@class SpawnHooks
----@field onSpawned fun(entity: Entity, label: string|nil, kind: string)|nil Told of every station, ship and ore field spawned
+---@field onSpawned fun(entity: Entity, label: string|nil, kind: string)|nil Told of what it spawns
 ---@field weaponCombat WeaponCombatSystem|nil The scene's weapons: armed ships are built with turrets when there is one
 
 local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end
@@ -117,6 +121,11 @@ function SpawnerSystem:registerVars()
     self.baseCollisionLod = nil
     self.fleetIntervalS = 30
     self.shipCost = 4000
+    -- What a realm or a captain keeps for each of its working (unarmed) ships before it pays for another ship
+    -- or fighter, so those it has can still buy cargo.
+    self.reservePerShip = 2000
+    -- The share of what a realm's station holds above its starting money that it pays the realm a minute.
+    self.surplusPerMinute = 0.02
     -- The unfilled work, in credits, that makes a faction buy a ship for it, by the kind of work
     -- (`JobBoardSystem:unfilledValue`): trade is counted by its margin, mining by the ore's whole price,
     -- so trade's is lower. And the most ships of a kind a faction runs.
@@ -168,6 +177,8 @@ function SpawnerSystem:reset()
     self.rocks = {}
     -- The specs of its ore fields, in the order they were made (`spawnOreField`).
     self.fields = {}
+    ---@type { spec: DenseFieldSpec, entity: Entity }[] The dense fields of rocks it made (`spawnDenseField`)
+    self.denseFields = {}
     ---@type SpawnedFaction[]
     self.factions = {}
     self.pending = {}
@@ -176,6 +187,8 @@ function SpawnerSystem:reset()
     -- weren't (at the kind's cap, or too little in the leader's account).
     self.fleetStats = { wanted = 0, bought = 0, capped = 0, noMoney = 0, imported = 0, byKind = {} }
     self.counts = {}
+    ---@type table<string, boolean>|nil The words that name something here (`SpawnNames`)
+    self.namesTaken = nil
     self.nextFleetAt = nil
     ---@type Entity[] The people who man the ships it spawned, while they live
     self.people = {}
@@ -331,25 +344,70 @@ function SpawnerSystem:attach(world, constructs, hooks)
     self:offerShipyard()
 end
 
+---What an owner can pay for a ship: its balance less `reservePerShip` for each of its working ships. The
+---player keeps nothing back.
+---@param owner Entity
+---@return number
+function SpawnerSystem:shipMoneyOf(owner)
+    local balance = AccountManager:balanceOf(owner)
+    if require("Modules.Factions.Managers.Reputation"):isPlayers(owner) then return balance end
+    local working = 0
+    for _, ship in ipairs(self.agents) do
+        local ownership = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
+        if ownership and ownership:getOwner() == owner.id and not (ShipKinds[ship.kind] or {}).armed then
+            working = working + 1
+        end
+    end
+    return math.max(0, balance - working * self.reservePerShip)
+end
+
+---A realm's stations pay it part of what they hold above their starting money (`surplusPerMinute`). It is no
+---earning of the realm's: its defense budget counts what its ships sell.
+---@param entry SpawnedFaction
+function SpawnerSystem:paySurplus(entry)
+    local to = AccountManager:accountOf(entry.leader)
+    for _, station in ipairs(self.stations) do
+        local entity = station.entity
+        local ownership = Registry:hasEntity(entity) and entity:get(Economy.Ownership)
+        local account = ownership and ownership:getOwner() == entry.leader.id and entity:get(Economy.PlayerBankAccount)
+        if account then
+            local over = account:getAccountBalance() - EconomySetup.startCredits(entity, StationEconomies[station.kind])
+            local due = math.floor(over * self.surplusPerMinute * self.fleetIntervalS / 60)
+            if due >= 1 then AccountManager:transfer(account, to, due, "surplus") end
+        end
+    end
+end
+
 ---Lets projects buy ships (`ProjectMethods.setShipyard`): a ship of a kind takes a hull of its class
 ---(`HullClasses`) at a shipyard at its asking price, or `shipCost` times the class's weight where the
 ---system has no shipyard, plus its parts, as the player pays (`ShipPrices`): the parts of the owner's
 ---design it is built on, drawn once per project. It is paid out of the project's escrow, topped up from
----the owner when the parts cost more than the budget (`estimate`, a rough figure for them). The ship
+---the owner when the parts cost more than the budget (`estimate`, a rough figure for them), as far as it
+---can spend on a ship (`shipMoneyOf`; a home fleet's order brings its own war money). The ship
 ---is spawned beside the owner's faction's first station (an owner with none, the player, beside the
 ---shipyard, or the system's first station). It also tells whether a kind's hulls are on hand, and what
----parts they take at a shipyard, for projects that supply them.
+---parts they take at a shipyard, for projects that supply them. A shipyard sells its warships to those its
+---realm trusts (`ShipTrust`).
 function SpawnerSystem:offerShipyard()
     local spawner = self
     local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
+    local ShipTrust = require("Modules.Factions.Managers.ShipTrust")
+    -- The shipyards that sell an owner a kind. The player's orders began while one did (`PlayerOperations:problem`),
+    -- and stay good at any of them when their standing falls.
+    local function yardsFor(role, buyer)
+        local open, refusing = ShipTrust.yards(buyer, role)
+        if #open == 0 and buyer and require("Modules.Factions.Managers.Reputation"):isPlayers(buyer) then
+            return refusing
+        end
+        return open
+    end
     -- A shipyard with a hull for a ship of the kind: its hulls are on sale on its market (escrowed out
     -- of its stock), so the sale is taken back first, as `buyHull` does.
-    local function yardWithHull(role)
+    local function yardWithHull(role, buyer)
         local hullId = HullClasses:itemOf(role)
         local Marketplace = EconomySystems.Marketplace
-        for _, station in ipairs(spawner.stations) do
-            local yard = station.entity
-            local inventory = station.kind == "Shipyard" and Registry:hasEntity(yard) and yard:get(Economy.Inventory)
+        for _, yard in ipairs(yardsFor(role, buyer)) do
+            local inventory = yard:get(Economy.Inventory)
             if inventory then
                 for _, order in ipairs(Marketplace:getOrdersOf(yard, yard)) do
                     if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
@@ -366,12 +424,19 @@ function SpawnerSystem:offerShipyard()
         return nil
     end
     require("Modules.Projects.Managers.ProjectMethods").setShipyard({
-        -- The hull a ship of the kind takes, built and on hand at a shipyard now.
-        ready = function(role) return yardWithHull(role) ~= nil end,
-        -- A shipyard and what the hull of a ship of the kind takes there (its class's drydock inputs),
+        -- What an owner can spend on a ship (`shipMoneyOf`), and what it keeps back.
+        spendable = function(ownerId)
+            local owner = Registry:getEntityById(ownerId)
+            if not owner then return 0, 0 end
+            local money = spawner:shipMoneyOf(owner)
+            return money, AccountManager:balanceOf(owner) - money
+        end,
+        -- The hull a ship of the kind takes, built and on hand at a shipyard that sells it to the owner now.
+        ready = function(role, ownerId) return yardWithHull(role, Registry:alive(ownerId)) ~= nil end,
+        -- A shipyard that sells the owner the kind and what its hull takes there (its class's drydock inputs),
         -- for supplying the parts.
-        parts = function(role)
-            local yard, recipe = anyYard(), HullClasses:recipeOf(role)
+        parts = function(role, ownerId)
+            local yard, recipe = yardsFor(role, Registry:alive(ownerId))[1], HullClasses:recipeOf(role)
             if not yard or not recipe then return nil end
             local parts = {}
             for _, input in ipairs(recipe.inputs) do
@@ -425,11 +490,17 @@ function SpawnerSystem:offerShipyard()
                     data.design, data.partsPrice = ShipPrices.designFor(leader, ShipKinds[role], market)
                 end
                 local price = hullPrice + data.partsPrice
-                if data.escrow < price then ProjectManager:fund(project, price - data.escrow) end
+                if data.escrow < price then
+                    local short = price - data.escrow
+                    if leader and not data.target.homeGroup then
+                        short = math.min(short, spawner:shipMoneyOf(leader))
+                    end
+                    ProjectManager:fund(project, short)
+                end
                 return data.escrow >= price and price
             end
             if spawner:hasShipyard() then
-                local yard, inventory = yardWithHull(role)
+                local yard, inventory = yardWithHull(role, leader)
                 if not yard then return false end
                 -- An owner with no faction home (the player) gets its ship beside the shipyard.
                 home = home or yard
@@ -439,6 +510,12 @@ function SpawnerSystem:offerShipyard()
                 paid = ProjectManager:pay(project, yard, price, "ships")
                 InventoryManager:remove(inventory, hullId, 1)
             else
+                -- From afar, but not to an enemy of the realm that holds the system.
+                local holder = require("Modules.Factions.Managers.TerritoryManager"):systemGovernor()
+                if not require("Modules.Factions.Managers.Reputation"):isPlayers(leader)
+                    and ShipTrust.short(leader, role, holder) then
+                    return false
+                end
                 -- With no shipyard, a ship for an owner with no faction home comes by the first station.
                 home = home or (spawner.stations[1] and spawner.stations[1].entity)
                 if not home or not Registry:hasEntity(home) then return false end
@@ -498,6 +575,7 @@ function SpawnerSystem:clear()
             Registry:destroyEntity(rock)
         end
     end
+    for _, field in ipairs(self.denseFields) do DenseFields.remove(field.entity, self.world) end
     for _, faction in ipairs(self.factions) do
         for _, entity in ipairs({ faction.leader, faction.entity }) do
             if Registry:hasEntity(entity) then Registry:destroyEntity(entity) end
@@ -566,8 +644,10 @@ function SpawnerSystem:spawnStation(spec)
     local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
     local seed = spec.seed or self.rng:get31()
     local handle = self:buildStationHull(spec, seed)
-    local name = spec.name or self:nextName(definition.name)
+    local numbered = spec.name or self:nextName(definition.name)
+    local name = spec.name or SpawnNames.station(self, numbered, definition.name, spec.owner)
     EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
+    SpawnNames.give(handle.root, numbered, name)
     if spec.owner then handle.root:add(Economy.Ownership(spec.owner.id)) end
     self:commissionStation({ entity = handle.root, handle = handle, name = name, kind = spec.kind }, spec)
     self:announce(handle.root, name, "station")
@@ -671,7 +751,8 @@ end
 ---@return Entity
 function SpawnerSystem:spawnSite(spec, handle)
     local definition = StationEconomies[spec.kind]
-    local root, name = handle.root, self:nextName(definition.name)
+    local root = handle.root
+    local name = SpawnNames.station(self, self:nextName(definition.name), definition.name, spec.owner)
     root:get(NameComponent):setName(name .. " (under construction)")
     local health = root:get(CoreComponents.Health)
     if health then
@@ -816,7 +897,7 @@ function SpawnerSystem:defendStation(handle, spec)
     -- A base's turrets are a station's of its kind, however large its rock.
     local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, spec.seed), "starSystem")
     local hull = { scale = spec.radius, generation = HullStyles.stationGenerationOf(spec.style, spec.kind),
-        turretRadius = turretRadius }
+        turretRadius = turretRadius, leastPad = handle.base and AsteroidBaseGenerator.leastPad(handle.base.sockets) }
     local battery = self:armStation(handle, spec.seed, hull, spec.name, FactionManager:teamOf(spec.owner))
     FrameScheduler:checkpoint()
     -- A base's guns fire past its rock as well as its kit.
@@ -863,12 +944,14 @@ function SpawnerSystem:addOreField(spec, item, seed, rocks)
     local field, c = #self.fields + 1, spec.centre
     self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
-        regrowPerSecond = spec.regrowPerSecond, seed = seed, name = spec.name, legend = spec.legend }
+        regrowPerSecond = spec.regrowPerSecond, seed = seed, name = spec.name, legend = spec.legend,
+        keepOut = spec.keepOut, lane = spec.lane }
     for i, rock in ipairs(rocks) do SaveKeys.assign(rock, string.format("ore:%d:%d", field, i)) end
 end
 
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
 ---@param spec { centre: Position, halfExtent: number, count: integer, minRadius: number, maxRadius: number, gap: number, quantity: integer, regrowPerSecond: number|nil, item: ItemDefinition|nil, seed: integer|nil }
+---Its `keepOut` and `lane` keep its middle and a way out from it free (`OreField.layOut`).
 ---The spec's `name` and `legend`, those of a field named for the history's (`NamedPlaces`), are kept.
 ---@return Entity[] rocks
 function SpawnerSystem:spawnOreField(spec)
@@ -877,7 +960,7 @@ function SpawnerSystem:spawnOreField(spec)
     local item = spec.item or Items.RawMaterials.IronOre
     local rocks = OreField.build(self.world, RNG.Create(seed), {
         centre = spec.centre, halfExtent = spec.halfExtent, count = spec.count,
-        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap,
+        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, keepOut = spec.keepOut, lane = spec.lane,
         item = item, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
     })
     self:addOreField(spec, item, seed, rocks)
@@ -886,6 +969,17 @@ function SpawnerSystem:spawnOreField(spec)
         self:announce(rock, nil, "rock")
     end
     return rocks
+end
+
+---A dense field of rocks (`DenseFields`), which yield nothing. Its spec is saved with the game.
+---@param spec DenseFieldSpec
+---@return Entity
+function SpawnerSystem:spawnDenseField(spec)
+    assert(self.world, "SpawnerSystem:spawnDenseField: no scene attached")
+    local entity = DenseFields.create(spec)
+    self.denseFields[#self.denseFields + 1] = { spec = spec, entity = entity }
+    self:announce(entity, nil, "denseField")
+    return entity
 end
 
 ---The hull config of a ship of `kind` built for `spec.owner` (and placed at `spec.position`): its hull
@@ -941,6 +1035,19 @@ function SpawnerSystem.scaleOf(config, seed)
         end
     end
     return Config.game.shipHulls.scale[config.hull or Enums.ShipHulls.Solo]
+end
+
+---Gives a ship what its kind has beyond its built hull and its loadout: hull strength and drive strength.
+---@param ship Entity
+---@param kind ShipKindDefinition
+function SpawnerSystem:equip(ship, kind)
+    local health = kind.hullHealth and ship:get(CoreComponents.Health)
+    if health then
+        health:setMaxHealth(kind.hullHealth)
+        health:setCurrentHealth(kind.hullHealth)
+    end
+    local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
+    if drive then drive:setStrength(kind.driveStrength) end
 end
 
 ---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style) and
@@ -1023,7 +1130,8 @@ end
 ---to hold where it is (`AgentCommands`).
 ---@param spec { kind: string, position: Position, name: string|nil, owner: Entity|nil, seed: integer|nil,
 ---credits: number|nil, economy: boolean|nil, projectId: integer|nil, awaitsOrders: boolean|nil,
----lead: boolean|nil }
+---lead: boolean|nil, title: string|nil }
+---`title`: what a ship without a `name` is called with its word or number, its kind's name by default
 ---@return Entity ship
 function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
@@ -1032,14 +1140,17 @@ function SpawnerSystem:spawnAgent(spec)
     local entry = kind.armed and spec.lead ~= false and not spec.name and spec.owner
         and self:factionEntryOf(spec.owner)
     local famous = entry and entry.history and require("Modules.History").Flagships:nameFor(entry.history)
-    local name = spec.name or (famous and famous.name) or self:nextName(kind.name)
+    local given, title = spec.name or (famous and famous.name), spec.title or kind.name
+    local numbered = given or self:nextName(title)
+    -- Warships, that fly in groups, go by their number.
+    local name = (given or kind.armed) and numbered or SpawnNames.ship(self, numbered, title, spec.owner)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
     FrameScheduler:checkpoint()
     local ship = handle.root
     if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
     ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
-    ship:get(NameComponent):setName(name)
+    SpawnNames.give(ship, numbered, name)
     if famous then ship:add(require("Modules.History.Components").NamedFor(famous.id)) end
     local owner = spec.owner
     if owner then
@@ -1060,13 +1171,8 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.Doctrine(kind.doctrine))
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
-    local health = kind.hullHealth and ship:get(CoreComponents.Health)
-    if health then
-        health:setMaxHealth(kind.hullHealth)
-        health:setCurrentHealth(kind.hullHealth)
-    end
-    local drive = kind.driveStrength and ship:get(ConstructComponents.TravelDrive)
-    if drive then drive:setStrength(kind.driveStrength) end
+    self:equip(ship, kind)
+    if kind.wormholeDrive then ship:add(Travel.WormholeDrive(kind.wormholeDrive == "slow")) end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
     -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
@@ -1315,32 +1421,44 @@ function SpawnerSystem:vacateStation(entity)
     end
 end
 
----Ends a ship's jobs and destroys it, leaving its wreck (with its cargo) drifting on as it moved.
+---Tells of a ship's loss once: who destroyed it gets the credit, and what it was is written down (`LossRecords`).
 ---@param ship SpawnedShip
-function SpawnerSystem:removeShip(ship)
+---@param killerId integer|nil Whose attack it was; the one its crew was last hit by, by default
+---@return table record
+function SpawnerSystem:tellLoss(ship, killerId)
     local entity = ship.entity
-    require("Modules.Presence").DormantShips:wake(entity)
-    Log.Debug("[Spawner] %s was destroyed", ship.name)
     local CrewSystem = require("Modules.People.Systems.CrewSystem")
+    if killerId then CrewSystem.lastAttacker[entity.id] = killerId end
     -- Read before the kill is credited (which forgets the attacker) and the job ended.
     local record = LossRecords.of(entity, ship.name, ship.kind, CrewSystem.lastAttacker[entity.id])
     CrewSystem:creditKill(entity)
+    WorldEvents:report("ShipLost", { ship = entity, record = record })
+    return record
+end
+
+---Leaves the wreck of a destroyed ship, with its cargo, where it is and drifting on as it moved. The ship itself
+---stays, to be taken out next (`ShipRemoval`).
+---@param ship SpawnedShip
+---@param record table Of its loss (`tellLoss`): the wreck's log
+function SpawnerSystem:leaveWreck(ship, record)
+    local entity = ship.entity
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
-    local cargo = {}
-    local inventory = entity:get(Economy.Inventory)
-    for itemId in pairs(inventory and inventory:getInventory() or {}) do
-        local quantity = InventoryManager:count(inventory, itemId)
-        if quantity > 0 then cargo[itemId] = quantity end
-    end
-    -- The loss is told before its wreck is made, the order they happen in.
-    WorldEvents:report("ShipLost", { ship = entity, record = record })
     local burning = entity:get(Salvage.Burning)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
         burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
-        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
+        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = record.cargo,
         field = DestructionSystem:takeField(entity), record = record })
+end
+
+---Ends a ship's jobs and destroys it, leaving its wreck. The loss is told before the wreck is made, the order they
+---happen in.
+---@param ship SpawnedShip
+function SpawnerSystem:removeShip(ship)
+    require("Modules.Presence").DormantShips:wake(ship.entity)
+    Log.Debug("[Spawner] %s was destroyed", ship.name)
+    self:leaveWreck(ship, self:tellLoss(ship))
     ShipRemoval.takeOut(self, ship)
 end
 
@@ -1418,16 +1536,19 @@ function SpawnerSystem:makeAhead(make)
     end)
 end
 
----Starts making the hulls of a layout's stations.
+---Starts making the hulls of a layout's stations, but those in a rock (`dense`), which have none.
 ---@param layout table `EconomyLayoutComponent`'s
-function SpawnerSystem:makeStationsAhead(layout)
+---@param dense DensePlan|nil
+function SpawnerSystem:makeStationsAhead(layout, dense)
     local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
-    for _, plan in ipairs(layout.factions) do
+    for i, plan in ipairs(layout.factions) do
         -- (The seeds `populate` gives them.)
         local rng, style = RNG.Create(plan.seed), HullStyles.forFactionType(plan.type)
-        for _, place in ipairs(plan.stations) do
+        for n, place in ipairs(plan.stations) do
             local seed, generation = rng:get31(), HullStyles.stationGenerationOf(style, place.kind)
-            self:makeAhead(function() return StationGenerator:prepare(seed, generation) end)
+            if not (dense and DensePlaces.baseType(dense, i, n)) then
+                self:makeAhead(function() return StationGenerator:prepare(seed, generation) end)
+            end
         end
     end
 end
@@ -1479,7 +1600,11 @@ function SpawnerSystem:populate(planets, density)
 
     -- The hulls made ahead, until what they are for stands.
     self.layoutHulls = {}
-    self:makeStationsAhead(layout)
+    -- What of it sits in rocks, in a world whose rules have that (`GenConfig.spaceVersion`).
+    local densePlan = (GameState.gen.spaceVersion or 0) >= 1 and DensePlaces.plan(layout, #planets) or nil
+    self:makeStationsAhead(layout, densePlan)
+    local dense = densePlan and require("Modules.Spawning.Managers.DenseScene")(self, layout, densePlan, planets,
+        function(place) return positionOf(planets, place) end)
     local planned = {}
     -- Who governs what (`TerritoryManager`): the system's governor, and per planet each planned
     -- faction's stations there.
@@ -1525,12 +1650,15 @@ function SpawnerSystem:populate(planets, density)
                 place = DeepClone(place)
                 place.planet = ColonyPorts.planetForWorld(planets, place.colony.world)
             end
-            local planet = planets[math.min(place.planet, #planets)]
+            local inRock = dense and dense:stationAt(i, n)
+            local planet = planets[math.min(inRock and inRock.planet or place.planet, #planets)]
             if port then place = ColonyPorts.portPlace(place, planet) end
-            local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
+            local station = self:spawnStation({ kind = place.kind, base = inRock and inRock.base,
+                position = inRock and inRock.position or positionOf(planets, place),
                 owner = leader, seed = seeds[n], recipes = plan.recipes, size = place.size,
                 name = place.name or (port and ColonyPorts:portName(planet)) or nil, legend = place.legend })
             stations[#stations + 1] = station
+            if inRock then dense:built(i, n, station) end
             if station and port and planet then ColonyPorts:link(station, planet) end
             if station and port and place.colony then ColonyPorts:settle(station, place.colony) end
             if station and planet then
@@ -1603,22 +1731,29 @@ function SpawnerSystem:populate(planets, density)
             FactionManager:setRelation(a, b, r.disposition)
         end
     end
-    for _, field in ipairs(layout.oreFields) do
-        self:spawnOreField({
+    for k, field in ipairs(layout.oreFields) do
+        local spec = {
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
             minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
             seed = field.seed,
-        })
+        }
+        if dense then dense:layOre(k, spec) end
+        self:spawnOreField(spec)
         FrameScheduler:checkpoint()
+        if dense then dense:roundOre(k, spec) end
     end
     if layout.marauders then
         local plan = layout.marauders
         local _, boss = self:spawnFaction({ type = Enums.FactionType.Marauders, credits = 20000 })
         local den = positionOf(planets, plan.place)
         -- Their den, a black market by their gathering place, where they sell their loot.
-        -- Its seed is the boss's id, so the den takes nothing from the plan's draws after it.
+        -- Its seed is the boss's id, so the den takes nothing from the plan's draws after it; one in a rock has
+        -- its plan's, so its rock is the same on every visit.
         local above = ScaleConfig:toGameUnits(5e3, "starSystem")
-        self:spawnStation({ kind = "Den", owner = boss, seed = boss.id, position = Position(den.x, den.y + above, den.z) })
+        local denSeed = densePlan and densePlan.marauderDen
+        local station = self:spawnStation({ kind = "Den", owner = boss, seed = denSeed or boss.id,
+            base = denSeed and { type = "den" }, position = Position(den.x, den.y + above, den.z) })
+        if denSeed then dense:roundDen(station) end
         local spread = ScaleConfig:toGameUnits(20e3, "starSystem")
         for i = 1, scaled(plan.pirates, density) do
             local angle = i * 2 * math.pi / plan.pirates
@@ -1627,6 +1762,7 @@ function SpawnerSystem:populate(planets, density)
             FrameScheduler:checkpoint()
         end
     end
+    if dense then dense:buildPlaces() end
     -- Independents start by the stations in turn.
     local index = 0
     for _, independent in ipairs(layout.independents or {}) do
@@ -1658,8 +1794,9 @@ local DEMAND_WORK = { "trade", "mining" }
 ---no shipyard has one, or the leader can't pay for it.
 ---@param leader Entity
 ---@param kind string|nil A `ShipKindDefs` key (a solo hull's kind when nil)
+---@param most number|nil What the leader spends on it at most
 ---@return number|nil price
-function SpawnerSystem:buyHull(leader, kind)
+function SpawnerSystem:buyHull(leader, kind, most)
     local Marketplace = EconomySystems.Marketplace
     local hullId = HullClasses:itemOf(kind)
     for _, station in ipairs(self.stations) do
@@ -1671,7 +1808,8 @@ function SpawnerSystem:buyHull(leader, kind)
             local inventory = yard:get(Economy.Inventory)
             if inventory and InventoryManager:count(inventory, hullId) >= 1 then
                 local price = Marketplace:getSuggestedAskPrice(yard, hullId)
-                if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
+                local from, to = AccountManager:accountOf(leader), AccountManager:accountOf(yard)
+                if price <= (most or price) and AccountManager:transfer(from, to, price, "ships") then
                     InventoryManager:remove(inventory, hullId, 1)
                     return price
                 end
@@ -1855,6 +1993,27 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
     ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
 end
 
+---Each faction's ships by kind, by the faction's id, without its home fleet (the realm pays for that one, wherever
+---it is: `CivHomeFleetProcess`).
+---@return table<integer, table<string, integer>>
+function SpawnerSystem:countFleets()
+    local fleets = {}
+    for _, ship in ipairs(self.agents) do
+        local entity = ship.entity
+        local faction = Registry:hasEntity(entity) and not entity:get(Factions.HomeFleet)
+            and FactionManager:factionOf(entity)
+        if faction then
+            local fleet = fleets[faction.id]
+            if not fleet then
+                fleet = {}
+                fleets[faction.id] = fleet
+            end
+            fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
+        end
+    end
+    return fleets
+end
+
 ---Buys ships for the factions the spawner made, where there is work for them: for the unfilled work of
 ---the job board (trade, mining) furthest over its `fleetDemand`, a ship of the kind it calls for, of the
 ---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
@@ -1876,19 +2035,13 @@ function SpawnerSystem:upkeepFleets()
     local demand = {}
     for _, work in ipairs(DEMAND_WORK) do demand[work] = board:unfilledValue(work, claimed) end
 
-    local yards = self:hasShipyard()
+    local yards, fleets = self:hasShipyard(), self:countFleets()
     for _, entry in ipairs(self.factions) do
         -- A visiting faction (a war front's attacker) keeps no fleet in a system it holds nothing of.
         if entry.visiting then goto continue end
-        local fleet = {}
-        for _, ship in ipairs(self.agents) do
-            -- (The realm pays for its home fleet, wherever it is: `CivHomeFleetProcess`.)
-            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity
-                and not ship.entity:get(Factions.HomeFleet) then
-                fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
-            end
-        end
+        local fleet = fleets[entry.entity.id] or {}
         local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
+        if not marauders then self:paySurplus(entry) end
         local work = nil
         if not marauders then
             -- The armed fleet's upkeep for the interval (each kind's `upkeep` in fighters'), as far as
@@ -1992,8 +2145,9 @@ function SpawnerSystem:upkeepFleets()
                 tried = true
                 local hulls = HullClasses:weightOf(choice)
                 if not marauders and yards and self:hullInStock(choice) then
-                    paid = self:buyHull(entry.leader, choice)
+                    paid = self:buyHull(entry.leader, choice, marauders and math.huge or self:shipMoneyOf(entry.leader))
                 elseif not (yards and choice ~= light)
+                    and (marauders or self.shipCost * hulls <= self:shipMoneyOf(entry.leader))
                     and AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
                     paid = self.shipCost * hulls
                     if stats and yards then stats.imported = stats.imported + 1 end

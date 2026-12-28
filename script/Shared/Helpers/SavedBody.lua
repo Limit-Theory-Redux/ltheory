@@ -43,7 +43,7 @@ end
 ---@return Position
 function SavedBody.position(state)
     local p = state and state.pos or { 0, 0, 0 }
-    return Position(p[1], p[2], p[3])
+    return (Position(p[1], p[2], p[3]))
 end
 
 ---Puts a rebuilt body where the saved one was, turned and moving as it was.

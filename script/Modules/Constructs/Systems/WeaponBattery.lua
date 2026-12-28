@@ -24,14 +24,15 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local CombatPower = require("Shared.Combat.CombatPower")
 local LightGuns = require("Shared.Combat.LightGuns")
+local MuzzleLights = require("Shared.Helpers.MuzzleLights")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local Rendering = require("Modules.Rendering.Components")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local clearTable = require("table.clear")
 
--- Values a call works with and nobody keeps.
-local scratchPos, scratchRot, scratchLocal, scratchOffset = Position(), Quat(), Vec3f(), Vec3f()
-local scratchBase, scratchAim, scratchTurned = Quat(), Quat(), Quat()
+-- A position a call works with and nobody keeps.
+local scratchPos = Position()
 
 -- Ships at least this big (bounding radius, metres) test their own hull in their batteries' line of
 -- sight; smaller ones leave it out and rely on their turrets' arcs.
@@ -431,32 +432,6 @@ function WeaponBattery:assignTargets()
     self.control:setTriggerHeld(self.manualTrigger and focus ~= nil)
 end
 
----Move the turret bodies with the ship (they are kept out of the physics
----world, so nothing else does), each still aimed where its tracking last
----turned it (its component's yaw and pitch): every frame, while its aim is
----turned only on the battery's turns.
-function WeaponBattery:syncTurretTransforms()
-    local ship = self.shipBodyComponent:getRigidBody()
-    local shipRotation = ship:getRot(scratchRot)
-    local scale = ship:getScale()
-    local at, base = scratchPos, scratchLocal
-    for _, turret in ipairs(self.turrets) do
-        -- Its place on the hull in the world (as `RigidBodyComponent:toWorldScaled`).
-        local place = turret.bodyLocalPosition or turret.localPosition
-        base.x, base.y, base.z = scale * place.x, scale * place.y, scale * place.z
-        local offset = shipRotation:mulV(base, scratchOffset)
-        ship:getPos(at)
-        at.x, at.y, at.z = at.x + offset.x, at.y + offset.y, at.z + offset.z
-        turret.body:setPos(at)
-        local rotation = shipRotation:mul(turret.localRotation, scratchBase)
-        local aim = turret.component
-        if aim and (aim.yaw ~= 0 or aim.pitch ~= 0) then
-            rotation = rotation:mul(Quat.FromEuler(aim.yaw, aim.pitch, 0, scratchAim), scratchTurned)
-        end
-        turret.body:setRot(rotation)
-    end
-end
-
 ---The contact a mount engages, else the battery's focus.
 ---@return Entity|nil entity, RigidBody|nil body
 function WeaponBattery:getMountTarget(mountId)
@@ -523,6 +498,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         beam.sourceShip = self.ship
     end
     table.insert(self.beams, beam)
+    CombatEvents:shot(self.ship, weapon)
 end
 
 ---WeaponSystem callback: a projectile weapon fired.
@@ -557,6 +533,7 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     if self.manualAim and projectile.guidance and not (self.manualAim.lock and self.manualAim.lock.locked) then
         targetEntity, targetBody = nil, nil
     end
+    CombatEvents:shot(self.ship, weapon, sourcePosition)
     -- A shot is no entity: the shot field flies it, the renderer draws it from its record.
     local record = ProjectileSystem:newShot({
         source = mount.entity,
@@ -662,6 +639,7 @@ function WeaponBattery:destroy()
         end
     end
     self.lightEffects = {}
+    MuzzleLights:release(self)
     WeaponSystem:releaseStateCapacitorReservation(self)
     self.control:setTriggerHeld(false)
     self.targetCandidates = {}

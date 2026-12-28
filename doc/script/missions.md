@@ -53,16 +53,23 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `Docked`, `Undocked` | `ship`, `station` | `DockingSystem` phase changes |
 | `DockRequested` | `ship`, `station`, `waits` (no port is free yet) | `DockingSystem:requestDock` |
 | `Retreating` | `ship`, `from` (whom it fought) | `CombatTacticsSystem` |
-| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`) | `RaidSystem` |
+| `RaidBegun`, `RaidEnded` | `ship`, the raider (`by`, `raider`), `outcome` and who saved it (`by`), what was taken (`cargo`, or `credits`) | `RaidSystem` |
+| `ShipSaved` | `ship`, `by`: who drove its attacker off | `RaidSystem:thank` |
+| `StationRaidEnded` | `station`, `outcome`, `by`, `units`, `worth`, what was taken (`cargo`) | `StationRaidSystem` |
 | `HelpCalled` | `ship` (unarmed, now under attack), `by` | `SelfDefenceSystem` |
 | `Surrendered` | `ship`, `by` (to whom), `what` ("cargo", "credits", "ship") | `SurrenderSystem:giveUp` |
 | `Captured` | `ship`, `by` (the ship that took it over) | `SurrenderSystem:capture` |
 | `Traded` | `buyer`, `seller`, `item`, `units`, `price` | `MarketplaceSystem:onSettle` |
+| `ShortageBegan`, `ShortageEnded` | `station`, `item`, how full its store is (`fill`) and why, if known (`cause`); how long it was (`lasted`) | `ShortageSystem` ([economy](economy.md)) |
+| `ConvoyEnded` | `faction`, `home`, `away`, `outcome` ("home", "lost", "broken"), `traded`, `cargo`, `lost`, `killer`, `raiders` | `ConvoySystem:ended` |
+| `FarShipLost` | `name`, `system` (a ship of the player's lost elsewhere) | `FarAssets:risk` |
 | `ContractTaken`, `ContractEnded` | `ship`, `project`, `kind`, `why` | `PlayerContracts` |
 | `ProjectEnded` | `project`, `status` | `ProjectManager:finish` |
 | `PhotoTaken` | `mission`, `score` (0 to 1), `path` | `PhotoMissions.judgeShot`, when a picture passes a commission |
 | `ZoneEntered`, `ZoneLeft` | `ship`, `zone` | `NavZoneSystem` |
 | `MissionEnded` | `mission`, `missionKind`, `outcome`, `tracked` | `MissionSystem:finish` |
+| `PlayerDied` | `name`, `ship`, `by` (the attacker, if any) | `Succession`, once the ship's death is over |
+| `PlayerWentOn` | `as` ("captain", "heir", "free", "newcomer"), `name`, `ship` | `Succession`, when the player sits in the next ship |
 | `PlayerUsed` | `action` (a tutorial's key or screen; `mined` once the laser took ore) | the input and screen code |
 
 Each kind is a row in `WorldEventKinds` with the fields its payload has, so a listener and a test
@@ -96,7 +103,7 @@ has, each a typed getter with a cost (cheap tests run first):
 
 | Kind | Properties |
 |---|---|
-| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer`, `pirate`, `intact`, `inWait`, `hostilesNear(range)` |
+| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer`, `pirate`, `intact`, `inWait`, `waitLeftS`, `hostilesNear(range)` |
 | `station` | `position`, `name`, `faction`, `realm`, `kind`, `threat`, `funds`, `hostileToPlayer`, `buys(item)`, `buysHeld`, `sells(item)` |
 | `wreck` | `position`, `name`, `cargo`, `cargoValue`, `cargoTop`, `hasLog`, and from its log `shipName`, `victimFaction`, `killer`, `killerName`, `killerFaction`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `lostCargo`, `carried`, `carriedTop`, `age` |
 | `field` | `position`, `item`, `rocks`, `wanted` |
@@ -219,6 +226,7 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Deliver` | sold an item at a role, out of the ship docked there or the player's warehouse there | the role |
 | `Destroy` | a role is gone or taken over, the player's hit last or their fleet's capture; with `within`, a role farther off than that takes the mission back to the step before | the role |
 | `Escort` | a role arrives, or a time on post passes, the player near it | the role |
+| `Stand` | the player was within a distance of a role for a time in all; farther off than `leave` takes the mission back to the step before. A role that is lost ends it as the step says (`lost`) | the role |
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
 | `Use` | the player used an action or opened a screen (tutorials) | the HUD element |
@@ -228,6 +236,9 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
 | `Photograph` | a picture passed the commission ([photo commissions](#photo-commissions)) | the body or station, or the nearest storm that can be pictured |
 | `HandIn` | docked at a role with the picture, which pays it | the role |
+| `Witness` | the player watched a front's battle for a while, or shot down a ship of either side; out of its system it takes the mission back to the step before | the battle, else what the attacker is after |
+| `Afford` | the player has the credits a way on takes, and what else it asks for | where it is to be had |
+| `Go` | the player has gone it | the same |
 | `Arrive` | the player is in a system of the galaxy (`system`, its id; `name` for the line) | the gate the player's journey there would start with; where every way they know is closed, nothing, and the line says so |
 
 A bounty's `Reach` step is the one exception to its line above: with `endsOnCapture`, its target
@@ -249,6 +260,8 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 | `Guide` | what shows that one of its missions was done | the first missions of a new game, one at a time |
 | `Tutorials` | `Docked`, `Examined`, `ContractTaken` (the first of each) | the tutorial for what the player just met |
 | `Discoveries` | `Discovered` | charting the system (the first find), a signal to investigate, a body to survey, a place told by a find, a distress call to answer |
+| `Front` | `BattleBegun`, `Docked`, `MissionEnded`, `PlayerUsed` | the way to a war front, once the guided start's fight is done |
+| `Ways` | nothing: the guided start's end | the ways on |
 | `Trails` | `Examined` | a war's trail, when it goes on in another system |
 
 Each source keeps the keys it has offered (saved), so a wreck gives its lead once: its key is its log's
@@ -317,6 +330,21 @@ their outcome.
    nothing to find, a place examined already or settled in again is dropped, and one with no open way waits
    until there is one. Leaving the system before the survey puts the arrival back.
 10. **The guided start** (`GuideMissions`). The first missions of a new game, [below](#the-guided-start).
+11. **Orders** (`CommissionMissions`). What the admiral of the realm the player serves wants of them
+    ([careers](careers.md#the-player)): fly to a place or an enemy, and stand there `guardS`, or until the enemy is
+    gone. One kind for each plan of an admiral. Dropping one is refusing the order; `PlayerCommission` gives and
+    lifts them. They pay what the realm pays its captains.
+12. **The front** (`FrontMissions`). Once the guided start's fight is done, the way to the nearest war front of the
+    history (`Fronts`), in the system or at most two gates away with an open way there, once in a game. A dockmaster
+    tells of it by radio. The mission is done after a minute of watching the battle from within 25 km, by shooting
+    down a ship of either side, or after ten minutes at a front where nobody fights. Its text says what each choice
+    brings, by the law of either side: watching costs nothing, shooting at one lowers the standing with it and has it
+    hunt the player, and each ship destroyed counts with its enemies as trust. No battle is made for it; without a war
+    near by it isn't offered, and it closes with the war.
+13. **The ways on** (`WayMissions`). As the guided start hands the player on, a second ship, the service of a realm and
+    a station of the player's own are offered side by side, each once. Its first step (`Afford`) says what it costs
+    here and now and what the player has, or what the realm still asks for; the second (`Go`) where to do it. One
+    the player has gone already isn't offered, nor one the system has no place for.
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -355,6 +383,9 @@ pirate or a field for it.
 
 Selling anything at any station does for **Bring it in**, wherever the ore was meant to go.
 
+A dockmaster tells the player by radio what each mission is for ([radio](radio.md#dockmasters)), and thanks them for
+the first ore sold.
+
 **Nothing is forced.** The player may fly off, and the missions wait. One is done when its steps are, when the
 player skips it, or when they did what it teaches on their own (they docked, they mined); a done one is not
 given. One whose things the system lacks is passed over. SKIP on the Missions panel drops one, END GUIDE all
@@ -364,14 +395,14 @@ of them. Settings > Interface > Tutorials off takes the guide back, on again giv
 docking hands no tutorial. What answers something the player did still comes: a wreck's lead, a trail, a
 contract taken or tracked, a call answered.
 
-**It ends in the game.** The best paid contract on the board that asks for no fight is tracked
+**It ends in the game.** Three ways on are offered side by side (`WayMissions.offer`). The best paid contract on the board that asks for no fight is tracked
 (`ContractMissions.trackBest`). Without one, it is the nearest signal the player has heard.
 
 **The fight can come later** (`waits`). Without a pirate that lies in wait alone, the guide hands the player
 on all the same and leads no more. It looks again whenever the player docks, uses one of the ship's systems or
 ends a mission, and offers the fight beside their other missions once there is a pirate for it.
 
-What it remembers (`begun`, `handedOn`, `ended`, `done:<kind>`) are keys its source has offered, so it is
+What it remembers (`begun`, `handedOn`, `ended`, `done:<kind>`, `told:<kind>`) are keys its source has offered, so it is
 saved with them. A save without them has no guide.
 
 ## Photo commissions
@@ -469,6 +500,7 @@ through `MissionHud`, which knows nothing of how it is drawn.
 - `Missions/GuideTest`: the guided start of a new game played through, saved and loaded on the way; the
   old laser found, fitted and taken off; a pirate lost to another ship, a skipped mission, one done early, the Tutorials setting, END GUIDE, and a
   save without a guide.
+- `Missions/FirstHourTest`: names in a people's tongue, a dockmaster's name and reasons, their lines (no scene).
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.

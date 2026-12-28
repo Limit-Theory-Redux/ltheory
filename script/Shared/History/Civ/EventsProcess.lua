@@ -1,3 +1,6 @@
+local Ways = require("Shared.History.Ways")
+local Why = require("Shared.History.Reasons").Why
+
 -- Design: doc/script/history.md
 
 ---The civilization model's turning points (`CivModel`): a faction reaches a new era when its research
@@ -113,7 +116,7 @@ function CivEventsProcess:secede(model, faction, systems)
     if not far then return end
     far.secededAt = model.year
     local taken = { far }
-    for _, id in ipairs(far.links) do
+    for _, id in ipairs(Ways.from(far)) do
         local n = model.systems[id]
         if n.owner == faction.id and not n.capital then taken[#taken + 1] = n end
     end
@@ -131,8 +134,17 @@ function CivEventsProcess:secede(model, faction, systems)
     model:changed()
     far.capital = true
     model:setCradle(rebel, far)
+    -- Under a cautious or a just ruler it may stay on as a vassal: what a lasting empire is made of.
+    local ruler = faction.ruler and model.figures[faction.ruler]
+    local stays = not Ways.isOpen(model) and (model:hasTrait(ruler, "cautious") or model:hasTrait(ruler, "just"))
+        and model:draw(rebel) < Ways.rules(model).vassalChance
+    if stays then
+        model:pledge(rebel, faction, 0.5 + 0.3 * model:draw(rebel))
+        model:relation(faction.id, rebel.id).tension = 0
+    end
     rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = far.id,
-        figures = { rebel.ruler, faction.ruler }, magnitude = 1 + #taken, cause = faction.lastWar })
+        outcome = stays and "vassal" or nil, figures = { rebel.ruler, faction.ruler }, magnitude = 1 + #taken,
+        cause = faction.lastWar, why = Why.Far, whyOf = capital.id })
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
 end
 
@@ -152,7 +164,7 @@ function CivEventsProcess:branchAway(model, faction, held, years)
         local s, h = entry[1], entry[2]
         if s.owner ~= faction.id and h.stations >= self.branchStations and h.stations < total then
             local cutOff = true
-            for _, id in ipairs(s.links) do
+            for _, id in ipairs(Ways.from(s)) do
                 local n = model:holding(model.systems[id], faction.id)
                 if n and n.stations > 0 then cutOff = false break end
             end
@@ -194,7 +206,7 @@ function CivEventsProcess:branchAway(model, faction, held, years)
     if governorId then actors[3] = governorId end
     rebel.foundingEvent = model:record(model.Kind.Schism, { actors = actors, place = s.id,
         outcome = outcome, figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
-        cause = cause })
+        cause = cause, why = Why.CutOff })
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
 end
 

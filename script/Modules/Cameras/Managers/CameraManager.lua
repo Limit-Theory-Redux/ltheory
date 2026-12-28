@@ -130,6 +130,20 @@ function CameraManager:getViewRot()
     return self.activeCameraTransform:getRot()
 end
 
+local scratchForward = Vec3f()
+
+---Whether a sphere lies wholly behind the eye, where nothing of it can be seen: for what draws itself, which the
+---scene list doesn't cull.
+---@param dx number Its middle from the eye
+---@param dy number
+---@param dz number
+---@param reach number Its radius
+---@return boolean
+function CameraManager:isBehind(dx, dy, dz, reach)
+    local f = self:getViewRot():getForward(scratchForward)
+    return dx * f.x + dy * f.y + dz * f.z < -reach
+end
+
 ---Where a direction from the eye lands on the screen, as the scene is drawn
 ---(`getViewRot`, the field of view): normalized device coordinates (-1..1, y
 ---up) and how far along the view axis the direction points (its length times
@@ -342,7 +356,11 @@ end
 ---@return Position position Camera position
 function CameraManager:getEye()
     if not self.activeCameraTransform then
-        Log.Error("CameraManager: No active camera set")
+        -- Systems run every frame, between two cameras too: the eye is the origin then, and nothing ends.
+        if not self.warnedNoEye then
+            self.warnedNoEye = true
+            Log.Warn("CameraManager: no active camera, the eye is taken to be at the origin")
+        end
         return Position.Identity()
     end
     return self.activeCameraTransform:getPos()

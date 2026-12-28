@@ -11,3 +11,10 @@ panic = "unwind"
 
 [term]
 color = "always"
+
+# LuaJIT on Apple Silicon unwinds the stack itself. Every trace it gives up recording and every Lua error is thrown, and
+# with the system's unwinder (LuaJIT's default there) macOS searches the library's whole unwind table for each, some
+# hundreds of times slower. LuaJIT's Makefile expands this in the compiler flags it reads from the environment; on every
+# other target it adds nothing (x64 needs the system's unwinder).
+[env]
+CCWARN = "-Wall $(if $(and $(filter Darwin,$(TARGET_SYS)),$(filter arm64,$(TARGET_LJARCH))),-DLUAJIT_UNWIND_INTERNAL)"

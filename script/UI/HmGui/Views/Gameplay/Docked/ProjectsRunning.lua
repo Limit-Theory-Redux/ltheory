@@ -66,7 +66,7 @@ end
 ---@return string
 local function groupOf(data)
     local info = PlayerOperations:kindInfo(data.kind)
-    return info and info.group or "industry"
+    return info and info.group or data.kind == "Commission" and "security" or "industry"
 end
 
 ---Whether a top-level project belongs in the preset and the kind filter.
@@ -197,7 +197,7 @@ local function drawColumnHeads()
         Style.text(title, 11, sorted and C.Cyan or (hover and C.Ink or C.Ink3), F.Medium)
         Gui:setAlignment(column.align or AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
-        if hover and Style.pressed() then
+        if hover and Style.clicked() then
             if state.sortKey == column.key then
                 if state.sortDesc then state.sortKey, state.sortDesc = nil, false else state.sortDesc = true end
             else
@@ -285,7 +285,7 @@ local function drawProjectLine(line)
     Style.cell(Style.thousands(data.escrow), 76, 12, C.Ink, F.Number, AlignHorizontal.Right)
     Style.cell(Style.thousands(data.spent), 76, 12, C.Ink2, F.Number, AlignHorizontal.Right)
     Gui:endContainer()
-    if hover and Style.pressed() then state.selected = project.id end
+    if hover and Style.clicked() then state.selected = project.id end
 end
 
 ---@param out table[]

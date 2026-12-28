@@ -24,16 +24,18 @@ function ShotField.Create() end
 ---@return integer
 function ShotField:add(x, y, z, vx, vy, vz, lifetime, source, sourceShip, target, proximity) end
 
--- Makes the shot at `slot` guided: it turns toward its target's place `lead` seconds ahead at
--- up to `turn_rate` radians a second, speeding up by `accel` up to `max_speed` (0: no limit),
--- for `fuel` seconds (negative: as long as it flies).
+-- Makes the shot at `slot` guided: it turns toward its target's place `lead` seconds ahead (or
+-- when it gets there, if that is sooner, but at least `least_lead`) at up to `turn_rate`
+-- radians a second, speeding up by `accel` up to `max_speed` (0: no limit), for `fuel` seconds
+-- (negative: as long as it flies).
 ---@param slot integer
 ---@param turnRate number
 ---@param accel number
 ---@param maxSpeed number
 ---@param lead number
+---@param leastLead number
 ---@param fuel number
-function ShotField:setGuidance(slot, turnRate, accel, maxSpeed, lead, fuel) end
+function ShotField:setGuidance(slot, turnRate, accel, maxSpeed, lead, leastLead, fuel) end
 
 -- Removes the shot at `slot`; its slot is reused, under the next generation.
 ---@param slot integer

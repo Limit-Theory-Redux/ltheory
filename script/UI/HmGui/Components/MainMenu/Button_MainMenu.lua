@@ -1,3 +1,5 @@
+local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+
 local Button = {}
 Button.__index = Button
 
@@ -109,10 +111,7 @@ function Button:new(args)
 
         local buttonClicked = isMouseOver and Input:mouse():isPressed(MouseControl.Left)
         if buttonClicked then
-            -- hardcoding the sound
-            if Config.audio.sounds.click then
-                Config.audio.sounds.click:play(1.0)
-            end
+            MenuStyle.playClick()
 
             self.state.callback()
         end

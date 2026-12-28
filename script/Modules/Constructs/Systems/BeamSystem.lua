@@ -9,6 +9,7 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local CombatEvents = require("Shared.Helpers.CombatEvents")
 local DamageChain = require("Shared.Helpers.DamageChain")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local SizeDamage = require("Shared.Combat.SizeDamage")
@@ -19,8 +20,6 @@ local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
 local clearTable = require("table.clear")
 
--- The least an impact flash is of its preset's size, however small the gun: its light still shows on the hull.
-local LEAST_IMPACT = 0.5
 local EMPTY = {}
 
 -- Values a call works with and nobody keeps.
@@ -28,6 +27,9 @@ local scratchSource, scratchCenter = Position(), Position()
 local scratchLocal, scratchTurned, scratchRot = Vec3f(), Vec3f(), Quat()
 -- The contacts a battery's beams destroyed in the step under way, and the same in order.
 local destroyedTargets, destroyedTargetOrder = {}, {}
+
+-- The shields' system, looked up at the first beam (not while the modules load).
+local ShieldSystem = nil
 
 ---A beam's own position by the name `key`, written to each step instead of making a new one.
 ---@param beam table The beam's record, or its component
@@ -187,7 +189,8 @@ local function getDamageDuration(component, duration)
 
     local beamEnds = component.remainingDuration <= duration + TICK_EPSILON
     if beamEnds and nextTick < tickInterval - TICK_EPSILON then
-        damageDuration = damageDuration + nextTick
+        -- The part of the tick that has passed.
+        damageDuration = damageDuration + (tickInterval - nextTick)
         nextTick = tickInterval
     end
 
@@ -346,6 +349,7 @@ end
 ---@param dt number
 function BeamSystem:update(state, dt)
     if #state.beams == 0 then return end
+    ShieldSystem = ShieldSystem or require("Modules.Constructs.Systems.ShieldSystem")
     clearTable(destroyedTargets)
     clearTable(destroyedTargetOrder)
     for index = #state.beams, 1, -1 do
@@ -411,7 +415,7 @@ function BeamSystem:update(state, dt)
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
         local onShield = nil
         if hitValidated and target then
-            onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
+            onShield = ShieldSystem:surface(target.id, sourcePosition,
                 hitPosition or baseTargetPoint or targetPoint, sourcePosition)
             if onShield then
                 hitPosition = onShield
@@ -530,13 +534,15 @@ end
 ---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
 ---@param gunScale number|nil The scale of the gun it leaves, which the flash follows too (`GunSize`)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage, gunScale)
+    CombatEvents:impact(targetId, position, shieldUp, damage, true)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then
         return
     end
+    local size = GunSize.hit(gunScale)
     -- A shield hit lights the target's shield bubble.
-    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage) end
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position, damage, size) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
@@ -555,7 +561,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         color = preset.color,
         intensity = preset.intensity,
         dim = share,
-        radius = preset.radius * math.max(LEAST_IMPACT, GunSize.glow(gunScale)),
+        radius = preset.radius * size,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,

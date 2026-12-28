@@ -121,7 +121,7 @@ function Needs.covets(model, faction, other, held)
     for _, entry in ipairs(held) do
         if entry[2].stations > 0 then
             look(entry[1])
-            for _, id in ipairs(entry[1].links) do look(model.systems[id]) end
+            for _, id in ipairs(entry[1].open or entry[1].links) do look(model.systems[id]) end
         end
     end
     return best, good

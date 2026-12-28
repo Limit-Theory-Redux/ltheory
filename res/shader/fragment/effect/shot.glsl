@@ -228,6 +228,8 @@ void main() {
     float down = mix(t, 0.3, end);
     float rest = 1.0 - down;
     float w = mix(0.12, 1.0, down);
+    // Seen from any side but its end, it is out where its quad ends.
+    rest *= sqrt(mix(smoothstep(0.0, 0.35, left), 1.0, smoothstep(0.97, 0.998, abs(dot(d, vBack.xyz)))));
     float surge = 0.8 + 0.4 * cells(down * 6.0 - time * 30.0, 0.5, seed);
     float lanes = 0.7 + 0.6 * cells(x / w * 4.0, 0.5, seed * 3.0);
     streak = (glowHot(color, 0.75) * exp(-pow2(s / w * 3.0)) * exp(-down * 7.0) * 2.6

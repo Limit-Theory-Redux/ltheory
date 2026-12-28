@@ -133,6 +133,6 @@ return function(seed, layers)
     end
 
     local entity = Entity.CreateKind("SpaceDustEntity",
-        Rendering.Render(function(_, blendMode) render(state, blendMode) end))
+        Rendering.Render(function(_, blendMode) render(state, blendMode) end, { BlendMode.Additive }))
     return entity, state
 end

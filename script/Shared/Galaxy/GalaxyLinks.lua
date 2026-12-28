@@ -140,22 +140,24 @@ function GalaxyLinks.build(graph, rules, rng, context)
     for _, s in ipairs(systems) do s.deadEnd = #s.links == 1 end
 end
 
----Adds the wild links: `wild` per 100 systems, each between systems `minLength`..`maxLength` median
----links apart (as the crow flies), not yet linked, in different clusters where there are clusters.
+---Adds the stable wormholes: `stable` per 100 systems, at least `stableLeast` where there are any, each between
+---systems `stableMinLength`..`stableMaxLength` median links apart (as the crow flies), not yet linked, in different
+---clusters where there are clusters.
 ---@param graph GalaxyGraph
 ---@param rules table The ruleset's `galaxy.links`
 ---@param rng RNG
 ---@param context GenerationContext
-function GalaxyLinks.addWild(graph, rules, rng, context)
+function GalaxyLinks.addStable(graph, rules, rng, context)
     local systems = graph.systems
     local n = #systems
-    if n < 8 or not rules.wild then return end
-    local per100 = ruleValue(rng, rules.wild, context, "galaxy.links.wild", 0)
+    if n < 8 or not rules.stable then return end
+    local per100 = ruleValue(rng, rules.stable, context, "galaxy.links.stable", 0)
     -- At most one a system: more would need most pairs, which the length and cluster rules rule out.
-    local count = math.min(math.floor(per100 * n / 100 + rng:getUniform()), n)
+    local least = per100 > 0 and (rules.stableLeast or 0) or 0
+    local count = math.min(math.max(least, math.floor(per100 * n / 100 + rng:getUniform())), n)
     local median = graph.medianLink or 1
-    local minLength = (rules.wildMinLength or 4) * median
-    local maxLength = (rules.wildMaxLength or 12) * median
+    local minLength = (rules.stableMinLength or 4) * median
+    local maxLength = (rules.stableMaxLength or 12) * median
     local made, tries = 0, 0
     while made < count and tries < count * 50 do
         tries = tries + 1
@@ -172,7 +174,7 @@ function GalaxyLinks.addWild(graph, rules, rng, context)
             end
             if #options > 0 then
                 local b = options[rng:getInt(1, #options)]
-                graph:addLink(a.id, b.id, "wild")
+                graph:addLink(a.id, b.id, "stable")
                 made = made + 1
             end
         end

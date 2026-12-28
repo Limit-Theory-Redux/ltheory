@@ -110,9 +110,9 @@ local function factionOf(entity)
     return M("Modules.Factions.Managers.FactionManager"):factionOf(entity)
 end
 
----The player's faction, nil for an independent.
+---The faction whose enemies the player's are (`FactionManager:sideOf`), nil for an independent's.
 local function playerFaction(ctx)
-    return ctx.player and factionOf(ctx.player) or nil
+    return ctx.player and M("Modules.Factions.Managers.FactionManager"):sideOf(ctx.player) or nil
 end
 
 local function hostileToPlayer(faction, ctx)
@@ -251,6 +251,9 @@ QueryKinds.register("ship", {
         -- A raider that stays where it is, for want of prey (`CombatAgentSystem:liesInWait`).
         inWait = { type = "boolean", get = function(e)
             return M("Modules.Factions.Systems.CombatAgentSystem"):liesInWait(e)
+        end },
+        waitLeftS = { type = "number", get = function(e)
+            return M("Modules.Factions.Systems.CombatAgentSystem"):waitLeftS(e)
         end },
         -- Not shot down: a destroyed ship is still listed while it dies.
         intact = { type = "boolean", get = function(e)
@@ -448,6 +451,16 @@ QueryKinds.register("hotspot", {
 -- placed on its own. A zone of another shape is not listed, since nothing can be measured against it.
 local function zoneRadius(zone) return M("Shared.Helpers.ZoneSphere").radius(zone) end
 local function stormOf(zone) return zone:get(M("Modules.Weather.Components").Storm) end
+
+-- What an admiral's order is about (`CommissionMissions`): a ship, a station or a gate. It is given, never looked
+-- for, so none is listed.
+QueryKinds.register("orderTarget", {
+    list = function() return {} end,
+    props = {
+        position = { type = "position", get = QueryKinds.positionOf },
+        name = { type = "string", get = nameOf },
+    },
+})
 
 QueryKinds.register("zone", {
     list = function()

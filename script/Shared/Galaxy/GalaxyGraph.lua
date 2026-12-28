@@ -26,7 +26,8 @@
 ---@field a integer System id (a < b)
 ---@field b integer
 ---@field length number Light years
----@field kind string "tree" (the spanning tree), "extra" or "wild"
+---@field kind string "tree" (the spanning tree), "extra" or "stable" (a stable wormhole, there from the beginning)
+---@field gated boolean|nil A stable wormhole of an older save, which had gates where its ends were held
 
 ---@class GalaxyCluster
 ---@field id integer
@@ -55,6 +56,7 @@
 ---@field links GalaxyLink[]
 ---@field clusters GalaxyCluster[]
 ---@field clusterLinks GalaxyClusterLink[]
+---@field nebulae GalaxyNebula[] The clouds between the systems (`GalaxyNebulae`)
 ---@field start integer The system a game starts in
 ---@field medianLink number Median length of the spanning tree's links
 ---@field stats table Generation timings and counts (not saved)
@@ -73,6 +75,7 @@ local GalaxyGraph = Class("GalaxyGraph", function(self, fields)
     self.links = {}
     self.clusters = {}
     self.clusterLinks = {}
+    self.nebulae = {}
     self.start = 1
     self.medianLink = 0
     self.stats = {}
@@ -184,7 +187,7 @@ function GalaxyGraph:summary()
         if d > maxDegree then maxDegree = d end
         if d == 1 then deadEnds = deadEnds + 1 end
     end
-    local kinds = { tree = 0, extra = 0, wild = 0 }
+    local kinds = { tree = 0, extra = 0, stable = 0 }
     for _, l in ipairs(self.links) do kinds[l.kind] = (kinds[l.kind] or 0) + 1 end
     local minCluster, maxCluster = math.huge, 0
     for _, c in ipairs(self.clusters) do
@@ -219,9 +222,10 @@ function GalaxyGraph:toData()
         }
     end
     data.links = {}
-    for i, l in ipairs(self.links) do data.links[i] = { a = l.a, b = l.b, kind = l.kind } end
+    for i, l in ipairs(self.links) do data.links[i] = { a = l.a, b = l.b, kind = l.kind, gated = l.gated } end
     data.clusters = {}
     for i, c in ipairs(self.clusters) do data.clusters[i] = { id = c.id, name = c.name } end
+    data.nebulae = DeepClone(self.nebulae)
     return data
 end
 
@@ -242,7 +246,12 @@ function GalaxyGraph.fromData(data)
         sys.links = {}
         graph.systems[i] = sys
     end
-    for _, l in ipairs(data.links) do graph:addLink(l.a, l.b, l.kind) end
+    for _, l in ipairs(data.links) do
+        -- Older saves call a stable wormhole a wild link.
+        local wild = l.kind == "wild"
+        graph:addLink(l.a, l.b, wild and "stable" or l.kind).gated = l.gated or wild or nil
+    end
+    graph.nebulae = DeepClone(data.nebulae or {})
     local members = {}
     local names = {}
     for _, c in ipairs(data.clusters) do members[c.id], names[c.id] = {}, c.name end

@@ -24,6 +24,7 @@ local function hullsOf(kind)
     return require("Shared.Economy.HullClasses"):weightOf(kind)
 end
 
+local function playerRealm() return require("Modules.Diplomacy.Managers.PlayerRealm") end
 local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSystem") end
 
 -- Design: doc/script/strategy.md
@@ -59,7 +60,6 @@ local LiveHistorySystem = Class("LiveHistorySystem", function(self)
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
-    WorldEvents:subscribe("StationBuilt", function(e) self:onStationBuilt(e) end)
     WorldEvents:subscribe("Traded", function(e) self:onTraded(e) end)
     WorldEvents:subscribe("Offence", function(e) self:onOffence(e) end)
     DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
@@ -131,6 +131,7 @@ function LiveHistorySystem:enter(game)
     Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
         model.systems[id].name or "?", id, math.floor(model.year), self:linkedCount())
     model:process("strategy").live = id
+    playerRealm().link()
     require("Modules.Factions.Systems.OfficerSystem"):onLinked()
 end
 
@@ -203,14 +204,6 @@ end
 ---@return boolean
 local function isPlayersOwn(station)
     return require("Modules.Factions.Managers.Reputation"):isPlayers(station)
-end
-
----A station the player built is an event of its system's history; what the history's factions build it knows itself.
----@param e table
-function LiveHistorySystem:onStationBuilt(e)
-    if not self.system or e.extension or not isPlayersOwn(e.station) then return end
-    local realm = require("Modules.Factions.Managers.TerritoryManager"):governorOf(e.station)
-    self.signals:emit("player.stationBuilt", realm and self.factionOf[realm.id] or 0, self.system)
 end
 
 ---@param victim Entity
@@ -387,16 +380,19 @@ function LiveHistorySystem:tick(seconds)
     if not model then return end
     local snapshot = {
         system = self.system, live = self:sample(), market = self:sampleMarket(), signals = self.signals:fold(),
-        years = seconds / self.config.yearS, who = playerName(), lossAt = self.lossAt,
-        lossReach = self:lossReach(),
-        routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(),
+        years = seconds / self.config.yearS, who = playerName(), played = self.game and self.game.playTime, lossAt = self.lossAt,
+        lossReach = self:lossReach(), deeds = require("Modules.History.Managers.PlayerDeeds"):take(),
+        routes = require("Modules.Convoys.Systems.ConvoySystem"):neighbours(), player = playerRealm().facts(),
     }
     self.lastHit, self.lossAt, self.losses = {}, {}, 0
     self.lastTickYears = snapshot.years
+    -- What passed since the last tick is in the step now (`Accords.now`).
+    if model.accords then model.accords.ahead = 0 end
     local run = function(pause)
         local clock = os.clock()
         local decisions = Mind.tick(model, self.state, snapshot, self.config, pause)
         self.lastTickMs = (os.clock() - clock) * 1000
+        playerRealm().link()
         return decisions
     end
     -- Spread over frames (the market over every system, a year when one is due); a tick of no time
@@ -506,9 +502,11 @@ function LiveHistorySystem:effect_fleet(d)
     local role = (model.factions[d.faction].wars or 0) > 0 and "Fighter" or "Hauler"
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
     local made = 0
+    local Methods = require("Modules.Projects.Managers.ProjectMethods")
     for _ = 1, math.min(d.count or 1, 3) do
-        local project = ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id, fundFromOwner = true,
-            budget = self.config.shipBudget, target = { role = role },
+        local budget = Methods.shipBudget(entry.leader.id, self.config.shipBudget)
+        local project = budget and ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id,
+            fundFromOwner = true, budget = budget, target = { role = role },
             failIf = { "After", time = MarketplaceSystem:now() + 3600 } })
         if project then made = made + 1 end
     end

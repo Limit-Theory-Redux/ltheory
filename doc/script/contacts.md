@@ -22,7 +22,9 @@ step (`Physics.StepsTaken`) or a `Targetable` added or removed (`Registry:change
 reader between two steps sees the same rows, and a step's rows are read only once, however many
 systems ask. A list or row the index has handed out stays as it was when the index reads again in the
 same step or the next one. After that the index refills it, so a battle's contacts are read without
-making new tables each frame. Readers do not change the lists and rows, and do not keep them: what a
+making new tables each frame. The bodies' positions, velocities and radii come in one engine call
+(`RigidBody.List`, see [Writing Lua the JIT can compile](luajit.md)). Readers do
+not change the lists and rows, and do not keep them: what a
 reader needs for longer, it copies or takes from the row's entity.
 
 A `Targetable` turned on or off, or given another team, is seen after the next step. A system that
@@ -57,6 +59,8 @@ nothing and the entity is no contact; whoever made the entity destroys it.
 - `all()`: every row, in the registry's order.
 - `get(id)`: one entity's row.
 - `visit(x, y, z, range, fn)`: calls `fn(row, d2)` for every row nearer than `range`, in no set order.
+- `near(from, range)`: the same rows, with their squared distances and how many there are, in lists of the
+  index's own that the next question refills. For code that asks often and picks among them itself.
 - `within(from, range, accept, max)`: the rows `accept` takes, nearest first, at most `max`.
 - `nearest(from, range, accept)`: the nearest row `accept` takes, and its distance.
 
@@ -96,6 +100,12 @@ sets `hitPoints` and `contactRadius`.
   contact whose owner is the shot's ship.
 - The shot field takes a missile where it will be after the field's step, as it takes a ship after the
   physics step.
+- A missile steers for where its target will be 0.35 s later, or when it gets there if that is sooner
+  (`ShotField`), so it meets a small ship that crosses its way. `Config.weapons.munition.leastLeadS` is the
+  least it looks ahead: above 0, a small ship fast enough can dodge it.
+- A missile strikes its own target within its fuse (`proximityRadius`, 80 m from the target's middle), or at
+  its hull's bounding sphere if that is wider. A shield up has to be met itself. Its burst is on the hull's
+  plates (`HullSide.platesAt`): where it flew on to, or else toward the hull's middle.
 - A missile whose health is gone bursts where it is and leaves the field. Its damage goes through
   `DamageEvents` like any hit, so the kill goes to the shooter.
 - Its entity is destroyed when the shot leaves the field, and it is never saved: `FieldBody` makes its

@@ -172,7 +172,7 @@ function Prospecting.expectedUnits(record, site)
         return record.bars > 1 and Config.game.mining.prospect.bars[record.bars - 1] or 1
     end
     local grown = math.max(0, now() - record.at) * site.regrow
-    return math.floor(math.min(math.max(record.units, site.most), record.units + grown))
+    return (math.floor(math.min(math.max(record.units, site.most), record.units + grown)))
 end
 
 ---What a pulse hears of a rock that holds ore.
@@ -344,18 +344,8 @@ end
 ---@type table<table, table<integer, integer[]>>
 local largestIn = setmetatable({}, { __mode = "k" })
 
----@param data AsteroidBeltDataComponent
----@param arc integer A stretch (`BandOre`)
----@param arcs integer How many the field has
----@return integer[] indices
-local function largestOf(data, arc, arcs)
-    local index = data:angularIndex()
-    local byArc = largestIn[index]
-    if not byArc then
-        byArc = {}
-        largestIn[index] = byArc
-    end
-    if byArc[arc] then return byArc[arc] end
+---`largestOf` a stretch, read from the field.
+local function readLargest(data, index, arc, arcs)
     local rocks, list = data:getAsteroidData(), {}
     -- The stretches count from +x on, the index's buckets from -x.
     local per = index.count / arcs
@@ -368,7 +358,25 @@ local function largestOf(data, arc, arcs)
     end)
     -- More than a faction keeps in mind it never needs.
     for i = #list, Config.game.mining.prospect.factionRocks + 1, -1 do list[i] = nil end
-    byArc[arc] = list
+    return list
+end
+
+---@param data AsteroidBeltDataComponent
+---@param arc integer A stretch (`BandOre`)
+---@param arcs integer How many the field has
+---@return integer[] indices
+local function largestOf(data, arc, arcs)
+    local index = data:angularIndex()
+    local byArc = largestIn[index]
+    if not byArc then
+        byArc = {}
+        largestIn[index] = byArc
+    end
+    local list = byArc[arc]
+    if not list then
+        list = readLargest(data, index, arc, arcs)
+        byArc[arc] = list
+    end
     return list
 end
 
@@ -612,7 +620,7 @@ end
 ---@return number|nil
 function Prospecting.scanProgress(scan)
     if not scan.key or scan.done then return nil end
-    return math.min(1, scan.held / Config.game.mining.prospect.scan.holdS)
+    return (math.min(1, scan.held / Config.game.mining.prospect.scan.holdS))
 end
 
 return Prospecting

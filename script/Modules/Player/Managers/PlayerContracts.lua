@@ -89,7 +89,8 @@ function PlayerContracts:open()
             elseif c.kind == "escort" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
-            elseif c.kind == "rescue" and not data.target.safe then
+            elseif c.kind == "rescue" and not data.target.safe
+                and not require("Modules.Projects.Systems.RescueProjectSystem"):againstPlayer(data) then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Save %s from its attacker: %d", nameOf(c.ward), c.payout)
             elseif c.kind == "photo" then

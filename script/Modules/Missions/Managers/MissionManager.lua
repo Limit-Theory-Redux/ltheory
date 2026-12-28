@@ -216,32 +216,45 @@ local function keysOf(action)
     return binding and require("Input.ControlsHelp").keysOf(binding) or action
 end
 
+-- What `fill` fills a line from while it runs, for `fillWord`: a function made for each line would keep the
+-- code around it from being compiled.
+local ctx, step
+
+---What a `{word}` of a line reads as.
+---@param word string
+---@return string
+local function fillWord(word)
+    local name, prop = word:match("^(%w+)%.(%w+)$")
+    if name == "key" then return keysOf(prop) end
+    if name then
+        local thing, kind = ctx.roles[name], ctx.kinds[name]
+        local p = kind and kind.props[prop]
+        local value = thing ~= nil and p and kind.exists(thing) and p.get(thing, ctx)
+        return value ~= nil and value ~= false and tostring(value) or nameOfThing(ctx, name)
+    end
+    if step and word == "role" and step.role then return nameOfThing(ctx, step.role) end
+    if step and word == "item" then return itemName(step.item) end
+    if step and word == "units" then return tostring(step.units or 1) end
+    if step and word == "action" then return tostring(step.action) end
+    -- Any other plain argument of the step (`{count}`).
+    local arg = step and step[word]
+    if type(arg) == "number" or (type(arg) == "string" and word ~= "kind") then return tostring(arg) end
+    return nameOfThing(ctx, word)
+end
+
 ---A line with its `{role}` names filled in from the mission's roles, `{role.prop}` with a property of
 ---a role (its kind's), `{key.Action}` with the player's keys for an action, and `{role}`, `{item}`,
----`{units}` and `{action}` from `step`. A role whose thing is gone reads as the role's own word ("body").
+---`{units}` and `{action}` from `stepOf`. A role whose thing is gone reads as the role's own word ("body").
 ---@param view MissionView
 ---@param template string
----@param step table|nil
+---@param stepOf table|nil
 ---@return string
-function MissionManager:fill(view, template, step)
-    return (template:gsub("{([%w%.]+)}", function(word)
-        local name, prop = word:match("^(%w+)%.(%w+)$")
-        if name == "key" then return keysOf(prop) end
-        if name then
-            local thing, kind = view.ctx.roles[name], view.ctx.kinds[name]
-            local p = kind and kind.props[prop]
-            local value = thing ~= nil and p and kind.exists(thing) and p.get(thing, view.ctx)
-            return value ~= nil and value ~= false and tostring(value) or nameOfThing(view.ctx, name)
-        end
-        if step and word == "role" and step.role then return nameOfThing(view.ctx, step.role) end
-        if step and word == "item" then return itemName(step.item) end
-        if step and word == "units" then return tostring(step.units or 1) end
-        if step and word == "action" then return tostring(step.action) end
-        -- Any other plain argument of the step (`{count}`).
-        local arg = step and step[word]
-        if type(arg) == "number" or (type(arg) == "string" and word ~= "kind") then return tostring(arg) end
-        return nameOfThing(view.ctx, word)
-    end))
+function MissionManager:fill(view, template, stepOf)
+    local outerCtx, outerStep = ctx, step
+    ctx, step = view.ctx, stepOf
+    local text = template:gsub("{([%w%.]+)}", fillWord)
+    ctx, step = outerCtx, outerStep
+    return text
 end
 
 ---Whether every thing a line names is still there.

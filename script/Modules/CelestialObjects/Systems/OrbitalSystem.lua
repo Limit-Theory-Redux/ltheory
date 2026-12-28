@@ -161,7 +161,7 @@ end
 ---@param t number Seconds from now, may be negative
 ---@return Position
 function OrbitalSystem:predictPos(entity, t)
-    return Position(self:_predictXYZ(entity, t))
+    return (Position(self:_predictXYZ(entity, t)))
 end
 
 --- The velocity an entity has `t` seconds from now: its parent's plus its orbital velocity relative

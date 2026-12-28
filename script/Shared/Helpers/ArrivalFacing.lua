@@ -189,7 +189,7 @@ function ArrivalFacing.StopPoint(ship, frameBody)
     local braking = FlightProfileHelper.steeredThrust(ConstructComponents.FlightProfile.ProfileOf(ship)) / rb:getMass()
     -- The distance is speed² / (2 a), along the velocity: the velocity times speed / (2 a).
     local k = math.sqrt(x * x + y * y + z * z) / (2 * braking)
-    return Position(at.x + x * k, at.y + y * k, at.z + z * k)
+    return (Position(at.x + x * k, at.y + y * k, at.z + z * k))
 end
 
 ---Turns the agent's nose, and its up, onto the facing as of now; lets go of what has no direction.

@@ -1,5 +1,8 @@
+local Accords = require("Shared.Diplomacy.Accords")
 local Needs = require("Shared.History.Needs")
 local Goods = require("Shared.History.Civ.MarketProcess").Goods
+local Ways = require("Shared.History.Ways")
+local Reasons = require("Shared.History.Reasons")
 
 -- Design: doc/script/history.md, "What a faction needs"
 
@@ -48,8 +51,10 @@ end)
 ---@param cause integer|nil
 ---@param figures integer[]
 ---@param over integer|nil The good it is fought for, by its place in `CivMarketProcess.Goods`
+---@param why string|nil Why it goes to war (`Reasons.Why`)
+---@param whyOf integer|nil
 ---@return integer
-function CivDiplomacyProcess:declare(model, first, second, holdings, magnitude, cause, figures, over)
+function CivDiplomacyProcess:declare(model, first, second, holdings, magnitude, cause, figures, over, why, whyOf)
     local key = model.pairKey(first.id, second.id)
     local r = model:relation(first.id, second.id)
     r.war, r.weariness, r.over = true, 0, over
@@ -59,13 +64,33 @@ function CivDiplomacyProcess:declare(model, first, second, holdings, magnitude, 
     first.wars, second.wars = first.wars + 1, second.wars + 1
     model.activeWars[key] = true
     r.warEvent = model:record(model.Kind.WarDeclared, { actors = { first.id, second.id }, figures = figures,
-        magnitude = magnitude, cause = cause, outcome = over and Goods[over].name or nil })
+        magnitude = magnitude, cause = cause, why = why, whyOf = whyOf,
+        outcome = over and (not why or why == Reasons.Why.Good) and Goods[over].name or nil })
     r.lastEvent = r.warEvent
     first.lastWar, second.lastWar = r.warEvent, r.warEvent
+    Accords.onWar(model, first, second, r.warEvent)
     -- A sub-faction at war with its liege is sworn to it no more.
     if first.liege == second.id then model:pledge(first, nil) end
     if second.liege == first.id then model:pledge(second, nil) end
     return r.warEvent
+end
+
+---A war ends in a treaty.
+---@param model CivModel
+---@param key string The war's pair key
+---@param sued CivFaction|nil The side that asked for it on the other's terms
+---@param lostSystems boolean|nil Whether it did for the systems it lost
+function CivDiplomacyProcess:makePeace(model, key, sued, lostSystems)
+    local a, b = model.pairOf(key)
+    local fa, fb, r = model.factions[a], model.factions[b], model:relation(a, b)
+    local why, whyOf = Reasons.peace(model, r, fa, fb, sued, lostSystems or false)
+    r.war, r.tension, r.treaty, r.joined = false, 0, model.year, nil
+    fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
+    model.activeWars[key] = nil
+    local winner = sued and (sued == fa and fb or fa)
+    r.lastEvent = model:record(model.Kind.Treaty, { actors = winner and { winner.id, sued.id } or { fa.id, fb.id },
+        outcome = sued and "terms" or "peace", figures = { fa.ruler, fb.ruler }, magnitude = sued and 3 or 2,
+        cause = r.warEvent, why = why, whyOf = whyOf })
 end
 
 ---The sub-factions of both sides of the war `key` that just began take their stand: each joins its
@@ -91,7 +116,7 @@ function CivDiplomacyProcess:takeSides(model, key, holdings)
             local s = entry[1]
             local h = model:holding(s, enemy.id)
             if s.owner == enemy.id or (h and h.stations > 0) then return true end
-            for _, id in ipairs(s.links) do
+            for _, id in ipairs(Ways.from(s)) do
                 if model.systems[id].owner == enemy.id then return true end
             end
         end
@@ -114,16 +139,18 @@ function CivDiplomacyProcess:takeSides(model, key, holdings)
                 and not below(enemy, sub) then
                 local loyalty = sub.loyalty or 0
                 if loyalty >= self.joinAt and reaches(sub, enemy) then
-                    self:declare(model, sub, enemy, holdings, 1, war, { sub.ruler })
+                    self:declare(model, sub, enemy, holdings, 1, war, { sub.ruler }, nil, Reasons.Why.Sworn, liege.id)
                     local r = model:relation(sub.id, enemy.id)
                     r.joined = key
                     model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, enemy.id },
-                        figures = { sub.ruler }, outcome = "joined", magnitude = 1, cause = war })
-                elseif loyalty < self.defectAt and strength(enemy) > strength(liege) then
+                        figures = { sub.ruler }, outcome = "joined", magnitude = 1, cause = war,
+                        why = Reasons.Why.Loyal, whyOf = liege.id })
+                elseif loyalty < self.defectAt and not sub.player and strength(enemy) > strength(liege) then
                     model:pledge(sub, enemy, 0.6)
                     model:record(model.Kind.Allegiance, { actors = { sub.id, liege.id, enemy.id },
-                        figures = { sub.ruler }, outcome = "defected", magnitude = 2, cause = war })
-                    self:declare(model, sub, liege, holdings, 2, war, { sub.ruler })
+                        figures = { sub.ruler }, outcome = "defected", magnitude = 2, cause = war,
+                        why = Reasons.Why.Strong, whyOf = enemy.id })
+                    self:declare(model, sub, liege, holdings, 2, war, { sub.ruler }, nil, Reasons.Why.Sworn, enemy.id)
                     model:relation(sub.id, liege.id).joined = key
                     model:relation(sub.id, enemy.id).tension = 0
                 end
@@ -146,7 +173,7 @@ function CivDiplomacyProcess:step(model, years)
     local borders = {}
     for _, s in ipairs(model.systems) do
         if s.owner then
-            for _, id in ipairs(s.links) do
+            for _, id in ipairs(Ways.from(s)) do
                 local o = model.systems[id]
                 if o.owner and o.owner ~= s.owner then
                     local key = model.pairKey(s.owner, o.owner)
@@ -217,7 +244,7 @@ function CivDiplomacyProcess:step(model, years)
             local wantB, goodB = Needs.covets(model, fb, fa, byFaction[b])
             local want = math.max(wantA, wantB)
             input = input * (self.pride + self.covet * want)
-                * (1 - self.peaceOfTrade * Needs.tie(model, a, b))
+                * (1 - self.peaceOfTrade * Needs.tie(model, a, b)) * Accords.calm(model, a, b)
             local kept = decay ^ years
             r.tension = r.tension * kept + input * (decay < 1 and (1 - kept) / (1 - decay) or years)
             -- A leader who declined is asked again after a while, or once there is more to gain.
@@ -237,11 +264,14 @@ function CivDiplomacyProcess:step(model, years)
                     end
                 end
                 r.askAt, r.askWant = nil, nil
+                local over = wants[first.id] >= self.overAt and (first == fa and goodA or goodB) or nil
+                local why, whyOf = Reasons.war(model, first, second, { want = wants[first.id], good = over,
+                    grudge = grudge, pull = count * rates.tensionPerBorder * (aggressionOf(fa) + aggressionOf(fb)) })
                 local ruler, foe = model.figures[first.ruler], model.figures[second.ruler]
                 if ruler and foe then ruler.rival, foe.rival = foe.id, ruler.id end
                 local admiral = model:admiralAt(first, 0)
                 self:declare(model, first, second, holdings, 2 + count, r.lastEvent, { first.ruler, admiral.id },
-                    wants[first.id] >= self.overAt and (first == fa and goodA or goodB) or nil)
+                    over, why, whyOf)
                 -- A war between a liege and its sub-faction is theirs alone.
                 if not subject then self:takeSides(model, key, holdings) end
             end
@@ -260,13 +290,9 @@ function CivDiplomacyProcess:step(model, years)
             local over = r.joined and not model.activeWars[r.joined]
             if over then sued = nil end
             if (r.weariness >= rates.peaceAt or sued or over) and fa.alive and fb.alive then
-                r.war, r.tension, r.treaty, r.joined = false, 0, model.year, nil
-                fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
-                model.activeWars[key] = nil
-                local winner = sued and (sued == fa and fb or fa)
-                r.lastEvent = model:record(model.Kind.Treaty, { actors = winner and { winner.id, sued.id } or { fa.id, fb.id },
-                    outcome = sued and "terms" or "peace", figures = { fa.ruler, fb.ruler }, magnitude = sued and 3 or 2,
-                    cause = r.warEvent })
+                local start = sued and r.start[sued.id]
+                self:makePeace(model, key, sued,
+                    start and (holdings[sued.id] or 0) < start.systems * self.sueAt or false)
             end
         end
         ::nextPair::

@@ -15,7 +15,13 @@ local ZoneSphere = {}
 ---@param zone Entity
 ---@return gameunit|nil
 function ZoneSphere.radius(zone)
-    local shape = zone:get(SpatialComponents.Shape)
+    return ZoneSphere.radiusOf(zone:get(SpatialComponents.Shape))
+end
+
+---As `radius`, of a zone's shape.
+---@param shape SpatialShapeComponent|nil
+---@return gameunit|nil
+function ZoneSphere.radiusOf(shape)
     if not shape or shape:getShape() ~= Enums.ZoneShape.Sphere then return nil end
     local radius = shape:getRadius()
     return type(radius) == "number" and radius > 0 and radius or nil
@@ -47,22 +53,6 @@ function ZoneSphere.centre(zone)
     local carrier = ZoneSphere.carrier(zone)
     if carrier and carrier:get(PhysicsComponents.RigidBody) then return EntityPosition.Get(carrier) end
     return ZoneSphere.point(zone)
-end
-
--- Where a carrier's body is, for one test.
-local scratchCentre = Position()
-
----@param zone Entity
----@param radius gameunit From `ZoneSphere.radius`
----@param position Position
----@return boolean
-function ZoneSphere.contains(zone, radius, position)
-    -- (`centre`, without a new position a test.)
-    local carrier = ZoneSphere.carrier(zone)
-    local rbCmp = carrier and carrier:get(PhysicsComponents.RigidBody)
-    local rb = rbCmp and rbCmp:getRigidBody()
-    local centre = rb and rb:getPos(scratchCentre) or ZoneSphere.centre(zone)
-    return centre:distance(position) <= radius
 end
 
 return ZoneSphere

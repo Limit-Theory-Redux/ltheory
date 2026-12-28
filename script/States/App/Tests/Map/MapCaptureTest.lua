@@ -17,6 +17,8 @@
 --                          home: the map shows only that (default: everything, discovery off)
 --   LTHEORY_MAP_HISTORY    years of the universe's history to run first (default none), for the
 --                          history's holders and measures; needs an economy (LTHEORY_MAP_ECONOMY)
+--   LTHEORY_MAP_SPREAD     how the history spreads (`GenConfig.historySpread`), e.g. StandardSpread as in a new game
+--                          (default: OpenSpread)
 --   LTHEORY_MAP_SHOTS      the folder the action `shot=<name>` saves <name>.png in (default: the working folder)
 --
 --   ./target/release/ltr Map/MapCaptureTest
@@ -37,6 +39,7 @@ for key, value in pairs(Scenarios.find(os.getenv('LTHEORY_MAP_SCENARIO') or "Gal
 scenario.economyDensity = tonumber(os.getenv('LTHEORY_MAP_ECONOMY') or '') or scenario.economyDensity
 scenario.knowledge = os.getenv('LTHEORY_MAP_KNOWLEDGE') or scenario.knowledge
 scenario.historyYears = tonumber(os.getenv('LTHEORY_MAP_HISTORY') or '') or scenario.historyYears
+scenario.historySpread = os.getenv('LTHEORY_MAP_SPREAD') or scenario.historySpread
 do
     local count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT') or '')
     local dims = tonumber(os.getenv('LTHEORY_GALAXY_DIMS') or '')

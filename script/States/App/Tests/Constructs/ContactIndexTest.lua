@@ -134,6 +134,8 @@ function ContactIndexTest:look()
             same = same and (nearest and nearest.id) == want[1] and (d == nil) == (want[1] == nil)
             local limited = ContactIndex:within(p, range, nil, 3)
             same = same and #limited == math.min(3, #want)
+            local _, _, count = ContactIndex:near(p, range)
+            same = same and count == #want
             if not same then
                 wrong = wrong + 1
                 if wrong <= 3 then

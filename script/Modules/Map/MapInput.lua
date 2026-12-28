@@ -15,6 +15,7 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local PlayerWings = require("Modules.Player.Managers.PlayerWings")
 local CommandList = require("Modules.Player.Managers.CommandList")
 local FleetGroupKeys = require("Modules.Player.Managers.FleetGroupKeys")
+local ScreenEvents = require("Shared.Helpers.ScreenEvents")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 -- A left drag over empty space longer than this (pixels at scale 1) is a box, not a click.
@@ -164,6 +165,11 @@ return function(MapView)
                 items[#items + 1] = { action == "engage" and engage or "Cancel autopilot",
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
+        end
+        local wormhole = self:wormholeAction()
+        if wormhole then
+            items[#items + 1] = { wormhole == "stop" and "Break off the wormhole" or "Open a wormhole there",
+                function() self:runWormholeAction() end }
         end
         local sel = self.selected and self.selected.entry
         local fleet = self:menuShips()
@@ -346,7 +352,21 @@ return function(MapView)
             return
         end
         self:select(target)
+        ScreenEvents:report("click")
         self.menu = { x = x, y = y, target = target }
+    end
+
+    ---The cursor is over a control of the map or of a screen; a panel's ground isn't one.
+    ---@param button table|nil
+    local function hover(button)
+        if button and not button.ground then ScreenEvents:hover(button.x * 8192 + button.y) end
+    end
+
+    ---Does what a control does when it is clicked.
+    ---@param button table
+    local function press(button)
+        if not button.ground then ScreenEvents:report("click") end
+        button.action()
     end
 
     ---Reads the player's input while the map is open.
@@ -368,11 +388,10 @@ return function(MapView)
             self.drag, self.press = nil, nil
             if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
             if MapActions.NextMode:isPressed() then GameMenu.step(1) end
-            if MapActions.Select:isPressed() then
-                local mp = Input:mouse():position()
-                local button = self:overControls(mp.x, mp.y)
-                if button then button.action() end
-            end
+            local at = Input:mouse():position()
+            local button = self:overControls(at.x, at.y)
+            hover(button)
+            if button and MapActions.Select:isPressed() then press(button) end
             -- The wheel scrolls a screen's rows that do not all fit.
             local wheel = MapActions.Zoom:get()
             if math.abs(wheel) > 0.001 then
@@ -424,10 +443,14 @@ return function(MapView)
         end
         local mp = Input:mouse():position()
         local px, py = mp.x, mp.y
+        hover(self:overControls(px, py))
         if MapActions.Drag:isDown() then
-            -- The 2D map and the tactical camera only turn round the vertical.
-            local tilt = (self.flat or self.cameraMode == "tactical") and 0 or (py - self.lastY) * 0.006
-            if self.dragging then cam:turn((px - self.lastX) * 0.006, tilt) end
+            -- The 2D map and the tactical camera only turn round the vertical, but for the close look.
+            local tilt = (py - self.lastY) * 0.006
+            if self.dragging then
+                if self.cameraMode == "tactical" then self:tiltClose(tilt) end
+                cam:turn((px - self.lastX) * 0.006, (self.flat or self.cameraMode == "tactical") and 0 or tilt)
+            end
             self.dragging = true
         elseif MapActions.Pan:isDown() then
             if self.dragging then
@@ -495,9 +518,10 @@ return function(MapView)
             -- A click anywhere else keeps the name typed so far.
             if self.typing and (self.typing.kind == "wing" or not button) then self:endTyping() end
             if button and button.row and not menu then
+                ScreenEvents:report("click")
                 self:pressRow(button.row, shift or ctrl, px, py)
             elseif button then
-                button.action()
+                press(button)
             elseif menu then
                 -- Only closes it.
             elseif not self.hovered and self:clickTerritory(px, py) then
@@ -513,6 +537,7 @@ return function(MapView)
                     self:flyTo(target)
                 end
                 self:select(target)
+                if target then ScreenEvents:report("pick") end
                 -- With Ctrl the view also moves to it (after `select`, which would cut that flight short).
                 if ctrl and not again and target and target.entry then self:centerOn(target.entry) end
                 local e = command and target and target.entry

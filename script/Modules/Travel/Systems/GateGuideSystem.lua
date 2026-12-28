@@ -214,6 +214,12 @@ function GateGuideSystem:add(entity, state, form)
     self.gates[entity.id] = { entity = entity, rings = rings, seed = (gate.toward or 0) % 997 + 1, form = form }
 end
 
+---Forgets a gate that is taken down.
+---@param entity Entity
+function GateGuideSystem:remove(entity)
+    self.gates[entity.id] = nil
+end
+
 ---Shows the horizon in a gate's mouth at `share` of its strength while the wormhole stands open there (0: none); nil:
 ---it closes again, over `GUIDE.closeS` seconds.
 ---@param share number|nil
@@ -251,7 +257,7 @@ end
 function GateGuideSystem:onPreRender()
     if not next(self.gates) then return end
     if self.drawer and Registry:hasEntity(self.drawer) then return end
-    self.drawer = Entity.Create("GateGuides", Rendering.Render(render))
+    self.drawer = Entity.Create("GateGuides", Rendering.Render(render, { BlendMode.Disabled, BlendMode.Additive }))
 end
 
 return GateGuideSystem()

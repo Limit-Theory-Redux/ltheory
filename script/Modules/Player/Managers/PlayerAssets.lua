@@ -11,8 +11,9 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 
 -- Design: doc/script/player.md
 
----Everything the player owns in the live star system, as one list the flight HUD and the map read:
----the ship they fly, the ships of their fleet (`PlayerFleet`) and any station that is theirs. A row
+---Everything the player has in the live star system, as one list the flight HUD and the map read:
+---the ship they fly, the ships of their fleet (`PlayerFleet`), those a realm lent them, and any station that is
+---theirs. A row
 ---carries what the views show of it (what it is, what it does, its hull, how far it is) and the
 ---entity, so a view can select it, give it orders or fly to it.
 ---
@@ -23,6 +24,8 @@ local PlayerAssets = Class("PlayerAssets", function(self)
     self.rows = {}
     self.builtAt = -math.huge
     self.ownIds = {}
+    ---@type table<integer, PlayerAssetRow>
+    self.rowById = {}
 end)
 
 local REFRESH_S = 0.5
@@ -37,6 +40,7 @@ local REFRESH_S = 0.5
 ---@field earned number What it has earned the player
 ---@field cargo integer Units held
 ---@field hull number Its hull's health, 0..1
+---@field lent boolean|nil A realm's ship, lent to the player: it takes their direct orders, not standing ones
 ---@field distance number|nil From the ship the player flies, game units
 ---@field armed boolean
 ---@field miner boolean
@@ -82,7 +86,7 @@ end
 function PlayerAssets:rebuild()
     local rows, ids = {}, {}
     local player, flagship = PlayerManager:getPlayer(), PlayerManager:getShip()
-    self.rows, self.ownIds, self.builtAt = rows, ids, Engine:getTime()
+    self.rows, self.ownIds, self.rowById, self.builtAt = rows, ids, {}, Engine:getTime()
     if not player then return end
     local here = flagship and Registry:hasEntity(flagship) and QueryKinds.positionOf(flagship) or nil
     local function distanceTo(entity)
@@ -100,16 +104,20 @@ function PlayerAssets:rebuild()
             earned = 0, cargo = units, hull = hullOf(flagship), distance = 0, armed = true, miner = true,
         }
     end
-    for _, row in ipairs(PlayerFleet:ships()) do
+    local lent, fleet = PlayerFleet:lentShips(), PlayerFleet:ships()
+    local owned = #fleet
+    for _, row in ipairs(lent) do fleet[#fleet + 1] = row end
+    for i, row in ipairs(fleet) do
         local kind = ShipKinds[row.kind] or {}
         ids[row.ship.id] = true
         rows[#rows + 1] = {
-            entity = row.ship, kind = "ship", name = row.name, class = kind.name or row.kind,
+            entity = row.ship, kind = "ship", name = row.name,
+            class = (kind.name or row.kind) .. (i > owned and ", lent" or ""), lent = i > owned,
             activity = row.activity, orders = row.orders, earned = row.earned, cargo = row.cargo,
             hull = hullOf(row.ship), distance = distanceTo(row.ship), armed = kind.armed == true,
             miner = kind.miningLaser == true, projectId = row.projectId, command = row.command, state = row.state,
             item = row.item,
-            hold = row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
+            hold = row.cargoCapacity and row.cargoCapacity > 0 and Math.Clamp(row.cargoMass / row.cargoCapacity, 0, 1) or nil,
         }
     end
     for station in Registry:view(ConstructsComponents.SpaceStation) do
@@ -125,6 +133,7 @@ function PlayerAssets:rebuild()
             }
         end
     end
+    for _, row in ipairs(rows) do self.rowById[row.entity.id] = self.rowById[row.entity.id] or row end
 end
 
 ---The player's assets, the ship they fly first, then their fleet in the order it was bought, then
@@ -153,7 +162,7 @@ function PlayerAssets:count()
     return n
 end
 
----Whether the player owns `entity` (as of the last list).
+---Whether `entity` is on the player's list (as of the last one): theirs, or lent to them.
 ---@param entity Entity|nil
 ---@return boolean
 function PlayerAssets:owns(entity)
@@ -161,15 +170,20 @@ function PlayerAssets:owns(entity)
     return entity ~= nil and self.ownIds[entity.id] == true
 end
 
----The row of `entity`, or nil when the player does not own it.
+---What `owns` tells, for many entities at once: the ids on the list.
+---@return table<integer, boolean>
+function PlayerAssets:ids()
+    self:list()
+    return self.ownIds
+end
+
+---The row of `entity`, or nil when it is not on the player's list.
 ---@param entity Entity|nil
 ---@return PlayerAssetRow|nil
 function PlayerAssets:rowOf(entity)
     if not entity then return nil end
-    for _, row in ipairs(self:list()) do
-        if row.entity.id == entity.id then return row end
-    end
-    return nil
+    self:list()
+    return self.rowById[entity.id]
 end
 
 ---What a fleet ship of the list does and why (`AgentReasons`), in words made once a rebuild; `why` nil when no
@@ -187,10 +201,11 @@ function PlayerAssets.reasonOf(row)
 end
 
 ---The standing orders a fleet ship can take, as `PlayerFleet:setOrders` names them, with a short
----label and whether this ship can carry them out (escort needs weapons, mining a laser).
+---label and whether this ship can carry them out (escort needs weapons, mining a laser). A lent one takes none.
 ---@param row PlayerAssetRow
 ---@return { [1]: string, [2]: string, [3]: boolean }[]
 function PlayerAssets.ordersFor(row)
+    if row.lent then return {} end
     return {
         { "any", "ANY", true }, { "trade", "TRADE", true }, { "mine", "MINE", row.miner },
         { "security", "PATROL", true }, { "escort", "ESCORT", row.armed },
@@ -209,7 +224,7 @@ end
 
 ---Forgets the list (another game, or another system).
 function PlayerAssets:clear()
-    self.rows, self.ownIds, self.builtAt = {}, {}, -math.huge
+    self.rows, self.ownIds, self.rowById, self.builtAt = {}, {}, {}, -math.huge
 end
 
 return PlayerAssets()

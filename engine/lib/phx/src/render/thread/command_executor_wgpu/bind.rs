@@ -139,6 +139,15 @@ impl GroupState {
         self.dirty = true;
     }
 
+    /// Whether `layout` has a block that a bind group must fill and none did (the ring's blocks come
+    /// with `alloc`).
+    pub fn misses_block(&self, layout: &GroupLayout) -> bool {
+        layout
+            .blocks
+            .iter()
+            .any(|b| !b.dynamic && matches!(self.statics.get(b.index as usize), Some(None)))
+    }
+
     pub fn set_texture(&mut self, index: usize, value: Option<(TexView, SamplerId)>) {
         if let Some(slot) = self.textures.get_mut(index) {
             if *slot != value {

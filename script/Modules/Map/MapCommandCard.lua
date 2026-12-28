@@ -149,7 +149,8 @@ function MapCommandCard.orders(overlay, ships, x, y, w, measure)
     ly = ly + 2 * (rowH + gap)
     if hint then MapStyle.text(MapStyle.fit(hint, F.Regular, 11, w), 11, x, ly - 2 * k, w, 14 * k, C.Ink3, 1, F.Regular) end
     ly = ly + 15 * k
-    caption(x, ly, w, "WORK WHEN FREE")
+    -- Ships lent to the player work for their realm when free.
+    if #slots.work > 0 then caption(x, ly, w, "WORK WHEN FREE") end
     ly = ly + head
     bw = (w - 4 * gap) / 5
     for i, work in ipairs(slots.work) do
@@ -239,10 +240,10 @@ local function wingCard(overlay, n, ships, x, y, w, measure, room)
             MapOutliner.icon(row.icon, 11, x + 8 * k, my, 18 * k, rowH, C.Ink3)
             local right = x + w - (n and 32 or 14) * k
             MapOutliner.bar(right - 32 * k, my, 32 * k, rowH, row.hull, AssetsRenderSystem.hullColor(row.hull))
-            local name = OutlinerRows.fit(row, row.name, F.Medium, 13, 150 * k)
+            local name = OutlinerRows.fit(row.name, F.Medium, 13, 150 * k)
             local nw = MapStyle.font(F.Medium, 13):getSize2(name).x
             MapStyle.text(name, 13, x + 32 * k, my, w, rowH, C.Ink, 1, F.Medium)
-            local note = OutlinerRows.fit(row, row.short or row.note or "", F.Regular, 12,
+            local note = OutlinerRows.fit(row.short or row.note or "", F.Regular, 12,
                 right - 42 * k - x - 38 * k - nw)
             MapStyle.text(note, 12, x, my,
                 right - 40 * k - x, rowH, row.sign and row.sign.color or C.Ink3, 1, F.Regular, 1)

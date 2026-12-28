@@ -95,7 +95,7 @@ local function shipRow(station, sale)
     Style.money(sale.price, 15, C.Ink)
     Gui:endContainer()
     Style.rule()
-    if hover and Style.pressed() then state.selected, state.asking = row.ship.id, nil end
+    if hover and Style.clicked() then state.selected, state.asking = row.ship.id, nil end
 end
 
 ---The list of the player's ships.

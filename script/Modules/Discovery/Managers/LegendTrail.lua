@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local Legends = require("Shared.History.Legends")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local Atlas = require("Modules.Discovery.Managers.Atlas")
@@ -74,6 +75,22 @@ function LegendTrail.examined(signal)
     if not onto or onto.system == legend.system then return end
     Atlas:lead(onto.system, onto.id, legend.system)
     Knowledge:learn("system", onto.system, DiscoveryDefs.Level.Located, "told", "system")
+end
+
+---The legend a signal just examined stands for when it is the end of a trail the player followed: one of the
+---places that lead to it was examined before. Else nil.
+---@param signal SignalComponent
+---@return CivLegend|nil
+function LegendTrail.followed(signal)
+    local legend = LegendTrail.legendOf(signal.legend)
+    if not legend or not Legends.isTrailEnd(legend) then return nil end
+    -- A war's legends are made together, its trail's end last.
+    for id = legend.id - 1, 1, -1 do
+        local from = LegendTrail.legendOf(id)
+        if not from or from.war ~= legend.war then return nil end
+        if from.next == legend.id and Atlas:wasExamined(from.system, siteKey(from.id)) then return legend end
+    end
+    return nil
 end
 
 ---The player is in a system: the places there that a trail told of are told.

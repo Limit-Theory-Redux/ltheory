@@ -36,6 +36,9 @@ local TravelSheathSystem = require("Modules.Constructs.Systems.TravelSheathSyste
 ---@class LaneScene
 ---@field ship Entity|nil Who flies it; nil while it only shows in a gate's mouth (`openIn`)
 ---@field rough number|nil How rough its edge is (0..1): 1 with no ring to hold it
+---@field isTurned boolean|nil Whether it shows on the far side of an opening without a back
+---@field pale number|nil How far its light is blue and white instead of blue, violet and rose (0..1)
+---@field past number|nil How far beyond the mouth the tunnel is drawn while a ship is seen inside it (game units)
 ---@overload fun(self: LaneScene): LaneScene class internal
 ---@overload fun(): LaneScene class external
 local LaneScene = Class("LaneScene", function(self) end)
@@ -63,8 +66,11 @@ local RADIUS = 14
 -- The way in: the seconds the eye takes through a gate's ring, and a mouth without a gate takes to open and
 -- reach the eye, from how far (its radii).
 local IN_GATE_S, IN_OPEN_S, IN_OPEN_FROM = 0.9, 1.3, 70
--- The most seconds of the way in through a gate: a jump that starts far from its gate is in the tunnel by then too.
-local IN_GATE_MOST_S = IN_GATE_S * 3
+-- The most times that the way in through a gate takes: a jump that starts far from its gate is in the tunnel by then
+-- too.
+local IN_GATE_MOST = 3
+-- The seconds the tunnel takes to widen behind an opening that is narrower.
+local WIDENS_S = 1.5
 -- The seconds the old system's light takes to give way to the lane's once the eye is inside.
 local LIGHT_S = 1.2
 -- The seconds the new system's sky takes to become what lights the ship, behind the walls (`arrive`): the old one goes
@@ -196,7 +202,7 @@ local function renderLane(lane)
         -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
         local b, v = pass:alloc(d.block), lane.view
         local u = b.drawUser
-        b.mWorldIT[0] = lane.rough or 0
+        b.mWorldIT[0], b.mWorldIT[1] = lane.rough or 0, lane.pale or 0
         local a, up, ea, star = lane.axis, lane.up, lane.envAxis, lane.star
         local shown = lane:shown()
         u[0], u[1], u[2], u[3] = lane.way, v.ahead, v.asideX, v.asideY
@@ -220,11 +226,18 @@ end
 ---@param star number[] The light of the next system's star { r, g, b }
 ---@param seed number Which stretch of tunnel it is
 function LaneScene:openIn(gate, star, seed)
+    self:face(gate)
+    self:start(star, seed)
+end
+
+---Turns the wormhole that shows (`openIn`) to one side.
+---@param gate { mouth: Position, ring: number, inward: Vec3f }
+function LaneScene:face(gate)
     self.gateIn = gate
     self.axis = Vec3f(-gate.inward.x, -gate.inward.y, -gate.inward.z)
+    self.envAxis = Vec3f(self.axis.x, self.axis.y, self.axis.z)
     self.mouthIn, self.radius = gate.mouth, gate.ring
     self.up = Quat.FromLookUp(self.axis, Vec3f(0, 1, 0)):getUp()
-    self:start(star, seed)
 end
 
 ---What every lane starts with, however it is entered: its star, its stretch of tunnel, and what draws it.
@@ -270,7 +283,7 @@ function LaneScene:lookIn()
     self.way = self.mouthWay - v.mouth
     v.ahead = v.mouth + FAR
     v.asideX, v.asideY, v.offX, v.offY = v.mouthX, v.mouthY, -v.mouthX, -v.mouthY
-    v.shell = v.mouth * r
+    v.shell = v.mouth * r + (self.past or 0)
 end
 
 ---Holds the wormhole that shows (`openIn`) as whoever keeps it open has it now.
@@ -306,8 +319,11 @@ end
 ---@param keep table<integer, boolean> The entities the renderer still draws besides the lane's own, once inside
 ---@param gate { mouth: Position, ring: number, inward: Vec3f }|nil The gate it flies into: its mouth, the
 ---  radius of the ring round it, and its way into the system the ship leaves; nil: a mouth opens ahead
-function LaneScene:begin(ship, job, keep, gate)
+---@param own { inS: number, wide: number }|nil Through a wormhole of the ship's own: the seconds its eye takes in,
+---  and how wide the tunnel is behind the opening (its radii)
+function LaneScene:begin(ship, job, keep, gate, own)
     self.keep = keep
+    self.inS, self.wide = own and own.inS or IN_GATE_S, own and own.wide or 1
     gate = self.gateIn or gate
     local rb = ship:get(Physics.RigidBody):getRigidBody()
     local rot = rb:getRot()
@@ -327,6 +343,7 @@ function LaneScene:begin(ship, job, keep, gate)
         self.mouthIn, self.turnTo = nil, nil
     end
     self.up, self.isIn = up, false
+    self.radiusIn = self.radius
     if not self.sky then self:start(job.star, LaneScene.seedOf(job.from, job.to)) end
     if not gate then self.opened, self.width = 1, 1 end
     self.ship, self.time, self.opens = ship, 0, true
@@ -626,16 +643,16 @@ function LaneScene:moveShip(to)
 end
 
 ---The ship on its way in through a gate's ring: carried on along its own way, which bends into the gate's, its nose
----coming round, fast enough for the eye behind it to pass the ring in `IN_GATE_S`.
+---coming round, fast enough for the eye behind it to pass the ring in `inS`.
 ---@param dt number
 function LaneScene:flyIn(dt)
     local rb = self.ship:get(Physics.RigidBody):getRigidBody()
-    local k = smooth(self.time / IN_GATE_S)
+    local k = smooth(self.time / self.inS)
     rb:setRot(self.turnFrom:slerp(self.turnTo, k))
     local _, back, _, _, apart = self:eyeOff()
     local a, v = self.axis, self.speedIn
     local own = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-    local speed = math.max(own, (math.max(back, apart * 0.5) + 2 * self.shipRadius) / IN_GATE_S * 1.4)
+    local speed = math.max(own, (math.max(back, apart * 0.5) + 2 * self.shipRadius) / self.inS * 1.4)
     local p = rb:getPos()
     self:moveShip(Position(p.x + (v.x + (a.x * speed - v.x) * k) * dt, p.y + (v.y + (a.y * speed - v.y) * k) * dt,
         p.z + (v.z + (a.z * speed - v.z) * k) * dt))
@@ -656,6 +673,9 @@ function LaneScene:look(dt)
     -- The tunnel is as wide as the ring it leads to.
     if self.mouthRadius then
         self.radius = self.radius + (self.mouthRadius - self.radius) * (1 - math.exp(-dt / 0.5))
+    elseif self.isIn and self.wide ~= 1 then
+        -- Behind its opening the tunnel widens.
+        self.radius = self.radius + (self.wide * self.radiusIn - self.radius) * (1 - math.exp(-dt / WIDENS_S))
     end
     local eye, back, x, y, apart = self:eyeOff()
     if not eye then return end
@@ -692,7 +712,7 @@ function LaneScene:look(dt)
             v.mouth = IN_OPEN_FROM * (1 - Math.Clamp01(self.time / IN_OPEN_S)) ^ 3
             v.mouthX, v.mouthY = -offX, -offY
         end
-        if v.mouth <= 0.01 or self.mouthIn and self.time >= IN_GATE_MOST_S then
+        if v.mouth <= 0.01 or self.mouthIn and self.time >= IN_GATE_MOST * self.inS then
             v.mouth = 0
             self:enter()
         else
@@ -758,7 +778,9 @@ function LaneScene:update(dt)
     self.time = self.time + dt
     if not self.ship or not Registry:hasEntity(self.ship) then return end
     local t = self:approach()
-    if self.mouth then self:moveWithOpening() elseif self.mouthIn and self.time < IN_GATE_MOST_S then self:flyIn(dt) end
+    if self.mouth then self:moveWithOpening() elseif self.mouthIn and self.time < IN_GATE_MOST * self.inS then
+        self:flyIn(dt)
+    end
     -- The walls stream past once the ship is taken along, and in the approach with the opening, which is one place.
     local before = self.view and self.view.ahead
     self:look(dt)

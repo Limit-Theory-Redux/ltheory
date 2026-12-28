@@ -8,7 +8,7 @@ local EntityPosition = {}
 ---@param entity Entity|nil
 ---@return Position
 function EntityPosition.Get(entity)
-    if not entity then return Position(0, 0, 0) end
+    if not entity then return (Position(0, 0, 0)) end
 
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if rbCmp then
@@ -19,7 +19,7 @@ function EntityPosition.Get(entity)
     local transform = entity:get(PhysicsComponents.Transform)
     if transform then return transform:getPos() end
 
-    return Position(0, 0, 0)
+    return (Position(0, 0, 0))
 end
 
 return EntityPosition

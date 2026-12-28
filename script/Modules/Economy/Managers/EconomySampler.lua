@@ -256,7 +256,8 @@ function EconomySampler:sample(now)
         local label = labels[entityId]
         if not label then
             local entity = Registry:getEntityById(entityId)
-            label = entity and entity:get(People.Person) and "crews" or "other"
+            local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+            label = entity and entity ~= player and entity:get(People.Person) and "crews" or "other"
         end
         period[label] = period[label] or {}
         self.flows[label] = self.flows[label] or {}

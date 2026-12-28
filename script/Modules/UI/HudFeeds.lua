@@ -99,7 +99,9 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field travelCap number the cap that the bodies near and a station ahead put on the travel drive's multiplier here
 ---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
 ---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
----@field driveOffIn number|nil how far a running drive still goes before the station ahead stops it, once that is near
+---@field driveOffIn number|nil how far a running drive still goes before what is ahead stops it, once that is near
+---@field driveOffByRocks boolean|nil what stops it is a dense field of rocks, not a station
+---@field amongRocks boolean|nil the ship is in such a field, where no drive runs
 ---@field drivePaced boolean a slower ship of the wing sets the speed the drive heads for
 ---@field driveRefusedAt number when the player last asked for the drive too near a station (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
@@ -118,6 +120,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
 ---@field names boolean the marks in the view have names (Settings > Interface)
 ---@field pointed table<integer, boolean> the entities the free cursor names itself (`FlightPointer:named`)
+---@field inWormhole boolean|nil the ship goes into its own wormhole, whose tunnel hides what the marks stand on
 
 ---@class HudAimLead
 ---@field kind string "projectile", "beam" or "missile"
@@ -276,17 +279,18 @@ local DOCK_STATES = {
     [Enums.DockingPhase.Leaving] = "leaving",
 }
 
----How far a running drive still goes before a station ahead stops it; nil while none does within `STATION_NEAR_S`
----at the ship's speed.
+---How far a running drive still goes before a station or a field of rocks ahead stops it; nil while none does within
+---`STATION_NEAR_S` at the ship's speed.
 ---@param rb RigidBody
 ---@param profile FlightProfile
 ---@param driveState string
----@return number|nil
+---@return number|nil distance
+---@return boolean isRocks Whether it is rocks
 local function driveOffIn(rb, profile, driveState)
-    if driveState ~= "active" then return nil end
-    local distance = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
+    if driveState ~= "active" then return nil, false end
+    local distance, isRocks = GravityWellSystem:distanceToStation(rb:getPos(), rb:getRot():getForward(),
         FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
-    return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil
+    return distance < rb:getSpeed() * STATION_NEAR_S and distance or nil, isRocks
 end
 
 ---Whether a slower ship of the wing sets the speed a running drive heads for, not a body near, a station ahead or the
@@ -361,6 +365,7 @@ local function viewOf(player)
         onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
         names = GameState.ui.showIndicatorNames,
         pointed = FlightPointer:named(player),
+        inWormhole = require("Modules.Travel.Systems.WormholeDriveSystem"):isGoingIn(player:getShip()),
     }
 end
 
@@ -601,10 +606,13 @@ function HudFeeds:update(player, dt)
         FlightProfileHelper.stationGap(profile, rb:getBoundingRadius()))
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
+    -- On the way into the ship's own wormhole it only gives it its gas: the action line tells of that.
+    if (driveState == "charging" or driveState == "active") and drive:isReserved() then driveState = "idle" end
     self.flight = flightOf(ship, profile, driveState, player:getSetSpeed())
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
-    self.navigation.driveOffIn = driveOffIn(rb, profile, driveState)
+    self.navigation.driveOffIn, self.navigation.driveOffByRocks = driveOffIn(rb, profile, driveState)
+    self.navigation.amongRocks = GravityWellSystem:rocksAt(rb:getPos()) ~= nil
     self.navigation.drivePaced = pacedByWing(drive, profile, self.flight.travelSpeed)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
@@ -695,6 +703,9 @@ function HudFeeds:readTarget(target)
     target.contents = held.lines
 end
 
+-- The contacts of the sensor feed's picture, written into again by the next.
+local keptContacts = {}
+
 --- Refreshes the sensor feed from the ship's sensor and notes its events: nil
 --- without a sensor, or without a rigid body to point it. `update` calls it
 --- after the other feeds.
@@ -707,7 +718,7 @@ function HudFeeds:updateSensor(ship)
         forgetSensor()
         return
     end
-    self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp())
+    self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp(), keptContacts)
     if self.sensor.target then
         self:briefTarget(self.sensor.target, ship)
         self:readTarget(self.sensor.target)

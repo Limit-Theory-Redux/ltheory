@@ -42,7 +42,7 @@ function HullRays.segmentHit(mesh, body, from, to)
     local origin = Vec3f(a.x / s, a.y / s, a.z / s)
     local t = HullRays.of(mesh):castLocalRay(origin, Vec3f((b.x - a.x) / s, (b.y - a.y) / s, (b.z - a.z) / s), 1)
     if t < 0 then return nil end
-    return Position(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t)
+    return (Position(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t))
 end
 
 -- The ways a turret's view is sampled (`openness`): straight off its deck, and round it this far off.

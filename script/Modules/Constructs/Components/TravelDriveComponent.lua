@@ -26,6 +26,7 @@ local TravelDriveComponent = Subclass("TravelDriveComponent", Component, functio
     self._paceSpeed   = nil   -- the most speed the drive gives, for the slowest ship of the wing it carries
     self._paceDoubleS = nil   -- the least time its speed takes to double, for the same
     self._wantX, self._wantY, self._wantZ = 0, 0, 0 -- the velocity a running drive heads for
+    self._reserved    = false -- whether it charges for something else (`WormholeDriveSystem`) and takes no request
     self._shake       = 0     -- how hard hits have just shaken the drive's field (0-1), dying down
 end)
 
@@ -42,6 +43,8 @@ function TravelDriveComponent:getSettleTime()   return self._settleTime end
 function TravelDriveComponent:getShake()        return self._shake end
 ---@return boolean
 function TravelDriveComponent:isHeld()          return self._held end
+---@return boolean
+function TravelDriveComponent:isReserved()      return self._reserved end
 ---@return DriveWing|nil
 function TravelDriveComponent:getWing()         return self._wing end
 ---@return number|nil speed, number|nil doubleS
@@ -60,6 +63,7 @@ function TravelDriveComponent:setDropMult(v)    self._dropMult = v end
 function TravelDriveComponent:setSettleTime(v)  self._settleTime = v end
 function TravelDriveComponent:setShake(v)       self._shake = v end
 function TravelDriveComponent:setHeld(v)        self._held = v end
+function TravelDriveComponent:setReserved(v)    self._reserved = v end
 ---@param v DriveWing|nil
 function TravelDriveComponent:setWing(v)        self._wing = v end
 ---@param speed number|nil
@@ -74,7 +78,7 @@ function TravelDriveComponent:getChargeProgress()
     if self._state == "charging" then
         return self._chargeTime / cfg.chargeRequired
     elseif self._state == "active" then
-        return math.max(0, 1 - self._lostCharge / cfg.chargeRequired)
+        return (math.max(0, 1 - self._lostCharge / cfg.chargeRequired))
     end
     return 0.0
 end

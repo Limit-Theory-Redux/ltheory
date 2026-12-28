@@ -6,7 +6,7 @@ local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
 -- player's ships, the names of their wings, how they keep the Command screen's list,
--- the player's warehouses, who the player and the player's ship are and the course plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
+-- the player's warehouses, who the player and the player's ship are, who the player was before, and the course plotted while docked, the key hints they have learned, the player's finances and project reports, and what the player owns in the
 -- systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
@@ -91,6 +91,11 @@ SaveGame.section {
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
+        -- A save from before the player was a person: they are who their name says.
+        if PlayerManager.player and not PlayerManager:person() then
+            local name = PlayerManager.player:get(require("Modules.Core.Components.NameComponent"))
+            PlayerManager:become(PlayerManager.named(name and name:getOwnName() or Config.game.player.name))
+        end
         -- As at any other change of ships, so that it is labelled as the one flown.
         PlayerManager.ship = nil
         PlayerManager:setShip(ctx:entityOf(data.ship))
@@ -106,6 +111,26 @@ SaveGame.section {
         end
         require("Modules.Player.Managers.PlayerActions").used = used
     end,
+}
+
+-- Who the player was before (`Succession`): each life that ended, the oldest first, and whether the guided
+-- start's help was given. How the next ones are named is drawn from their own random numbers.
+SaveGame.section {
+    id = "player.lives",
+    version = 1,
+    optional = true,
+    save = function() return require("Modules.Player.Managers.Succession"):saved() end,
+    load = function(data) require("Modules.Player.Managers.Succession"):restore(data) end,
+}
+SaveGame.rng("player.lives", function() return require("Shared.Helpers.SimRandom").get("PlayerLives") end)
+
+-- What the player did and how the galaxy's map changed meanwhile (`PlayerStory`), as facts.
+SaveGame.section {
+    id = "player.story",
+    version = 1,
+    optional = true,
+    save = function() return require("Modules.Player.Managers.PlayerStory"):data() end,
+    load = function(data) require("Modules.Player.Managers.PlayerStory"):load(data) end,
 }
 
 -- The player's faction (`PlayerFaction`): the faction itself is an entity saved with the world.
@@ -125,6 +150,63 @@ SaveGame.section {
         PlayerFaction.faction = ctx:idOf(data.faction)
         PlayerFaction.lastBalance, PlayerFaction.nextLevyAt = data.lastBalance, data.nextLevyAt
         PlayerFaction.levyPaid = data.levyPaid or 0
+    end,
+}
+
+-- What an order of the player's is about ("defend 1234"), with the entity it names by its reference in the save.
+local function saveAbout(ctx, about)
+    local plan, id = (about or ""):match("^(%a+) (%d+)$")
+    return plan and { plan = plan, target = ctx:refOf(tonumber(id)) } or nil
+end
+
+local function loadAbout(ctx, saved)
+    local id = type(saved) == "table" and type(saved.plan) == "string" and ctx:idOf(saved.target)
+    return id and saved.plan .. " " .. id or nil
+end
+
+-- The realm the player serves (`PlayerCommission`), by its number in the history, what it owes them, the order they
+-- have, and what each realm thinks of them. The commission itself is a project, saved with the system.
+SaveGame.section {
+    id = "player.commission",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local commission = require("Modules.Player.Managers.PlayerCommission")
+        local trusts, order = {}, commission.order
+        for realm, trust in pairs(commission.trusts) do trusts[#trusts + 1] = { realm = realm, trust = trust } end
+        if not commission.realm and #trusts == 0 then return nil end
+        table.sort(trusts, function(a, b) return a.realm < b.realm end)
+        return {
+            realm = commission.realm, name = commission.name, rank = commission.rank, due = commission.due,
+            trusts = trusts, restTill = commission.restTill, last = saveAbout(ctx, commission.last),
+            refused = saveAbout(ctx, commission.refused),
+            order = order and { about = saveAbout(ctx, order.about), battle = order.battle, till = order.till,
+                mission = ctx:refOf(order.mission) } or nil,
+        }
+    end,
+    load = function(data, ctx)
+        local commission = require("Modules.Player.Managers.PlayerCommission")
+        local function number(value) return type(value) == "number" and value or nil end
+        commission:clear()
+        for _, entry in ipairs(type(data.trusts) == "table" and data.trusts or {}) do
+            if type(entry) == "table" and number(entry.realm) then
+                commission.trusts[entry.realm] = number(entry.trust)
+            end
+        end
+        commission.realm = number(data.realm)
+        if not commission.realm then return end
+        local ranks = require("Modules.Factions.Managers.Commissions").RANKS
+        commission.name = type(data.name) == "string" and data.name or nil
+        commission.rank = ranks[data.rank] and data.rank or "Pilot"
+        commission.due = number(data.due) or 0
+        commission.restTill = number(data.restTill)
+        commission.last, commission.refused = loadAbout(ctx, data.last), loadAbout(ctx, data.refused)
+        local order = type(data.order) == "table" and data.order or {}
+        local mission, about = ctx:idOf(order.mission), loadAbout(ctx, order.about)
+        if mission and about then
+            commission.order = { about = about, battle = order.battle == true, mission = mission,
+                till = number(order.till) or 0 }
+        end
     end,
 }
 

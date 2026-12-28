@@ -23,10 +23,11 @@ local DRONE_GUNS = {
     { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.SM,
         mountRole = Weapon.MountRole.Line, xFactor = 0.45 },
 }
--- The big working ships' sizes (their radius in metres, drawn by the design's seed): medium freighters,
--- tankers and barges; heavy bulk and container ships; industry ships and constructors up to a kilometre
--- long.
+-- The big working ships' sizes (their radius in metres, drawn by the design's seed): the small expedition ship;
+-- medium freighters, tankers and barges; heavy bulk and container ships; industry ships and constructors up to a
+-- kilometre long.
 local BIG_KINDS = {
+    ExpeditionShip = { radiusM = { 75, 100 } },
     Freighter = { radiusM = { 135, 200 } },
     Tanker = { radiusM = { 135, 200 } },
     MiningBarge = { radiusM = { 135, 175 } },
@@ -37,7 +38,7 @@ local BIG_KINDS = {
 }
 -- The big working ships' kinds, in a fixed order (the gallery's rows).
 local BIG_KIND_ORDER = { "Freighter", "Tanker", "MiningBarge", "BulkFreighter", "ContainerShip", "IndustryShip",
-    "Constructor" }
+    "Constructor", "ExpeditionShip" }
 ---A big working ship's generation in a style's form: the freighter generator with the kind's size, its
 ---cranes, boom and drill as moving parts, and its layout rules from the ruleset (laid on in
 ---`generationOf`).

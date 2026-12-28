@@ -832,6 +832,23 @@ impl WgpuCommandExecutor {
     // Draw preparation: pipeline variant, bind groups
     // =====================================================================
 
+    /// A draw whose shader declares a uniform block in group `g` that nothing bound reads zeros
+    /// there: a material without its colours, or a pass that forgot `setMaterial`. Said once per
+    /// pass and shader; with `LTHEORY_WGPU_FATAL=1` it panics.
+    fn report_empty_block(&mut self, pass: &str, shader: ResourceId, g: u8) {
+        let name = match self.resources.get(&shader) {
+            Some(WgpuResource::Shader(s)) if !s.name.is_empty() => s.name.as_str(),
+            _ => "(unnamed)",
+        };
+        let what = format!(
+            "pass '{pass}': '{name}' draws with no buffer bound to the block of its group {g} and reads zeros"
+        );
+        if self.fatal_errors {
+            panic!("{what} (LTHEORY_WGPU_FATAL)");
+        }
+        self.warn_once(what);
+    }
+
     /// Everything a draw needs before its draw call: the wgpu pass open, the
     /// pipeline variant for this pass and vertex layout set, and the four
     /// bind groups current. `false` if the draw cannot happen (and is
@@ -890,6 +907,9 @@ impl WgpuCommandExecutor {
                 || pass.groups[gi].bound_layout != layout.id
                 || pass.groups[gi].bound.is_none()
             {
+                if pass.groups[gi].misses_block(layout) {
+                    self.report_empty_block(&pass.label, shader_id, g);
+                }
                 let bound = self.resolve_group(g, &pass.groups[gi], layout);
                 let gs = &mut pass.groups[gi];
                 gs.bound = Some(bound);

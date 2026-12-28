@@ -35,6 +35,10 @@ end)
 
 function DockingSystem:registerVars()
     self.profiler = QuickProfiler("DockingSystem", false, false)
+    ---@type Entity[]
+    self.dockingShips = {}
+    ---@type DockingComponent[]
+    self.dockingsNow = {}
     -- How fast a ship glides in and out of a port on average (the eased peak is 1.5 times it), and
     -- the bounds of a glide's duration.
     self.glideSpeed = ScaleConfig:toGameUnits(250, "starSystem")
@@ -152,8 +156,9 @@ local function portDistanceSq(station, port, at)
 end
 
 ---The free port that takes the ship (any ship when `radiusM` is nil): of those, the one whose size
----limit fits it most closely, so small ships leave the large berths to large ones; among equals the
----one nearest the ship, and the first of them when either has no body.
+---limit fits it most closely, so small ships leave the large berths to large ones; among equals one
+---inside the station (not `outer`) before one outside it, then the one nearest the ship, and the first of
+---them when either has no body.
 ---@param station Entity
 ---@param ports DockingPortsComponent
 ---@param radiusM number|nil
@@ -162,13 +167,15 @@ end
 local function freePort(station, ports, radiusM, ship)
     local stationBody, body = bodyOf(station), bodyOf(ship)
     local at = stationBody and body and body:getPos()
-    local best, bestCap, bestDistance
+    local best, bestCap, bestOuter, bestDistance
     for index, port in ipairs(ports:getPorts()) do
         if fits(port, radiusM) and not isHeld(port, station.id, index) then
             local cap = port.maxShipRadiusM or math.huge
+            local outer = port.outer and 1 or 0
             local distance = at and portDistanceSq(stationBody, port, at) or 0
-            if not best or cap < bestCap or (cap == bestCap and distance < bestDistance) then
-                best, bestCap, bestDistance = index, cap, distance
+            if not best or cap < bestCap or (cap == bestCap
+                and (outer < bestOuter or (outer == bestOuter and distance < bestDistance))) then
+                best, bestCap, bestOuter, bestDistance = index, cap, outer, distance
             end
         end
     end
@@ -623,6 +630,25 @@ local function portFacing(port, inward)
     if u then return Quat.FromLook(look, Vec3f(u.right, u.up, -u.forward)) end
     -- A port out along the up axis (a large berth) has its ship's back to the station's back.
     return Quat.FromLook(look, math.abs(d.up) > 0.99 and Vec3f(0, 0, 1) or Vec3f(0, 1, 0))
+end
+
+-- Where a ship sits in each port and how it faces there (`berthOf`), for the station's size and the ship's then.
+local berths = setmetatable({}, { __mode = "k" })
+
+---The place in the port of a ship of `shipM` metres' radius (`portPlace`) and its facing there (`portFacing`),
+---worked out once for a ship that stays: read them, don't change them.
+---@param port DockingPort
+---@param radius number
+---@param shipM number|nil
+---@return { right: number, up: number, forward: number } inPort
+---@return Quat facing
+local function berthOf(port, radius, shipM)
+    local known = berths[port]
+    if not known or known.radius ~= radius or known.shipM ~= shipM then
+        known = { radius = radius, shipM = shipM, inPort = portPlace(port, radius, shipM), facing = portFacing(port) }
+        berths[port] = known
+    end
+    return known.inPort, known.facing
 end
 
 ---@param v { right: number, up: number, forward: number }
@@ -1139,12 +1165,17 @@ end
 ---@param dt number Seconds
 function DockingSystem:update(dt)
     self.profiler:start()
-    local dockings = {}
-    for ship, docking in Registry:view(Docking.Docking) do dockings[#dockings + 1] = { ship, docking } end
+    -- Listed first, in lists of the system's own: a docking may end in its turn.
+    local ships, dockings, n = self.dockingShips, self.dockingsNow, 0
+    for ship, docking in Registry:view(Docking.Docking) do
+        n = n + 1
+        ships[n], dockings[n] = ship, docking
+    end
+    for i = #ships, n + 1, -1 do ships[i], dockings[i] = nil, nil end
     -- The stations with traffic control that ships dock at, in the order first met.
     local traffics, byStation = {}, {}
-    for _, entry in ipairs(dockings) do
-        local ship, docking = entry[1], entry[2]
+    for i = 1, n do
+        local ship, docking = ships[i], dockings[i]
         self:updateDocking(ship, docking, dt)
         if ship:get(Docking.Docking) == docking then
             local station = Registry:alive(docking:getStation())
@@ -1158,9 +1189,9 @@ function DockingSystem:update(dt)
                 end
                 local phase = docking:getPhase()
                 if phase == Enums.DockingPhase.Approaching then
-                    t.waiting[#t.waiting + 1] = entry
+                    t.waiting[#t.waiting + 1] = { ship, docking }
                 elseif phase == Enums.DockingPhase.Docked and docking.wantsOut then
-                    t.leaving[#t.leaving + 1] = entry
+                    t.leaving[#t.leaving + 1] = { ship, docking }
                 end
             end
         end
@@ -1233,8 +1264,7 @@ function DockingSystem:updateDocking(ship, docking, dt)
     local pos, rot, radius = frameOf(station, dt)
     local port = station:get(Docking.DockingPorts):getPort(docking:getPort())
     if port.pathRadii then return self:updateCave(ship, docking, station, port, pos, rot, radius, dt) end
-    local inPort = portPlace(port, radius, docking.radiusM)
-    local facing = portFacing(port)
+    local inPort, facing = berthOf(port, radius, docking.radiusM)
 
     if phase == Enums.DockingPhase.Docked then
         -- A virtual ship's body is out of the scene: it is placed in its port when it comes back.

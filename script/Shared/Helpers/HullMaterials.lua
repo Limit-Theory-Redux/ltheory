@@ -2,7 +2,6 @@
 ---colours and the features its seed rolls from the generation's `features` rules (a ship-generation
 ---ruleset's, `Config/Gen/ShipRulesets`). Ships and stations share it, so a faction's hulls match.
 local Materials     = require("Shared.Registries.Materials")
-local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
 local HullMaterials = {}
@@ -15,16 +14,11 @@ local albedos = setmetatable({}, { __mode = "k" })
 ---@param value any
 ---@return string
 ---Scales a hull mesh's albedo by `factor` where the metal shader reads it: its occlusion, the first
----texture coordinate (`uvx`). Vertex by vertex through `Mesh:getVertex`, not `lockVertexData`: a
----Lua callback run from C can crash LuaJIT when the call into C was made from compiled code.
+---texture coordinate (`uvx`).
 ---@param mesh Mesh
 ---@param factor number
 function HullMaterials.scaleAlbedo(mesh, factor)
-    for i = 0, mesh:getVertexCount() - 1 do
-        if i % 16384 == 16383 then FrameScheduler:checkpoint() end
-        local vertex = mesh:getVertex(i)
-        vertex.uvx = vertex.uvx * factor
-    end
+    mesh:scaleShade(factor)
     albedos[mesh] = (albedos[mesh] or 1) * factor
 end
 
@@ -35,20 +29,7 @@ end
 ---@param mesh Mesh
 ---@return number
 function HullMaterials.meanShade(mesh)
-    local sum, seen = 0, 0
-    for i = 0, mesh:getIndexCount() - 3, 3 do
-        if i % 24576 == 24573 then FrameScheduler:checkpoint() end
-        local a, b, c = mesh:getVertex(mesh:getIndex(i)), mesh:getVertex(mesh:getIndex(i + 1)),
-            mesh:getVertex(mesh:getIndex(i + 2))
-        local ux, uy, uz = b.px - a.px, b.py - a.py, b.pz - a.pz
-        local wx, wy, wz = c.px - a.px, c.py - a.py, c.pz - a.pz
-        local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
-        local w = math.sqrt(nx * nx + ny * ny + nz * nz)
-        local shade = (a.uvx + b.uvx + c.uvx) / 3
-        sum = sum + w * shade * shade
-        seen = seen + w * shade
-    end
-    return seen > 0 and sum / seen or 1
+    return (mesh:meanShade())
 end
 
 ---The albedo `mesh` was scaled by (`scaleAlbedo`): 1 when never.
@@ -58,13 +39,19 @@ function HullMaterials.albedoOf(mesh)
     return albedos[mesh] or 1
 end
 
+local function byName(a, b) return tostring(a) < tostring(b) end
+
 function HullMaterials.signature(value)
     local kind = type(value)
     if kind == "number" then return string.format("%.6g", value) end
     if kind ~= "table" then return tostring(value) end
-    local keys = {}
-    for key in pairs(value) do keys[#keys + 1] = key end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local keys, named = {}, true
+    for key in pairs(value) do
+        keys[#keys + 1] = key
+        named = named and type(key) == "string"
+    end
+    -- (The plain sort gives names the same order, without a call for each comparison.)
+    if named then table.sort(keys) else table.sort(keys, byName) end
     local parts = {}
     for i, key in ipairs(keys) do parts[i] = tostring(key) .. "=" .. HullMaterials.signature(value[key]) end
     return "{" .. table.concat(parts, ",") .. "}"

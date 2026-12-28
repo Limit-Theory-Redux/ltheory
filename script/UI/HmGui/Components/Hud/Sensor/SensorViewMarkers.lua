@@ -66,13 +66,21 @@ local function appearOf(ctx, o)
     return clamp((ctx.clock - a.since) / APPEAR, 0, 1)
 end
 
+-- The marks of the layer being drawn (`markOf` writes into them, `used` of them so far) and the lists of them:
+-- they are read within one `render`.
+local kept, used = {}, 0
+local offScreen, classed = {}, {}
+local clearTable = require("table.clear")
+
 --- A contact's mark: where it is (`HudViewSpace.project`) and how it shows: `shown` (the
 --- most it was known), its colour, its hull icon (`icon`), its alpha (a ghost's
 --- fades, a new mark fades in) and whether it's `small` enough on the screen for
 --- an icon (`iconAlpha`: fading out as it nears the size its mesh takes over at).
 local function markOf(ctx, view, c, isTarget)
     local o = c.object
-    local m = HudViewSpace.project(view, c.world, (o.radius or 0) * UniverseScaleConfig.globalScale)
+    used = used + 1
+    local m = HudViewSpace.project(view, c.world, (o.radius or 0) * UniverseScaleConfig.globalScale, kept[used])
+    kept[used] = m
     m.c, m.o, m.isTarget = c, o, isTarget
     m.pointed = o.entity ~= nil and ctx.pointed[o.entity.id] == true
     m.framed = o.entity ~= nil and o.entity.id == ctx.framed
@@ -231,17 +239,25 @@ local function drawChevron(ctx, view, m)
     local P = ctx.painter
     local x, y, ux, uy = edgePoint(view, m, EDGE.marker)
     local tx, ty, k = x + ux * 10, y + uy * 10, 7
-    P.polyline(m.col, 0.9 * m.alpha, 1.4, {
-        { tx - ux * k - uy * k, ty - uy * k + ux * k }, { tx, ty }, { tx - ux * k + uy * k, ty - uy * k - ux * k },
-    }, "neon")
+    P.line(m.col, 0.9 * m.alpha, 1.4, tx - ux * k - uy * k, ty - uy * k + ux * k, tx, ty, "neon")
+    P.line(m.col, 0.9 * m.alpha, 1.4, tx, ty, tx - ux * k + uy * k, ty - uy * k - ux * k, "neon")
     P.contactIcon(m.o, x - ux * 12, y - uy * 12, EDGE.icon, m.col, (m.c.stale and 0.55 or 0.9) * m.alpha,
         0.4 * m.alpha, m.icon)
+end
+
+--- Whether a layer drawn now can have anything at contact `c`: the brackets are the target's alone, and only
+--- what is unknown or hostile makes the edge glow.
+local function asksFor(layers, c, isTarget)
+    if isTarget or layers.markers then return true end
+    local shown = math.max(c.reading.tier, c.known)
+    if layers.edges and shown >= 2 and not c.ghost then return true end
+    return layers.glow and not c.ghost and (shown <= 1 or c.object.standing == "hostile")
 end
 
 --- Draws what the layers ask for at one contact's mark; edge marks go on
 --- `offScreen`, to be drawn after (over) the glows, and classed ones in the
 --- view on `classed`, for their words.
-local function markContact(ctx, view, m, offScreen, classed)
+local function markContact(ctx, view, m)
     local layers = ctx.layers
     if m.onScreen and m.isTarget then
         if layers.brackets then drawBrackets(ctx, m) end
@@ -272,10 +288,18 @@ function SensorViewMarkers.render(ctx)
     if not view then return end
     ctx.painter.anchor(0, 0) -- places below are window pixels / s
     ctx.hud.markRender = (ctx.hud.markRender or 0) + 1
-    local offScreen, classed = {}, {}
+    used = 0
+    clearTable(offScreen)
+    clearTable(classed)
     for _, c in ipairs(ctx.picture.objects) do
         local isTarget = c.object == ctx.targetObject
-        if marked(c, isTarget) then markContact(ctx, view, markOf(ctx, view, c, isTarget), offScreen, classed) end
+        if marked(c, isTarget) then
+            if asksFor(ctx.layers, c, isTarget) then
+                markContact(ctx, view, markOf(ctx, view, c, isTarget))
+            else
+                appearOf(ctx, c.object) -- it is marked, should it be asked for later
+            end
+        end
     end
     if #classed > 0 and ctx.names then drawLabels(ctx, view, classed) end
     for _, m in ipairs(offScreen) do
