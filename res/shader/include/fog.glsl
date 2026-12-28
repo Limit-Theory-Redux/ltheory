@@ -12,6 +12,7 @@
 
    Usage: #include fog, after `fragment` (fogGrid is group 0's third sampler,
    after envMap and irMap).
+     fogBackdrop(f, d)     how much of the sky shows through the fog and the detail
      fogTo(p)              rgb: the light the fog adds in front of camera-relative
                            world point p; a: how much of p shows through it
      applyFog(c, p)        c at p as seen through the fog: a surface, or an
@@ -44,6 +45,14 @@ vec4 fogAt(vec2 xy, float dist) {
   vec4 f = mix(a, b, w - k0);
   f.a *= spaceHazeThrough(dist);
   return f;
+}
+
+// How much of the backdrop shows through the fog `f` before it (fogAt at fogGridFar) and the nebulae's detail
+// (light/fog_detail's alpha), colour by colour: the haze takes all alike, dust lets red light through more than blue
+// (include/dust_cloud's `dustStops`), so the stars redden behind it before they go out.
+vec3 fogBackdrop(vec4 f, float detail) {
+  float haze = textureSize(fogGrid, 0).x < fogGridTilesX ? 1.0 : spaceHazeThrough(fogGridFar);
+  return haze * pow(vec3(max(detail * f.a / haze, 1e-5)), vec3(0.75, 1.0, 1.32));
 }
 
 // The fog between the eye and world point p (camera-relative, as the vertex

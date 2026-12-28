@@ -2,13 +2,12 @@
 #define include_space_fog
 
 /* -- Space fog ------------------------------------------------------------------
-   The haze of the original Limit Theory: what is far away sinks into the nebula
-   behind it. A thing seen through the haze fades toward the backdrop in its
-   direction, softened (a blurred mip of the nebula map): where the nebula is
-   dark the haze is dark, where it glows the haze glows, and the backdrop itself
-   stays sharp and untouched. What is a few kilometres away stays crisp, over the
-   next hundreds of kilometres things take on a little of it (so a field of rocks
-   or a fleet has depth), and at a planet's distance the haze takes a good part.
+   Thin gas fills a star system, in banks with clear space between. The star lights it: it glows
+   toward the star and is dark away from it, a bank is bright on its sunlit side and dark
+   behind, and bodies cast their shadows through it. It hides a share of whatever lies behind it, the sky
+   too. What is a few kilometres away stays crisp, over the next hundreds of kilometres
+   things take on a little of it (so a field of rocks or a fleet has depth), and at a
+   planet's distance it takes a good part.
 
    The medium is lit and laid on everything in one place: the froxel grid
    (light/fog_fill and light/fog_integrate fill it, include/fog reads it at a
@@ -17,7 +16,7 @@
    Usage: #include space_fog (needs `envMap` and `irMap`: fragment).
      (its strength and how it thickens with distance: include/haze_depth)
      spaceBodyFog(f, d)         the fog f in front of a planet or moon d away, which the haze veils less
-     spaceBackdropHaze(V)       the veil over the backdrop looking along V
+     spaceVeil(V, sky)          the haze before something far away along V, without the star's glow
      spaceFogColor(V)           the haze colour in front of something along V (eye to point)
      spaceFogGlowLight(V, L, c) the star's light the medium scatters toward the eye, per unit of it
 ----------------------------------------------------------------------------- */
@@ -27,16 +26,11 @@
 #include haze_depth
 
 // At the haze's default strength (spaceHaze 1):
-const float spaceBaseSkyHaze    = 0.3;    // how much haze lies over the backdrop (softens its wisps; its black stays dark)
-const float spaceBodyFogMax = 0.5;     // the most of a planet or moon the haze takes: it stands out from the sky
-const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
+// The most of a planet or moon the haze takes, by its strength: a planet stands out from the sky.
+#define spaceBodyFogMax (0.3 * min(spaceHaze, 1.0) + 0.15 * clamp(spaceHaze - 1.0, 0.0, 1.0))
+const float spaceHazeLod    = 5.0;     // the nebula map's mip the star's glow takes its hue from
 const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue in the haze and the dust
 const float surfaceLightTint = 0.2;    // ..and on hulls and rocks: their own colours lead, as under a real star
-
-float spaceSkyHazeAt(float strength) {
-  return spaceBaseSkyHaze * min(strength, 1.0 + 0.3 * clamp(strength - 1.0, 0.0, 1.0));
-}
-#define spaceSkyHaze (spaceSkyHazeAt(spaceHaze))
 
 // The fog `f` (include/fog: rgb the light in front, a how much shows through) in front of a planet or moon `dist`
 // from the eye. A planet is thousands of units away even when it fills much of the view, and its dark side has
@@ -49,9 +43,10 @@ vec4 spaceBodyFog(vec4 f, float dist) {
   return vec4(f.rgb * (1.0 - a) / max(1.0 - f.a, 1e-5), a);
 }
 
-// The haze: half the backdrop behind it, softened, and half the nebula's light
-// from all round (the irradiance map), which the medium scatters too: the gaps
-// between the nebula's bright wisps fill with its glow instead of going black.
+// How much brighter the medium itself is seen than what its light does to surfaces, and what it keeps of the
+// nebula's light from all round: lit by the star first, so it is bright toward it and dark away from it.
+const float spaceFogStarShare = 1.7;
+const float spaceFogSkyShare = 0.3;
 const float spaceHazeSaturation = 2.2; // the haze is the nebula's colour, deepened
 
 // The haze's colour of the light `h`.
@@ -60,28 +55,15 @@ vec3 spaceHazeColour(vec3 h) {
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }
 
-// The light the haze is made of along V, as the sky's maps hold it.
-vec3 spaceHazeLight(vec3 V, float lod, float irLod) {
-  return 0.5 * linear(textureLod(envMap, V, skyLod(lod)).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
-}
-
-vec3 spaceHazeOf(vec3 V, float lod, float irLod) {
-  return spaceHazeColour(spaceHazeLight(V, lod, irLod) * skyBrightness);
-}
-
-// The veil over the backdrop itself: the nebula softened (its wisps soften
-// into glow), sharp enough not to look low resolution.
-vec3 spaceBackdropHaze(vec3 V) {
-  return spaceHazeOf(V, spaceHazeLod, 0.0);
-}
-
 // The haze in front of something (a planet, a station, a ring): the medium
 // lit by the nebula from all round, so the nebula's overall colour (the mean
-// of the irradiance map's coarsest mip over the six axes, the same in every
-// direction), leaning a quarter toward the side V looks to: a gradient across
-// the six axes, smooth in every direction. Nothing of the shapes behind the
+// of the irradiance map's coarsest mip over the six axes), leaning
+// spaceFogLean toward what the sky is like on the side V looks to: the six
+// axes blended by the direction, smooth everywhere, so far things sink into a
+// bright sky as into a dark one. Nothing of the shapes behind the
 // object: with them (even the few texels of a coarse mip) a far planet, mostly
 // veiled, showed the nebula's bright places as if see-through.
+const float spaceFogLean = 0.8;
 vec3 spaceFogLight(vec3 V) {
   const float lod = 8.0;
   vec3 xp = linear(textureLod(irMap, vec3(1.0, 0.0, 0.0), lod).xyz);
@@ -91,11 +73,19 @@ vec3 spaceFogLight(vec3 V) {
   vec3 zp = linear(textureLod(irMap, vec3(0.0, 0.0, 1.0), lod).xyz);
   vec3 zn = linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz);
   vec3 mean = (xp + xn + yp + yn + zp + zn) / 6.0;
-  return mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
+  vec3 w = V * V;
+  vec3 side = w.x * (V.x > 0.0 ? xp : xn) + w.y * (V.y > 0.0 ? yp : yn) + w.z * (V.z > 0.0 ? zp : zn);
+  return mix(mean, side, spaceFogLean);
 }
 
 vec3 spaceFogColor(vec3 V) {
   return spaceHazeColour(spaceFogLight(V) * skyBrightness);
+}
+
+// What the haze is before something far away along V, without the star's glow in it, where the froxel grid is not
+// at hand; `sky` is what the sky's maps are times.
+vec3 spaceVeil(vec3 V, float sky) {
+  return spaceFogSkyShare * spaceHazeColour(spaceFogLight(V) * sky);
 }
 
 // The colour the star's light takes in the nebula (as in the original game,
@@ -121,17 +111,10 @@ ivec2 fogDepthPixel(vec2 uvc, ivec2 size) {
 }
 float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
 
-// The nebulae's detail before the backdrop along V (light/fog_detail) with the backdrop's own terms. `sky` is
-// light/fog_integrate's outSky there: the backdrop is the nebula itself, so the nebula's colour the haze added comes off
-// again, and only what is not haze hides it.
-vec4 fogBackdropDetail(vec4 detail, vec2 sky, vec3 V) {
-  return vec4(detail.rgb - spaceFogColor(V) * sky.x, detail.a * sky.y);
-}
-
 // The star's light the medium scatters toward the eye, per unit of the medium
 // it crosses, looking along V with the star toward L: Henyey-Greenstein,
 // forward (g 0.6: about 10x looking toward the star, 1x at 60 degrees, 0.4x
-// sideways, 0.16x away), plus a quarter isotropic (the haze is sunlit from
+// sideways, 0.16x away), plus a small part alike every way (the haze is sunlit from
 // every angle), tinted by the nebula round the star. light/fog_integrate
 // gathers it along each view ray.
 const float spaceFogGlowStrength = 0.05;
@@ -147,8 +130,8 @@ vec3 spaceFogGlowTint(vec3 L) {
 vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
   float c = dot(V, L);
   const float g = spaceFogGlowG;
-  float lobe = 0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.25;
-  return lightColor * spaceFogGlowTint(L) * (spaceFogGlowStrength * lobe);
+  float lobe = 0.85 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.15;
+  return lightColor * spaceFogGlowTint(L) * (spaceFogStarShare * spaceFogGlowStrength * lobe);
 }
 
 // The haze's glow seen from a surface facing N, all round it: the light that

@@ -1674,7 +1674,7 @@ function RenderCoreSystem:deferredLighting()
     -- of the clouds and storms round each surface from its media (light/global `cloudLight`), and
     -- every pass after the lighting reads the fog itself (include/fog)
     local fogOn = self.settings.volumetricFog and self:fogNoise()
-    local sky = fogOn and self:fogGrid(eye) or nil
+    if fogOn then self:fogGrid(eye) end
     local cur = fogOn and self.fogAtlas.frame % 2 + 1
     local media = fogOn and self.fogAtlas.media[cur]:mipView(0) or nil
     local mediaHaze = fogOn and self.fogAtlas.haze[cur]:mipView(0) or nil
@@ -1788,7 +1788,7 @@ function RenderCoreSystem:deferredLighting()
     end
 
     -- What lies in front of the backdrop, for what draws the backdrop anew over the lit picture (`addOverLit`)
-    self.litDetail, self.litSky = detail, sky or self:noFogSky()
+    self.litDetail = detail
 
     -- 5. Composite: the light passes' radiance, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
@@ -1800,8 +1800,7 @@ function RenderCoreSystem:deferredLighting()
         albedoView, Samplers.LinearClamp,         -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
         lightingView, Samplers.LinearClamp,       -- texLighting
-        detail:mipView(0), Samplers.LinearClamp,  -- texDetail
-        self.litSky:mipView(0), Samplers.LinearClamp)  -- texSky
+        detail:mipView(0), Samplers.LinearClamp)  -- texDetail
     -- The planets and moons, which the haze veils less than other things
     packOccluders(pass:alloc(compShader:blockType('Params')), star and star.occluders)
     pass:drawFullscreen()
@@ -2045,16 +2044,6 @@ function RenderCoreSystem:noFogGrid()
     return self.noFog
 end
 
---- What stands in for the backdrop's atlas (`fogGrid`) while the fog is off: no haze, everything seen through.
----@return Tex2D
-function RenderCoreSystem:noFogSky()
-    if not self.clearSky then
-        self.clearSky = Tex2D.Create(1, 1, TexFormat.RGBA16F)
-        self.clearSky:clear(0, 1, 0, 1)
-    end
-    return self.clearSky
-end
-
 --- The froxel atlases (include/fog_grid: a slice per tile), made for the grid's size across the
 --- screen; remade when the supersampled resolution's aspect changes it.
 ---@return table
@@ -2070,7 +2059,7 @@ function RenderCoreSystem:fogAtlases()
         media = { make(TexFormat.RGBA16F), make(TexFormat.RGBA16F) },
         haze = { make(TexFormat.RGBA16F), make(TexFormat.RGBA16F) },
         segment = make(TexFormat.RGBA16F), segmentHaze = make(TexFormat.RGBA16F),
-        fog = make(TexFormat.RGBA16F), sky = make(TexFormat.RG16F) }
+        fog = make(TexFormat.RGBA16F) }
     atlases.fillDesc = {}
     for i = 1, 2 do
         local fill = RenderPassDesc.Create('Fog.fill')
@@ -2084,7 +2073,6 @@ function RenderCoreSystem:fogAtlases()
     atlases.segmentDesc = segment
     local integrate = RenderPassDesc.Create('Fog.integrate')
     integrate:color(0, atlases.fog:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
-    integrate:color(1, atlases.sky:mipView(0), LoadOp.Clear, 0, 1, 0, 0)
     atlases.integrateDesc = integrate
     -- No history yet
     self.fogPrev = nil
@@ -2371,9 +2359,8 @@ end
 --- storms), lit by the star past the planets and the star's shadow map and by the nebula;
 --- light/fog_segment and light/fog_integrate accumulate them from the eye. The result is bound for every later pass
 --- (`Renderer:setFogGrid`): the composite and every translucent shader look up the fog at their
---- own depth. Returns the backdrop's atlas (light/fog_integrate's outSky) for the composite.
+--- own depth.
 ---@param eye Position
----@return Tex2D
 function RenderCoreSystem:fogGrid(eye)
     local atlases = self:fogAtlases()
     local fog = Config.render.spaceLight.fog
@@ -2435,7 +2422,6 @@ function RenderCoreSystem:fogGrid(eye)
     self:accumulateFog(eye, (self:fogQuality().detail or 0) == 0)
 
     Renderer:setFogGrid(atlases.fog)
-    return atlases.sky
 end
 
 --- The froxels' media accumulated from the eye into the fog's grid.

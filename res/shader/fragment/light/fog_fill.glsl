@@ -10,7 +10,7 @@
    One texel of the froxel atlas (include/fog_grid) per froxel: what fills space at
    its centre, for light/fog_integrate to accumulate along the view rays.
 
-   - the global haze: spaceHazeSigma, thicker and thinner with the nebula's wisps
+   - the global haze: spaceFogDensity and spaceNearSigma, thicker and thinner with the nebula's wisps
    - the dust clouds (NebulaCloudSystem, include/dust_cloud): real dust, baked into
      a volume of its own per cloud, that glows nowhere and is lit by the star
    - the blobs (include/nebula): soft ellipsoids of glowing gas folded into filaments
@@ -38,9 +38,8 @@
    instead of flickering. At the lower qualities (RenderCoreSystem:fogQuality)
    each frame fills only every other slice; the others keep their history.
 
-   How far the haze in front veils this froxel's light is decided here, from
-   the haze's density here over the distance from the eye (its noise is far
-   coarser than the haze's reach, so that is close to the march's): the clouds'
+   How far the haze in front veils this froxel's light is decided here, by the
+   distance from the eye alone (include/haze_depth): the clouds'
    light is not veiled by the haze (they are the haze, thickened: a cloud far
    off stands out of it), the storms' only as far as the haze veils a surface
    (a storm is a thing in the haze, like a planet), and the nebula's colour fills
@@ -148,12 +147,37 @@ uniform sampler3D stormGas;       // fragment/gen/storm
 #include storm
 
 // --- The global haze -----------------------------------------------------------------
-// Its density relative to spaceHazeSigma at camera-relative p (mean 1).
+// Its density relative to spaceFogDensity at camera-relative p (mean 1).
 float hazeMedium(vec3 p, float footprint) {
   float n = noiseAt(hazeOrigin.xyz + p / hazeOrigin.w, footprint / hazeOrigin.w).r;
   // Sharpen round the mean, so wisps have edges rather than a uniform mottle.
   float w = smoothstep(0.3, 0.7, n);
   return 1.0 + wispContrast * (2.0 * w - 1.0);
+}
+
+// The haze's banks: how dense it is at p (mean about 1), some thousands of km across, torn into billows of
+// hundreds. The noise is the same volume in smaller cells: whole multiples, so it stays where it lies.
+float hazeBanks(vec3 p, float footprint) {
+  vec3 q = hazeOrigin.xyz + p / hazeOrigin.w;
+  float f = footprint / hazeOrigin.w;
+  float bank = smoothstep(0.32, 0.68, noiseAt(q * 16.0, f * 16.0).r);
+  float billow = smoothstep(0.25, 0.75, noiseAt(q * 96.0, f * 96.0).b);
+  return mix(0.1, 1.9, bank) * mix(0.5, 1.5, billow);
+}
+
+// The haze near the eye in wisps of tens of km, with clear space between (mean about 1).
+float hazeWisps(vec3 p, float footprint) {
+  vec3 q = hazeOrigin.xyz + p / hazeOrigin.w;
+  float f = footprint / hazeOrigin.w;
+  vec4 n = noiseAt(q * 1024.0, f * 1024.0);
+  return 0.15 + 2.6 * smoothstep(0.45, 0.85, n.g) * smoothstep(0.3, 0.6, n.r);
+}
+
+// How bright the star's light is at p after the banks between (mean about 1): a bank is bright on the side
+// toward the star and dark behind.
+float hazeShade(vec3 p, float footprint) {
+  float between = 0.6 * hazeBanks(p + lightDir * 30.0, footprint) + 0.4 * hazeBanks(p + lightDir * 120.0, footprint);
+  return exp(1.9 * (0.75 - between));
 }
 
 // --- The star's light at a point -------------------------------------------------------
@@ -273,7 +297,11 @@ void main() {
   vis *= cast;
 
   float medium = hazeMedium(p, footprint);
-  float sigmaHaze = spaceHazeSigma(t) * medium;
+  float banks = hazeBanks(p, footprint);
+  float sigmaHaze = banks * (spaceFogDensity * medium + spaceNearSigma(t) * hazeWisps(p, footprint));
+  // Its star's light by the banks before it, its light from all round by how deep in a bank it is
+  float shade = spaceHaze > 0.0 ? hazeShade(p, footprint) : 1.0;
+  float open = mix(1.45, 0.45, smoothstep(0.3, 1.9, banks));
 
   vec3 light = vec3(0.0);
   vec3 iso = vec3(0.0);
@@ -361,15 +389,14 @@ void main() {
 
   // The haze between the eye and here, and what of it still veils a surface
   float floorT = 1.0 - spaceFogMax;
-  float hazeT = exp(-spaceHazeDepth(t) * medium);
-  float fill = floorT > 0.0 ? smoothstep(floorT * 0.85, floorT * 1.15, hazeT) : 1.0;
+  float hazeT = exp(-spaceHazeDepth(t));
   vec3 stormLight = stormSum * max(hazeT, floorT);
   vec4 media = vec4(light + stormLight, sigma);
   // The share of it alike in every direction (the storms glow alike every way)
   const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
   float seen = dot(media.rgb, luma);
   float alike = seen > 1e-12 ? clamp(dot(iso + stormLight, luma) / seen, 0.0, 8.0) : 1.0;
-  vec4 haze = vec4(sigmaHaze, sigmaHaze * vis, sigmaHaze * fill, alike);
+  vec4 haze = vec4(sigmaHaze, sigmaHaze * vis * shade, sigmaHaze * spaceHazeFill(t) * open, alike);
 
   // Blended with the same place in the previous frame's grid
   if (kept) {

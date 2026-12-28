@@ -16,6 +16,5 @@ void main() {
     vec2 q = uv * 2.0 - 1.0;
     vec3 dir = normalize(forward + q.x * right + q.y * up);
     vec3 sky = gain * linear(texture(envMap, dir).xyz);
-    vec3 veil = spaceHazeColour(gain * spaceHazeLight(dir, spaceHazeLod, 0.0));
-    outColor = vec4(mix(sky, veil, spaceSkyHazeAt(haze)), 1.0);
+    outColor = vec4(mix(sky, spaceVeil(dir, gain), spaceFogMaxAt(haze)), 1.0);
 }

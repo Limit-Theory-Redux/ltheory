@@ -301,8 +301,8 @@ local target, gasBlock, openingBlock
 ---@param wormhole OwnWormhole
 local function drawOver(wormhole)
     local core, quality = RenderCoreSystem, RenderCoreSystem:travelVolumeQuality()
-    local noise, detail, sky = core:fogNoise(), core.litDetail, core.litSky
-    if not noise or not detail or not sky then return end
+    local noise, detail = core:fogNoise(), core.litDetail
+    if not noise or not detail then return end
     local w = math.max(1, math.ceil(core.ssResX / quality.resolution))
     local h = math.max(1, math.ceil(core.ssResY / quality.resolution))
     if not target or target.w ~= w or target.h ~= h then
@@ -330,7 +330,6 @@ local function drawOver(wormhole)
         scene:mipView(0), Samplers.LinearClamp,      -- texScene
         target.tex:mipView(0), Samplers.LinearClamp, -- texGas
         detail:mipView(0), Samplers.LinearClamp,     -- texDetail
-        sky:mipView(0), Samplers.LinearClamp,        -- texSky
         noise:view(), Samplers.LinearMipRepeat)      -- fogNoise
     openingBlock = openingBlock or shader:blockType("DrawBlock")
     fill(pass:alloc(openingBlock), wormhole, quality)

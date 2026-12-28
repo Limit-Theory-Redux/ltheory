@@ -16,12 +16,7 @@
 
    outColor: rgb the light the fog adds in front of that boundary, a what
              everything but the haze lets through
-   outSky:   r how much of the nebula's colour the haze added (as a share of
-             spaceFogColor), g outColor's a: the backdrop is the nebula itself,
-             which the haze does not hide
 ----------------------------------------------------------------------------- */
-
-layout(location = 1) out vec4 outSky;
 
 in vec3 worldOrigin;
 in vec3 worldDir;
@@ -65,7 +60,6 @@ void main() {
   vec2 xy = (vec2(local) + 0.5) / cells;
   vec4 near = mProjInv * vec4(xy * 2.0 - 1.0, -1.0, 1.0);
   vec3 V = normalize(mat3(mViewInv) * (near.xyz / near.w));
-  vec3 S = light + spaceFogGlowLight(V, lightDir, lightColor) * glow + spaceFogColor(V) * ambient;
+  vec3 S = light + spaceFogGlowLight(V, lightDir, lightColor) * glow + spaceFogColor(V) * (spaceFogSkyShare * ambient);
   outColor = vec4(S, Tother);
-  outSky = vec4(ambient, Tother, 0.0, 0.0);
 }

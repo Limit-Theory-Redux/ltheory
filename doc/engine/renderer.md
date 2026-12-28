@@ -243,7 +243,7 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | `Fog.storm` | `gen/storm`, `gen/dust_cloud_mip` | the ion storms' volume (RG16F with 4 levels, a slab along z for each of 4 storms, a slice per pass) | As a storm forms: its gas and the glowing cords in it, and the coarser levels, a FrameScheduler task (8 slices a frame); once, as a storm only turns (`StormVolumes`) |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices), with the light a storm's discharge gives its gas at the qualities without `Fog.strike` |
-| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds. While `Fog.strike` runs, this and `Fog.segment` run once more after the composite, with that light, for the translucent things drawn later (`accumulateFog`) |
+| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds. While `Fog.strike` runs, this and `Fog.segment` run once more after the composite, with that light, for the translucent things drawn later (`accumulateFog`) |
 | `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the clouds' and storms' detail the grid can't hold (marched at the pixel's size and at the froxel's, the difference; the clouds' light dimmed colour by colour), with the distance it lies at (`dist`, R32F) |
 | `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, at `detailScale`) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood; marched sparsely, the three pixels of each 2x2 not marched keep their history): what the composite reads |
 | `Fog.strike`, `Fog.strikeApply` | `light/fog_strike`, `light/fog_strike_apply` | `strike` (RGBA16F, the size of `march`), then the picture | Only while a storm's discharge flashes, at the qualities with a detail march, after the composite: its light on the gas, marched without jitter and never blended over the frames, then added to the picture with an upsample by depth |
@@ -293,10 +293,8 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 - **The composite.** A surface takes `c * a + rgb` from the grid at its depth,
   then the detail (upsampled by depth, as joint bilateral over 4x4 texels with a
   tent 1.5 texels out). The
-  backdrop is the nebula itself, which the haze does not hide: it is veiled by
-  `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and the
-  nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken back
-  out of the light in front of it, both read from `sky` at the pixel itself.
+  backdrop is taken the same way, at the grid's far end (`fogBackdrop`, which lets red light
+  through dust more than blue).
   Translucents take the grid alone.
 - **The haze's share.** The grid's alpha holds what the clouds and storms let
   through. How much shows through the haze goes by the distance alone

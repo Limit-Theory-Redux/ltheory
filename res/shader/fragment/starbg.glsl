@@ -24,7 +24,6 @@ void main() {
   c *= a*a;
   c *= brightnessScale;
   // Seen through the haze over the backdrop (drawn after the composite).
-  c *= 1.0 - 0.9 * spaceSkyHaze;
 
   setAlbedo(c.xyz);
   setAlpha(1.0);
