@@ -35,6 +35,9 @@ float smoothNoise(vec3 p, float px) {
   return textureLod(fogNoise, p, clamp(log2(px * kNoiseTexels), 0.0, 6.0)).r;
 }
 
+// How much of a tail shows from `t` tail lengths away: from close by the eye sees through it, and it fills the view.
+float fromAfar(float t) { return mix(0.09, 1.0, smoothstep(0.0, 0.7, t)); }
+
 float tanhOf(float x) { return tanh(clamp(x, -9.0, 9.0)); }
 
 // How much dust there is at `s` along the tail and `w` across it (tail lengths); `px` of them to a pixel.
@@ -78,17 +81,18 @@ float dustAlong(vec3 V, vec3 E, vec3 a, vec3 side, vec3 across, float scene, flo
     float reach = thickness(dot(p, a)) / max(abs(slant), 0.25);
     float met = (0.5 + 0.5 * tanhOf(t / reach)) * (0.5 + 0.5 * tanhOf((scene - t) / reach));
     if (met > 0.001) {
-      d += (1.0 - in_) * met * min(1.0 / abs(slant), 4.0)
+      d += (1.0 - in_) * met * fromAfar(t) * min(1.0 / abs(slant), 4.0)
          * sheet(dot(p, a), dot(p, side), max(t, 0.0) * pixel * min(1.0 / abs(slant), 8.0));
     }
   }
-  // From inside of it: what lies round the eye.
-  if (in_ > 0.001) {
+  // From inside of it: what lies round the eye. By the head that is the coma and what the core lets go.
+  float out_ = smoothstep(0.004, 0.03, length(E));
+  if (in_ * out_ > 0.001) {
     float to = min(8.0 * thickHere, scene);
     float path = abs(slant) > 1e-3 ? (tanhOf((z0 + slant * to) / thickHere) - tanhOf(z0 / thickHere)) / (2.0 * slant)
                                    : 0.5 * to / thickHere * in_;
     vec3 p = E + V * min(4.0 * thickHere, 0.5 * scene);
-    d += in_ * path * sheet(dot(p, a), dot(p, side), 4.0 * thickHere * pixel);
+    d += 0.10 * in_ * out_ * path * sheet(dot(p, a), dot(p, side), 4.0 * thickHere * pixel);
   }
   return d;
 }
@@ -112,8 +116,10 @@ float gasAlong(vec3 V, vec3 C, float L, float scene) {
   float rays = smoothNoise(vec3(h * 0.85 + seed, sl * 0.28, 0.5), 0.85 * px);
   float hair = smoothNoise(vec3(h * 2.9, sl * 0.5 + seed, 0.1), 2.9 * px);
   float knots = 0.6 + 0.8 * smoothNoise(vec3(sl * 5.0, h * 0.25, seed), 0.25 * px);
-  float d = exp(-h * h) * (0.15 + 2.2 * pow2(smoothstep(0.3, 0.85, 0.6 * rays + 0.4 * hair))) * knots;
-  return met * d * exp(-sl * 1.5) / (0.12 + pow(sl, 0.5)) * smoothstep(0.0, 0.004, sl) / sqrt(max(den, 0.05));
+  float threads = (0.15 + 2.2 * pow2(smoothstep(0.3, 0.85, 0.6 * rays + 0.4 * hair))) * knots;
+  // Looking along them they run into one another
+  float d = exp(-h * h) * mix(0.35, threads, smoothstep(0.06, 0.45, den));
+  return met * fromAfar(1.5 * t / L) * d * exp(-sl * 1.5) / (0.12 + pow(sl, 0.5)) * smoothstep(0.0, 0.004, sl) / sqrt(max(den, 0.25));
 }
 
 void main() {
@@ -123,15 +129,18 @@ void main() {
   if (scene <= 0.0) scene = 1e12;
   vec3 S = ubo_starLight.xyz, light = vec3(0.0);
   // The star's light goes on along the tails: brightest looking back toward the star
-  float look = 0.35 + 0.65 * phase(-dot(V, a), 0.45);
+  float look = 0.35 + 0.65 * phase(-dot(V, a), 0.32);
   float T = 1.0;
 
   if (drawUser[2].w > 0.0) {
     float d = drawUser[2].w * dustAlong(V, -C / L, a, side, normalize(cross(a, side)), scene / L, drawUser[4].w);
-    light += S * kDust * look * d;
-    T *= exp(-1.2 * d);
+    // Dust in front of dust: what is thick shades itself
+    light += S * kDust * look * (1.0 - exp(-1.8 * d)) / 1.8;
+    T *= exp(-3.0 * d);
   }
-  if (drawUser[3].z > 0.0) light += vec3(0.16, 0.36, 1.0) * drawUser[3].z * gasAlong(V, C, L, scene);
+  if (drawUser[3].z > 0.0) {
+    light += vec3(0.16, 0.36, 1.0) * (1.0 - exp(-1.4 * drawUser[3].z * gasAlong(V, C, L, scene))) / 1.4;
+  }
 
   // The coma: gas and dust going out evenly, 1 / r^2, seen whole, drawn out toward the tails.
   if (drawUser[3].x > 0.0) {
@@ -144,7 +153,7 @@ void main() {
     float halo = drawUser[3].x * seen * exp(-0.6 * b) * 0.55;
     light = light * exp(-0.10 * d) + S * kDust * look * 0.25 * d
           + vec3(0.26, 0.72, 0.62) * dot(S, vec3(0.33)) * 0.30 * halo;
-    T *= exp(-0.22 * d);
+    T *= exp(-0.4 * d);
   }
   if (!all(equal(light, light)) || !(T >= 0.0)) { light = vec3(0.0); T = 1.0; }
   outColor = vec4(light, 1.0 - T);

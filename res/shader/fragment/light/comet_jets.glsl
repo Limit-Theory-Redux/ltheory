@@ -46,12 +46,12 @@ void main() {
   vec2 looks[kJets];
   for (int k = 0; k < kJets; k++) {
     float fk = float(k), z = 1.0 - (fk + 0.5) / float(kJets) * 1.25, turn = fk * 2.39996 + drawUser[3].z;
-    float open = 0.05 + 0.07 * fract(fk * 0.618 + seed);
+    float open = 0.035 + 0.055 * fract(fk * 0.618 + seed);
     ways[k] = vec3(z, sqrt(max(1.0 - z * z, 0.0)) * vec2(cos(turn), sin(turn)));
-    looks[k] = vec2(1.0 / (open * open), 0.5 + 0.8 * fract(fk * 0.377 + seed * 3.1 + 0.3));
+    looks[k] = vec2(1.0 / (open * open), 0.4 + 1.2 * fract(fk * 0.377 + seed * 3.1 + 0.3));
   }
 
-  vec3 light = ubo_starLight.xyz * kDust * (0.35 + 0.65 * phase(-dot(V, a), 0.45)), sum = vec3(0.0);
+  vec3 light = ubo_starLight.xyz * kDust * (0.35 + 0.65 * phase(-dot(V, a), 0.32)), sum = vec3(0.0);
   float T = 1.0;
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float share = 6.5 / most;
@@ -59,10 +59,10 @@ void main() {
     if (float(i) >= most || t >= end || T < 0.02) break;
     // Steps as long as the place is far from the core, and short near the eye
     float dt = share * Rn * min(length(V * t - C) / Rn, 1.7 * t / Rn + 0.02) + 1e-6;
-    float at = t + dt * (i == 0 ? jitter : 0.25 + 0.5 * jitter);
+    float at = t + dt * jitter;
     t += dt;
     vec3 q = (V * at - C) / Rn;
-    float r = max(length(q), 0.6);
+    float r = max(length(q), 0.12);
     float along = dot(q, a), across = length(q - a * along);
     float ext = 0.0;
     if (drawUser[2].w > 0.0 && r < 60.0) {
@@ -78,11 +78,16 @@ void main() {
       for (int k = 0; k < kJets; k++) {
         jets += exp(-max(1.0 - dot(from, ways[k]), 0.0) * looks[k].x) * looks[k].y;
       }
-      float comb = n1(dir * 1.6 + seed), hair = n1(dir * 4.3 + vec3(0.0, 0.0, 0.02 * r) + seed);
-      float puffs = 0.6 + 0.8 * n1(vec3(0.05 * r) + dir * 0.9 - seed);
-      float fans = (1.9 * jets * mix(0.35, 1.0, day) + 0.10 * day) * puffs
-                 * (0.12 + 2.2 * pow2(smoothstep(0.28, 0.8, 0.5 * comb + 0.5 * hair)));
-      ext += drawUser[2].w * fans / (r * r + 0.3 * r) * smoothstep(0.95, 1.6, r) * smoothstep(60.0, 35.0, r);
+      // In strands of every width, the fine ones clearest by the core, with puffs going out along them
+      // (bent by the broad ones, or the noise's own lattice shows in them).
+      vec3 bent = dir + 0.05 * (textureLod(fogNoise, dir * 0.7 + 0.004 * r - seed, 0.0).rab - 0.5);
+      bent = vec3(0.80 * bent.x + 0.60 * bent.y, 0.48 * bent.y - 0.36 * bent.x + 0.80 * bent.z,
+                  0.48 * bent.x - 0.64 * bent.y + 0.60 * bent.z);
+      float strands = 0.44 * n1(bent * 1.6 + seed) + 0.38 * n1(bent * 3.7 + seed) + 0.18 * n1(bent * 6.1 - seed);
+      float puffs = 0.35 + 1.3 * smoothstep(0.3, 0.72, n1(vec3(0.09 * r) + dir * 1.3 - seed));
+      float fans = (2.1 * jets * mix(0.25, 1.0, day) + 0.07 * day) * puffs
+                 * (0.05 + 2.6 * pow2(smoothstep(0.33, 0.70, strands)));
+      ext += drawUser[2].w * fans / (r * r + 0.3 * r + 0.2) * smoothstep(0.15, 0.5, r) * smoothstep(60.0, 35.0, r);
     }
     if (drawUser[3].x > 0.0) {
       vec3 g = vec3(along * 0.0022, dot(q, u) * 0.045, dot(q, v) * 0.045);
@@ -93,10 +98,12 @@ void main() {
       ext += 0.02 * drawUser[3].x * d * body * smoothstep(1.0, 0.7, r / drawUser[1].w);
     }
     if (ext > 0.0) {
-      float shadow = along > 0.0 ? smoothstep(0.72, 1.0 + 0.004 * along, across) : 1.0;
+      // The core is longer than it is wide: about half its radius throws the shadow
+      float shadow = mix(1.0, smoothstep(0.30, 0.70 + 0.004 * max(along, 0.0), across), smoothstep(0.0, 0.8, along));
       float held = 1.0 - exp(-ext * dt / Rn);
       sum += T * held * mix(0.04, 1.0, shadow);
-      T *= 1.0 - held * 0.95;
+      // The finest dust hides more than it lights up
+      T *= exp(-6.0 * ext * dt / Rn);
     }
   }
   outColor = vec4(light * sum, T);

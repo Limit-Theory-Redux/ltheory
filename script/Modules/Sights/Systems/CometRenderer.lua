@@ -16,11 +16,11 @@ local REACH, JETS_FROM, JETS_FULL = 90, 1500, 300
 local STEPS = 8
 -- The coma: how far out it is thick, as a share of the distance the eye is at, in core radii at least and in tail
 -- lengths at most; and how strong it is close by, where the eye is in it, over from how far.
-local COMA_SEEN, COMA_LEAST, COMA_MOST = 0.04, 8, 0.021
+local COMA_SEEN, COMA_LEAST, COMA_MOST = 0.04, 8, 0.026
 local COMA_NEAR, COMA_FROM, COMA_FULL = 0.03, 100, 3000
 -- How strong the tails are from the core, and from how far off they show in full (core radii; tail lengths): the eye
 -- in the head looks along all of them at once.
-local TAIL_NEAR, TAIL_FROM, TAIL_FULL = 0.05, 1500, 0.04
+local TAIL_NEAR, TAIL_FROM, TAIL_FULL = 0.05, 1500, 0.45
 -- How far the gas tail lags behind the way straight from the star.
 local LAG = 0.06
 
