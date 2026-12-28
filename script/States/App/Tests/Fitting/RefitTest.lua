@@ -17,6 +17,8 @@ drawing.
 - What a change would come to is worked out first without touching the ship, and is what it comes to.
 - A shot-up plate sells for what is left of its armor, so a new one is no cheap mend, and the ship has the armor of
   the plate it gets. One taken out leaves it none, and a hull as it was.
+- A free slot refuses a shield or a plate on a ship with a slot of its own for it, and says where it goes; on a
+  fighter it takes either, on a bomber or a hauler a plate.
 - The player's other ships docked there are refitted too, asleep or awake.
 - The warning beside Undock comes when the reactor or the last engine that works goes out of the ship flown, with
   what that leaves of its speed, and goes when one is fitted again. Another ship of the player's gives none.
@@ -397,6 +399,39 @@ function RefitTest:checkPlates()
         "a plate bought for the empty slot is whole")
 end
 
+---A free slot takes a plate or a shield only on a ship without a slot of its own for it.
+function RefitTest:checkFreeSlot()
+    local function answers(kindName, designId)
+        local ship = self:beginWorld(kindName)
+        for _, owner in ipairs({ PlayerManager:getPlayer(), self.station }) do
+            AccountManager:accountOf(owner):setAccountBalance(1e7)
+        end
+        local free = slotOf(ship, "free")
+        local ok, why = self:refit(ship, free, designId)
+        return ship, ok, why, slotsOf(ship):getModule(free)
+    end
+    for _, case in ipairs({ { "Battleship", "armor-xl", "armor" }, { "Battleship", "shield-xl", "shield" },
+        { "Bomber", "shield-sm", "shield" }, { "Hauler", "shield-sm", "shield" } }) do
+        local kindName, designId, own = case[1], case[2], case[3]
+        local ship, ok, why, module = answers(kindName, designId)
+        self:check(not ok and module == nil and why == "It goes in the ship's own " .. own .. " slot",
+            "a %s's free slot refuses a %s (%s)", kindName, designId, tostring(why))
+        local slots = PlayerRefit.slotsFor(ship, designOf(designId))
+        self:check(#slots == 1 and slots[1].type == own, "which fits its own slot only (%d)", #slots)
+        self:check(not ShipFit.fit(ship, slotOf(ship, "free"), PlayerRefit.moduleOf(designOf(designId))),
+            "nor is it fitted without paying")
+    end
+    for _, case in ipairs({ { "Fighter", "armor-sm" }, { "Fighter", "shield-sm" }, { "Bomber", "armor-sm" },
+        { "Hauler", "armor-sm" } }) do
+        local ship, ok, why, module = answers(case[1], case[2])
+        local defense = ship:get(Constructs.Defense)
+        self:check(ok and module ~= nil and module.blueprint == case[2], "a %s's free slot takes a %s (%s)", case[1],
+            case[2], tostring(why))
+        self:check(case[2] ~= "armor-sm" or defense:getArmor() == designOf("armor-sm").stats.armor,
+            "and it has its armor (%g)", defense:getArmor())
+    end
+end
+
 ---The largest modules, on a battleship.
 function RefitTest:checkBigShip()
     local ship = self:beginWorld("Battleship")
@@ -704,8 +739,8 @@ function RefitTest:onInit()
     self.passed, self.failed = 0, 0
     SaveGame.loadSchemas()
     for _, name in ipairs({ "checkStore", "checkBuy", "checkReplace", "checkTakeOut", "checkRefusals", "checkTrial",
-        "checkPlates", "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser", "checkPick",
-        "checkDrag", "checkSave", "checkFoundSave", "checkFoundWear" }) do
+        "checkPlates", "checkFreeSlot", "checkBigShip", "checkFleetShip", "checkUndockWarning", "checkFoundLaser",
+        "checkPick", "checkDrag", "checkSave", "checkFoundSave", "checkFoundWear" }) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end
     end

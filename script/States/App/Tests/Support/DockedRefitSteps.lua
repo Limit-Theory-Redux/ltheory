@@ -1,11 +1,11 @@
 -- The steps of the docked screens testbed that refit a ship on the Loadout screen (`Testbeds/DockedScreens.lua`,
 -- whose methods these become), with the player's fighter docked at the yard: the ship flown with the store
 -- narrowed to a slot, a module on offer, a mining laser the player found on offer and about to be taken out, a
--- module that fits nowhere; then, with the card's own buttons, a cargo pod
--- bought for the fighter's free slot, taken out and kept, and taken out and sold. The credits and the slots
--- follow, a button asks once before a module is sold, and each state fits the window. Then a battleship of the
--- player's, with the largest modules on offer. Last, the ship flown without its engines and without its reactor:
--- the warning beside Undock says which, here and in the station's menu.
+-- module that fits nowhere; then, with the card's own buttons, a cargo pod bought for the fighter's free slot,
+-- taken out and kept, and taken out and sold. The credits and the slots follow, a button asks once before a
+-- module is sold, and each state fits the window. Then a battleship of the player's, with the largest modules on
+-- offer, and its free slot, which leaves plates to its armor slot. Last, the ship flown without its engines and
+-- without its reactor: the warning beside Undock says which, here and in the station's menu.
 
 local PhysicsComponents = require('Modules.Physics.Components')
 local FittingComponents = require('Modules.Fitting.Components')
@@ -37,12 +37,20 @@ local DockedRefitSteps = {}
 
 ---@param ship Entity
 ---@param slotType string
----@return string|nil id Of its first internal slot of that type
-local function slotId(ship, slotType)
+---@return HullSlot|nil Its first of that type
+local function slotOf(ship, slotType)
     for _, slot in ipairs(ship:get(FittingComponents.Slots):getSlots()) do
-        if slot.type == slotType then return slot.id end
+        if slot.type == slotType then return slot end
     end
     return nil
+end
+
+---@param ship Entity
+---@param slotType string
+---@return string|nil id Of its first slot of that type
+local function slotId(ship, slotType)
+    local slot = slotOf(ship, slotType)
+    return slot and slot.id
 end
 
 ---The id of the design fitted in the fighter's free slot; nil when it is empty.
@@ -232,28 +240,39 @@ local ACTS = {
     [116] = function(self) Loadout.select(slotId(self.big, "armor")) end,
     [118] = function(self) offer(self, "armor-xl") end,
     [124] = function(self) show(self, "Loadout battleship armor") end,
-    [126] = function(self)
+    [126] = function(self) Loadout.select(slotId(self.big, "free")) end,
+    [132] = function(self)
+        self:check(LoadoutStore.leftOut(slotOf(self.big, "free")) ~= nil
+            and LoadoutStore.leftOut(slotOf(self.fighter, "free")) == nil,
+            "a battleship's free slot leaves plates and shields to their own, a fighter's doesn't")
+        show(self, "Loadout battleship free slot")
+    end,
+    [134] = function(self) offer(self, "armor-xl") end,
+    [138] = function(self)
+        self:check(Loadout.selected() == slotId(self.big, "armor"), "so a plate picked there goes in the armor slot")
+    end,
+    [140] = function(self)
         takeBattleshipAway(self)
         LoadoutShips.show(self.playerShip.id)
         self:check(UndockWarning.words() == nil, "the ship flown gives no warning beside Undock")
     end,
-    [128] = function(self) strip(self, "engine") end,
-    [134] = function(self)
+    [142] = function(self) strip(self, "engine") end,
+    [148] = function(self)
         self:check(UndockWarning.words() == "No engines", "without engines the warning says so")
         show(self, "Loadout without engines")
     end,
-    [136] = function(self)
+    [150] = function(self)
         restore(self)
         strip(self, "reactor")
     end,
-    [142] = function(self)
+    [156] = function(self)
         self:check(UndockWarning.words() == "No reactor", "without a reactor the warning says that")
         show(self, "Loadout without a reactor")
     end,
-    [144] = function() DockedScreen.close() end,
+    [158] = function() DockedScreen.close() end,
     -- By now the station's menu has come up.
-    [228] = function(self) if SHOTS then self.shotPending = "Station menu without a reactor" end end,
-    [230] = function(self)
+    [242] = function(self) if SHOTS then self.shotPending = "Station menu without a reactor" end end,
+    [244] = function(self)
         restore(self)
         self:check(UndockWarning.words() == nil, "with its reactor back the warning goes")
         self:leaveLoadout()

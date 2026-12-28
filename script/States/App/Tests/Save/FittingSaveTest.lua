@@ -6,6 +6,8 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
   hold, the drone bay, the mining lasers, how the ship flies), and the loaded game saves the same bytes.
 - A worn plate and the armor left on it stay as they were, and a ship without its plate has none. A ship saved before
   plates gave armor has what its kind's now give, whole, by the health of its plate.
+- A second shield or plate in a free slot, from before it left them to the ship's own slots, stays until it is
+  taken out.
 - A damaged mining laser stays damaged, one of another model stays that model, and a ship whose lasers were
   taken out has none.
 - A module that was switched off is off, and gives nothing, until it is switched on.
@@ -251,6 +253,34 @@ function FittingSaveTest:keepsPlates()
         and ships.Corvette:get(Constructs.Defense):getMaxArmor() == 0, "300 left of the one, none for the other")
 end
 
+---A second shield and a second plate, fitted before a free slot left them to the ship's own slots.
+function FittingSaveTest:keepsDoubles()
+    begin()
+    local before = {}
+    for kindName, designId in pairs({ Battleship = "shield-xl", Cruiser = "armor-l" }) do
+        local ship = make(kindName)
+        slotsOf(ship):setModule(slotOf(ship, "free"), ShipModule.create(designOf(designId)))
+        ShipFit.refresh(ship)
+        local defense = ship:get(Constructs.Defense)
+        defense:setCurrentShield(defense:getMaxShield())
+        defense:setCurrentArmor(defense:getMaxArmor())
+        before[kindName] = stateOf(ship)
+    end
+    self:save("doubles")
+    local ctx = self:load("doubles")
+    self:check(#ctx:reportLines() == 0, "they load without a word (%s)", table.concat(ctx:reportLines(), "; "))
+    for kindName, state in pairs(before) do
+        self:check(stateOf(ships[kindName]) == state, "the %s keeps both: %s, not %s", kindName,
+            stateOf(ships[kindName]), state)
+    end
+    local cruiser = ships.Cruiser
+    local free = slotOf(cruiser, "free")
+    local plate = ShipFit.unfit(cruiser, free)
+    self:check(plate ~= nil and plate.blueprint == "armor-l", "it can be taken out")
+    self:check(plate ~= nil and not ShipFit.fit(cruiser, free, plate) and moduleIn(cruiser, "free") == nil,
+        "but not put back")
+end
+
 ---Turns a save into one from before plates gave armor: every hull of a size had the size's one plate then. Each is
 ---worn as much as the one it stands for.
 ---@param sections table<string, table>
@@ -285,7 +315,8 @@ function FittingSaveTest:platesOlderShips()
     self:save("unplated")
     local ctx = self:load("unplated", unplate)
     self:check(#ctx:reportLines() == 1 and ctx.report.migrated.DefenseComponent ~= nil,
-        "a save from before plates gave armor loads, with its defenses migrated (%s)", table.concat(ctx:reportLines(), "; "))
+        "a save from before plates gave armor loads, with its defenses migrated (%s)",
+        table.concat(ctx:reportLines(), "; "))
     for kindName, state in pairs(built) do
         self:check(stateOf(ships[kindName]) == state, "its %s has its kind's armor, whole: %s, not %s", kindName,
             stateOf(ships[kindName]), state)
@@ -597,6 +628,7 @@ function FittingSaveTest:onInit()
     SaveGame.loadSchemas()
     self:keepsAChangedFit()
     self:keepsPlates()
+    self:keepsDoubles()
     self:platesOlderShips()
     self:keepsLasers()
     self:keepsSwitches()

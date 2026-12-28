@@ -8,6 +8,7 @@
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local Economy = require("Modules.Economy.Components")
+local FitRules = require("Modules.Fitting.FitRules")
 local ModuleTypes = require("Shared.Definitions.ModuleTypeDefs")
 local SlotDefs = require("Shared.Definitions.SlotDefs")
 
@@ -23,16 +24,17 @@ local PAD_X, GAP = 22, 18
 local SIDE_W = 270
 local BUTTON_H = 32
 
----What a slot of `slotType` takes, as a player reads it: "reactors", "laser and plasma weapons".
+---What a slot takes, as a player reads it: "reactors", "laser and plasma weapons".
 ---@param data FittingTables
----@param slotType string
+---@param slot HullSlot
 ---@return string
-local function takesText(data, slotType)
+local function takesText(data, slot)
     local modules, weapons = {}, {}
-    for what in pairs(data.slotTypes[slotType] and data.slotTypes[slotType].takes or {}) do
-        if data.types[what] then
-            modules[#modules + 1] = data.types[what].name:lower()
-        else
+    for what in pairs(data.slotTypes[slot.type] and data.slotTypes[slot.type].takes or {}) do
+        local moduleType = data.types[what]
+        if moduleType and not FitRules.leftTo(slot, what) then
+            modules[#modules + 1] = moduleType.name:lower()
+        elseif not moduleType then
             weapons[#weapons + 1] = what
         end
     end
@@ -171,7 +173,7 @@ end
 ---@param width number
 local function aboutText(row, kind, data, width)
     if kind then return kindText(kind, row.name == nil, width) end
-    Style.wrapped(string.format("Takes %s, up to size %s.", takesText(data, row.slot.type),
+    Style.wrapped(string.format("Takes %s, up to size %s.", takesText(data, row.slot),
         LoadoutLook.sizeLetter(row.size)), 13, C.Ink2, F.Regular, width)
 end
 

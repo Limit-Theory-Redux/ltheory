@@ -142,6 +142,12 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
   cargo pod. The **free** slot takes any that isn't the ship's own machinery (reactor, thrusters,
   engine), so every ship has room for one thing its kind wasn't built for. `production` and `service`
   are a station's own; no module type goes in them yet.
+- **No doubling up.** A free slot refuses a shield generator or a plate on a hull that has a slot of its own for it,
+  as a second one would double what the ship withstands. So on a warship it takes neither, on a bomber or a working
+  ship with a shield slot it takes a plate, and on a fighter or the player's first ship, which have no slot for
+  either, one of the two. The slot type names the module types this counts for (`unlessOwn`), `SlotLayout` marks the
+  slots of a hull that has its own (`refuses`), and `FitRules.fits` goes by that, so the store, dragging, buying and
+  the default loadouts do too.
 - **Mount types.** A weapon mount's slot type comes from its role: missile mounts are `missile`,
   the rest `energy`. `ballistic` takes nothing yet.
 - **Length step** (`sizeClass`; not a ship's [size tier](ship-generators.md#sizes)). 0 for a hull
@@ -271,7 +277,8 @@ until its plates are gone. Armor never comes back by itself, only by repair ([Re
 
 A warship's default plates are a quarter of what it takes past its shield, its hull (`hullHealth`,
 `ShipKindDefs`) the rest. So without them it is lighter and quicker to turn, and lost a quarter sooner. Each
-kind has a plate for its weight. Fighters, bombers and working ships have none, but a free slot takes one:
+kind has a plate for its weight. Fighters, bombers and working ships have none, but their free slot takes one
+([No doubling up](#the-rules)):
 
 | Warship | Plate | Armor | Hull |
 |---|---|---|---|
@@ -348,6 +355,8 @@ shield, its armor, its hold, its mining lasers) are loaded.
 - A module **whose design is gone, or that its slot doesn't take any more**, is reported, and the slot
   keeps what the default loadout puts there. So does a slot the save doesn't know. The shield, the hold
   and the lasers then move by the difference, as with any change of a module.
+- A **second shield or plate** in a free slot that now leaves it to the ship's own slot stays, and works
+  (`FitRules.accepts`): the player has paid for it. It can be sold, but no other goes in its place.
 - A module follows its design where it shares its numbers. When a later build changes a starting design, or
   a migration one the save holds, the ships of it change with it: they fly as their class does there, and
   their shield, their armor and their hold move by what their modules give more or less.

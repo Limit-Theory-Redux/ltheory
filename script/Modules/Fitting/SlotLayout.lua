@@ -27,6 +27,8 @@ local SlotLayout = {}
 ---@field socketId string|nil A mount's socket
 ---@field role string|nil A mount's role (`Enums.Weapon.MountRole`), which its weapons are picked by
 ---@field nozzle integer|nil An engine slot's nozzle, an index into its generator record's exhausts
+---@field refuses table<string, string>|nil The module types it leaves to another slot of its hull, each with that
+---slot's type (`FitRules.refusedOn`)
 
 ---@class HullShape
 ---@field lower SlotPosition The hull mesh's bounding box
@@ -135,7 +137,8 @@ local function addInternal(data, shape, sizeClass, slotSize, slots)
         -- From the stern forward, the reserved ones (the reactor, the thrusters) aftmost.
         local z = cz + span / 2 - (i - 0.5) / #types * span
         slots[#slots + 1] = { id = "internal." .. i, kind = "internal", type = slotType,
-            size = slotSize, position = { x = cx, y = cy, z = z } }
+            size = slotSize, position = { x = cx, y = cy, z = z },
+            refuses = FitRules.refusedOn(data, slotType, types) }
     end
 end
 

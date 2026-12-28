@@ -29,6 +29,7 @@ local STAT_KINDS = { number = true, flag = true, text = true }
 ---@field id string
 ---@field name string
 ---@field takes table<string, boolean> Module types and weapon families
+---@field unlessOwn table<string, boolean> The module types it refuses on a hull with a slot of their own
 ---@field breadth integer How many it takes
 ---@field standard boolean Whether a ship is always built with a module in it
 
@@ -204,6 +205,20 @@ local function takesOf(list, types, families, where, problems)
     return takes, breadth, modules
 end
 
+---The module types a slot type refuses on a hull with a slot of their own, each one that it takes.
+---@return table<string, boolean>
+local function unlessOwnOf(list, takes, types, where, problems)
+    local refused = {}
+    for _, what in ipairs(list or {}) do
+        refused[what] = true
+        if not (types[what] and takes[what]) then
+            problems[#problems + 1] = string.format("%s.unlessOwn: '%s' is no module type it takes", where,
+                tostring(what))
+        end
+    end
+    return refused
+end
+
 local function buildSlotTypes(raw, types, problems)
     local slotTypes = {}
     if type(raw) ~= "table" then
@@ -221,6 +236,7 @@ local function buildSlotTypes(raw, types, problems)
                 problems[#problems + 1] = where .. ": a standard slot type takes one module type"
             end
             slotTypes[id] = { id = id, name = entry.name, takes = takes, breadth = breadth,
+                unlessOwn = unlessOwnOf(entry.unlessOwn, takes, types, where, problems),
                 standard = entry.standard == true }
         end
     end

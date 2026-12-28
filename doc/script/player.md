@@ -342,7 +342,8 @@ station. `PlayerRefit` does it:
   by the share of the ship's armor left, so a new one for a shot-up one is no cheap mend; a laser the player found
   isn't sold, but theirs again. The market counts for no more than `PlayerShipSales.MOST_FACTOR`, as
   when a ship is sold, so a module bought and sold back always loses credits.
-- **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a ship that
+- **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a shield or a
+  plate for the free slot of a ship with a slot of its own for it ([the rules](fitting.md#the-rules)); a ship that
   isn't docked there, isn't the player's, or has its mining laser on; a player or a station that can't pay; a
   hold that would be too small for what it carries; and a laser the player found that is on a ship already, or
   another laser beside one.

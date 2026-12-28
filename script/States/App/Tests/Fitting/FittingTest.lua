@@ -13,6 +13,7 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
   slot's default; one that doesn't check, or is of another type or size than the one of its id, is refused.
 - The fit rules: a module fits a slot whose type takes its type and whose size is its own or larger; a
   weapon fits a mount whose type takes its family.
+- A free slot takes a shield or a plate only on a hull without a slot of its own for it.
 - Size classes from a hull's length, and internal slots: the ones reserved on its kind of hull (a ship's
   reactor and thrusters, a station's reactor), then its blueprint's, each for one kind of module but the
   free one; without a blueprint, two per size class, three at least.
@@ -229,6 +230,7 @@ function FittingTest:checkBrokenData()
     slots.slotTypes.free.takes = { "shield-generator" }
     slots.slotTypes.shield.takes = { "shield-generator", "capacitor" }
     slots.slotTypes.shield.standard = true
+    slots.slotTypes.sensor.unlessOwn = { "computer" }
     slots.mountTypes.default = nil
     slots.internal.reserved = { ship = { "reactor", "warp" }, moon = {} }
     slots.internal.byBlueprint.Fighter = { "capacitor", "warp" }
@@ -246,6 +248,7 @@ function FittingTest:checkBrokenData()
         "slotTypes.missile.takes: 'torpedo' is no module type or weapon family",
         "slotTypes: no slot type takes 'cargo-pod'",
         "slotTypes.shield: a standard slot type takes one module type",
+        "slotTypes.sensor.unlessOwn: 'computer' is no module type it takes",
         "internal.byBlueprint.Fighter: unknown slot type 'warp'",
         "internal.further.station: one slot type or more",
         "mountTypes: a default slot type",
@@ -373,6 +376,31 @@ function FittingTest:checkRules(data)
     self:check(FitRules.slotFor(data, typed, module("engine-sm"), all) == nil, "an engine finds no slot among them")
     self:check(FitRules.slotSize(data, 0) == "sm" and FitRules.slotSize(data, 3) == "m"
         and FitRules.slotSize(data, 5) == "l" and FitRules.slotSize(data, 9) == "xl", "slot sizes by size class")
+end
+
+---What a free slot leaves to the slots its hull has for it, by blueprint: a second shield or plate goes in none.
+function FittingTest:checkFreeSlots(data)
+    for name, expected in pairs({ Player = "", Fighter = "", Bomber = "shield", Hauler = "shield",
+        Corvette = "armor shield", Battleship = "armor shield", Dreadnought = "armor shield" }) do
+        local types = FitRules.internalSlotTypes(data, 1, "ship", name)
+        local free = { id = "s", kind = "internal", type = "free", size = "xl",
+            refuses = FitRules.refusedOn(data, "free", types) }
+        local own = {}
+        for _, id in ipairs({ "armor-xl", "shield-xl" }) do
+            local fits, why = FitRules.fits(data, free, data.designs[id])
+            if not fits then own[#own + 1] = FitRules.leftTo(free, data.designs[id].type) end
+            self:check(fits == (why == nil) and FitRules.accepts(data, free, data.designs[id]),
+                name .. ": a free slot could take a " .. id)
+        end
+        self:check(table.concat(own, " ") == expected, string.format("%s: the free slot leaves '%s' to their own: %s",
+            name, expected, table.concat(own, " ")))
+        self:check(FitRules.fits(data, free, data.designs["capacitor-xl"]), name .. ": a second capacitor fits")
+    end
+    self:check(FitRules.refusedOn(data, "free", FitRules.internalSlotTypes(data, 5, "station")) == nil,
+        "a station has no slot of its own for a shield")
+    local loadouts, problems = Loadouts.build({ Frigate = { internal = { "shield-m", "shield-m" } } }, data)
+    self:check(loadouts == nil and anyMatch(problems, "loadouts.Frigate.internal[2]: no slot for shield-m"),
+        "a loadout has no second shield")
 end
 
 ---The slots every hull of `hullKind` has, and its mounts by its sockets.
@@ -538,6 +566,7 @@ function FittingTest:onInit()
     self:checkGameDesigns(data)
     self:checkBrokenData()
     self:checkRules(data)
+    self:checkFreeSlots(data)
     self:checkLoadoutData(data)
     self:checkHulls(data)
 

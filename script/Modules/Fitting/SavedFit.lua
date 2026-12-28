@@ -61,7 +61,8 @@ local function moduleOf(saved, slot, data, ctx)
         built = design
     end
     local module = ShipModule.create(built, { health = saved.health, serial = saved.serial })
-    if FitRules.fits(data, slot, module) then return module end
+    -- A second shield or plate, from before a free slot refused one, stays: its owner has paid for it.
+    if FitRules.accepts(data, slot, module) then return module end
     ctx:missingContent("slot that takes the saved module", design.id .. " in " .. slot.type)
     return nil
 end
