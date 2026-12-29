@@ -40,7 +40,8 @@ SaveGame.section {
             for i, entry in ipairs(t.factions) do
                 factions[i] = { faction = entry.faction.id, stations = entry.stations, haulers = entry.haulers,
                     miners = entry.miners, fighters = entry.fighters, bigShips = entry.bigShips,
-                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet }
+                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet,
+                    away = entry.away }
             end
             taken = { shipsPerShip = t.shipsPerShip,
                 system = t.system.id, faction = t.faction and t.faction.id, factions = factions, settled = t.settled,
@@ -80,7 +81,8 @@ SaveGame.section {
             for i, entry in ipairs(t.factions or {}) do
                 factions[i] = { faction = model.factions[entry.faction], stations = entry.stations, haulers = entry.haulers,
                     miners = entry.miners, fighters = entry.fighters, bigShips = entry.bigShips,
-                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet }
+                    warships = entry.warships, heldStations = entry.heldStations, heldFleet = entry.heldFleet,
+                    away = entry.away }
             end
             taken = { shipsPerShip = t.shipsPerShip,
                 system = model.systems[t.system], faction = t.faction and model.factions[t.faction],

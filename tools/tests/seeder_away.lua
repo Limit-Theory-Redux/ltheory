@@ -111,5 +111,25 @@ for kind, n in pairs(other) do
         n, unmatchedNow[kind] or 0)
 end
 
+-- The ships away stay in the history's count: `taken` lists them by faction, the ones a faction has here or not.
+local function awayOf(taken, id)
+    for _, t in ipairs(taken.factions) do
+        if t.faction.id == id then return t.away end
+    end
+end
+check(#awayOf(base, 1) == 0 and #awayOf(after, 1) == 3, "faction 1's ships away are listed in the seeding",
+    3, #awayOf(after, 1))
+check(#awayOf(unmatched, 2) == 1, "an unmatched away ship is listed in the seeding too", 1, #awayOf(unmatched, 2))
+
+-- A faction at war whose only fighter is away: the fighter floor must not put a fighter back in its place.
+local warring = { factions = { layout.factions[1], { type = 2, name = "Beta", seed = 22, stations = { station("Factory") },
+    haulers = 2, miners = 1, fighters = 0 } }, relations = {}, independents = {} }
+-- With no fleet spare, a war fleet is not made (it needs the game's definitions), so the floor is what applies.
+factions[2].wars, system.holdings[2].fleet = 1, 0
+local _, floored = Seeder.seed(model, warring, 1, { { faction = 2, kind = "Fighter" } })
+factions[2].wars, system.holdings[2].fleet = 0, 40
+local warPlan = planned(floored, 2)
+check(warPlan.Fighter == 0, "a faction at war whose only fighter is away has none here", 0, warPlan.Fighter or 0)
+
 print(string.format("SeederAway: %d checks failed", failed))
 os.exit(failed == 0 and 0 or 1)

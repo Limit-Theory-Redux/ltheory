@@ -329,7 +329,7 @@ end
 
 ---@class HistorySeeded
 ---@field system CivSystem The history's system the star system is
----@field factions { faction: CivFaction, stations: integer, haulers: integer, miners: integer, fighters: integer }[] The history's factions in it, in the layout's order
+---@field factions { faction: CivFaction, stations: integer, haulers: integer, miners: integer, fighters: integer, away: { faction: integer, kind: string }[] }[] The history's factions in it, in the layout's order; `away` is the kinds of its ships away with a convoy from here
 ---@field governor integer|nil The index in `factions` of the system's governor, when it is here
 ---@field relations { a: integer, b: integer, disposition: number, baseline: number, war: boolean }[] Between them, by index
 ---@field settled boolean Whether no one held it, and the neighbours' factions came
@@ -456,17 +456,17 @@ function Seeder.seed(model, layout, systemId, away)
                 plan.bigShips[kind] = count
             end
         end
-        -- Away ships come off the planned count before the floors below, so they are not put back by them.
-        for _, kind in ipairs(awayOf[f.id] or {}) do
-            if not takeAway(plan, kind) then
-                Log.Warn(string.format("Seeder: a %s of %s away with a convoy has no planned ship here", kind, f.name))
-            end
-        end
         if f.wars > 0 and not plan.warships then plan.fighters = math.max(plan.fighters, 1) end
         if n == 0 then
             -- Ships alone: they gather by the first station's planet, at an angle of their own.
             if not plan.warships then plan.fighters = math.max(1, plan.fighters) end
             plan.place = { planet = stations[1] and stations[1].planet or 1, angleDeg = 90 + 53 * i, radii = 5, heightRadii = 1.5 }
+        end
+        -- Away ships come off the planned count after the floors above, so the floors do not put them back.
+        for _, kind in ipairs(awayOf[f.id] or {}) do
+            if not takeAway(plan, kind) then
+                Log.Warn(string.format("Seeder: a %s of %s away with a convoy has no planned ship here", kind, f.name))
+            end
         end
         -- Credits in the live economy's terms: days of its tax here, by how full its coffers are.
         local factionStations = holdingsOf(model, f.id)
@@ -477,8 +477,10 @@ function Seeder.seed(model, layout, systemId, away)
         seeded.factions[i] = plan
         -- What it held in the history, for the live game to write its own counts back in the history's
         -- terms (`Modules/Strategy`).
+        -- Its ships away are still in its history fleet, so they stay in the seeded count (`Genesis`, `LiveHistorySystem`).
         taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
-            bigShips = plan.bigShips, warships = plan.warships, heldStations = p.stations, heldFleet = p.fleet }
+            bigShips = plan.bigShips, warships = plan.warships, heldStations = p.stations, heldFleet = p.fleet,
+            away = awayOf[f.id] or {} }
     end
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end

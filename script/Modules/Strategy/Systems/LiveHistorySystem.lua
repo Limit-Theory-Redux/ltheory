@@ -123,6 +123,8 @@ function LiveHistorySystem:enter(game)
         local ships = (t.haulers or 0) + (t.miners or 0) + (t.fighters or 0)
         for kind, count in pairs(t.bigShips or {}) do ships = ships + count * hullsOf(kind) end
         for _, w in ipairs(t.warships or {}) do ships = ships + w.count * hullsOf(w.kind) end
+        -- The ones away with a convoy are in the history's fleet too, and come back (`sample`).
+        for _, kind in ipairs(t.away or {}) do ships = ships + hullsOf(kind) end
         self.seeded[t.faction.id] = {
             heldStations = t.heldStations or t.stations, heldFleet = t.heldFleet or 0,
             seededStations = t.stations, seededShips = ships,
