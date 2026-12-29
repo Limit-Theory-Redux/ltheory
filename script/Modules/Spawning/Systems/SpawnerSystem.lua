@@ -81,6 +81,7 @@ local function homeFleets() return require("Modules.Factions.Systems.HomeFleetSy
 ---@field warships Entity[]|nil The war fleet it came into the system with
 ---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
 ---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
+---@field warChestPaid boolean|nil Its war chest was paid, once (`WarFrontSystem`): kept through a save
 
 ---Spawns what lives in a star system's economy: stations of an economic kind, ore fields, factions,
 ---and AI ships of a kind (`ShipKindDefs`: a hauler, a miner, an armed fighter), whose AI chooses its
