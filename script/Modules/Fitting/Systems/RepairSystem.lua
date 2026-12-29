@@ -33,6 +33,8 @@ end)
 -- More than the radius of any ship, in metres.
 local LARGEST_M = 3000
 local LARGEST = ScaleConfig:toGameUnits(LARGEST_M, "starSystem")
+-- The most a ship has left while anything on it lacks health, if only by a rounding error.
+local NOT_WHOLE = 1 - 1e-9
 
 ---@param ship Entity
 ---@return integer|nil
@@ -54,15 +56,19 @@ end
 
 ---What a ship has left of its modules' health and its armor together.
 ---@param ship Entity
----@return number share 1 when there is nothing to mend
+---@return number share 1 only when there is nothing at all to mend
 local function conditionOf(ship)
     local slots, defense = ship:get(Fitting.Slots), ship:get(Constructs.Defense)
-    local left, most = defense and defense:getArmor() or 0, defense and defense:getMaxArmor() or 0
+    local most = defense and defense:getMaxArmor() or 0
+    -- What is lacking is added up, not what is left: a rounding error would be lost in that sum, and the module or
+    -- the armor that has it would never be whole.
+    local lacks = defense and most - defense:getArmor() or 0
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
-        if module then left, most = left + module.health.current, most + module.health.max end
+        local health = module and module.health
+        if health then lacks, most = lacks + (health.max - health.current), most + health.max end
     end
-    return left < most and left / most or 1
+    return lacks > 0 and math.min(1 - lacks / most, NOT_WHOLE) or 1
 end
 
 ---Gives a ship's modules, and then its armor, `points` of health.

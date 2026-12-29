@@ -59,6 +59,8 @@ local ABOVE_M, NEAR_M, FAR_M = 60000, 3000, 20000
 local WATCH_S, STEP_S = 6, 0.25
 -- Armor for the ships, and a hull's share left that nothing here mends.
 local ARMOR, HULL_LEFT = 1000, 0.6
+-- The smallest step below 1.
+local ROUNDING = 2 ^ -53
 -- Turns timed for the log.
 local TIMED = 2000
 
@@ -238,6 +240,13 @@ function RepairModuleTest:testWhole()
     self:check(isWhole(ship) and hullIsLeft(ship), "in the end all is whole but the hull")
     self:check(not ship:get(RepairWork).working and power:stateOf(id) == "idle"
         and near(power:drawOf(id), module.power.idle), "and it idles again (%g MW)", power:drawOf(id))
+
+    -- As the last turn may leave them, when what the turns add up to is a rounding error short.
+    engine.health.current = engine.health.max * (1 - ROUNDING)
+    defense:setCurrentArmor(ARMOR * (1 - ROUNDING))
+    local short = ShipModule.condition(engine) < 1 and defense:getArmor() < ARMOR
+    look()
+    self:check(short and isWhole(ship), "nor does a rounding error keep it from being whole")
 end
 
 ---The ship isn't folded for each turn's mending, but what it has is never far behind its modules' health.
