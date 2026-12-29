@@ -117,11 +117,10 @@ local ModuleTypes = {
     },
     ["repair-module"] = {
         name = "Repair module",
-        about = "Repairs the ship's damaged modules on the way.",
+        about = "Mends the ship's modules and armor in flight, then those of your other ships close by. Not the hull.",
         without = "damage stays until the ship reaches a station.",
-        planned = true,
         stats = {
-            rate = { kind = "number", about = "Module health it restores a second" },
+            rate = { kind = "number", about = "Health it restores a second, to modules and armor" },
         },
     },
     ["heat-sink"] = {

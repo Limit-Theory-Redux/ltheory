@@ -1,10 +1,9 @@
 ---A ship's fit: changes the modules in its slots and gives the ship what they come to (`StatFold`): its
----mass and how it flies, its shield, its armor, the capacitor its weapons draw on, its hold, its drone bay,
----its sensor's dials and its mining lasers. What the rest of the game gives a ship of its kind (its flight
----profile, its hold's size) stands for its loadout of the starting designs; from there the fold moves each
----number by what its own modules give more or less. Run on every change of a module and of the power it gets
----(`ShipPowerSystem`), never each frame. A ship built without a
----loadout (a drone, a test's hull) is left as it is.
+---mass and how it flies, its shield, its armor, the capacitor its weapons draw on, its hold, its drone bay, its
+---sensor's dials, its mining lasers and what its repair modules can do. What the rest of the game gives a ship of its
+---kind (its flight profile, its hold's size) stands for its loadout of the starting designs; from there the fold moves
+---each number by what its own modules give more or less. Run on every change of a module and of the power it gets
+---(`ShipPowerSystem`), never each frame. A ship built without a loadout (a drone, a test's hull) is left as it is.
 ---Design: doc/script/fitting.md
 
 local Constructs = require("Modules.Constructs.Components")
@@ -17,8 +16,11 @@ local FittingComponents = require("Modules.Fitting.Components")
 local FitRules = require("Modules.Fitting.FitRules")
 local FittedFlight = require("Modules.Fitting.FittedFlight")
 local FittingData = require("Modules.Fitting.FittingData")
+local MendingOrder = require("Modules.Fitting.MendingOrder")
 local ShipModule = require("Modules.Fitting.ShipModule")
+local ShipPower = require("Modules.Fitting.ShipPower")
 local StatFold = require("Modules.Fitting.StatFold")
+local ModuleDamageDefs = require("Shared.Definitions.ModuleDamageDefs")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
@@ -148,6 +150,21 @@ local function applyLasers(ship, stats, was)
     end
 end
 
+---What its repair modules can do, while one of them runs. Once none does, nothing is asked of them any more.
+---@param ship Entity
+---@param stats FittedStats
+local function applyRepair(ship, stats)
+    local work = ship:get(FittingComponents.RepairWork)
+    if stats.repair and work then
+        work.rate = stats.repair
+    elseif stats.repair then
+        ship:add(FittingComponents.RepairWork(stats.repair))
+    elseif work then
+        ship:remove(FittingComponents.RepairWork)
+        ShipPower.report(ship, "repair-module", 0)
+    end
+end
+
 ---The dials of a ship's sensor by its fitted array and computer; nil for a ship without a loadout.
 ---@param ship Entity
 ---@return SensorDials|nil
@@ -188,6 +205,7 @@ function ShipFit.refresh(ship)
     applyHold(ship, stats, was)
     applyDroneBay(ship, stats)
     applyLasers(ship, stats, was)
+    applyRepair(ship, stats)
     local sensor = was and ship:get(Sensors.Sensor)
     if sensor then sensor:setDials(require("Modules.Sensors.Systems.SensorSystem"):dialsFor(ship)) end
 end
@@ -347,6 +365,22 @@ function ShipFit.repairModules(ship, share, most)
     end
     if restored > 0 then ShipFit.refresh(ship) end
     return restored, whole
+end
+
+---Gives the ship's modules `points` of health, one after the other in the order repair modules mend in
+---(`MendingOrder`), broken ones too. Its hull and armor are left as they are. The ship has what that comes to once
+---it is worth a new fold (`ModuleDamageDefs.repair.foldShare`): a second's mending rarely is.
+---@param ship Entity
+---@param points number
+---@return number left What its modules had no need of
+function ShipFit.mendModules(ship, points)
+    local slots = slotsOf(ship)
+    if not slots then return points end
+    local left, mended, reached = MendingOrder.spend(slots, points)
+    if reached or mended > 0 and slots:addMended(mended) >= ModuleDamageDefs.repair.foldShare then
+        ShipFit.refresh(ship)
+    end
+    return left
 end
 
 ---The health of the ship's modules that aren't whole, as shares, to give another ship of its design.
