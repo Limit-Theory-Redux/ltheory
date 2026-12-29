@@ -13,7 +13,8 @@
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
---   weapons     the weapons' capacitor charge and the weapon groups with the picked one
+--   weapons     the weapons' capacitor charge, how long a running cloak lasts on it, and the weapon groups
+--               with the picked one
 --               (PlayerWeaponGroups:feed); whether they fire is the aim feed's
 --   comms       the radio's latest calls (RadioSystem), as many as the Radio setting shows
 --   action      what the player can do now or is doing, one thing at a time (PlayerActions)
@@ -54,6 +55,8 @@
 -- the first time too (a first pulse age is not).
 
 local Registry            = require("Core.ECS.Registry")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local CloakSystem         = require("Modules.Constructs.Systems.CloakSystem")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
@@ -147,6 +150,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 
 ---@class HudWeaponsFeed
 ---@field charge number|nil the capacitor's charge, 0 to 1; nil without a capacitor
+---@field cloakLeft number|nil seconds the charge lasts the cloak that runs; nil while none does
 ---@field groups HudWeaponGroup[] the weapon groups, in their order (none before they are known)
 ---@field picked integer the picked group's number
 
@@ -397,6 +401,7 @@ local function weaponsOf(ship)
     if not charge and not groups then return nil end
     return {
         charge = charge,
+        cloakLeft = CloakSystem:of(ship.id) and CloakSystem:secondsLeft(ship) or nil,
         groups = groups and groups.groups or {}, picked = groups and groups.picked or 1,
     }
 end
@@ -719,6 +724,8 @@ function HudFeeds:updateSensor(ship)
         return
     end
     self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp(), keptContacts)
+    local cloak = CloakSystem:of(ship.id)
+    self.sensor.foundWithin = cloak and ScaleConfig:toRealMeters(cloak.foundWithin, "starSystem")
     if self.sensor.target then
         self:briefTarget(self.sensor.target, ship)
         self:readTarget(self.sensor.target)

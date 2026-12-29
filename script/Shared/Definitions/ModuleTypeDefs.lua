@@ -106,11 +106,13 @@ local ModuleTypes = {
     },
     cloak = {
         name = "Cloak",
-        about = "Masks a part of the ship's spectrum: a sensor listening there doesn't hear it.",
+        about = "Hides one part of what sensors hear of the ship, on the charge its weapons and boost use. "
+            .. "It stops when that runs out or the ship fires.",
         without = "the ship can only go quiet by switching its systems off.",
-        planned = true,
         stats = {
+            center = { kind = "number", about = "The middle of what it masks, a power of ten on the frequency axis" },
             band = { kind = "number", about = "Share of the frequency axis it masks, 0 to 1" },
+            lasts = { kind = "number", about = "Seconds a full capacitor keeps it going" },
         },
     },
     ["repair-module"] = {

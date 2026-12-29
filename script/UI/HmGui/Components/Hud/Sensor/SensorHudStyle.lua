@@ -26,6 +26,7 @@ local STYLE = {
     core = rgb(240, 250, 255),
     white = rgb(235, 245, 255),   -- yours: your scan and pulse, your target
     unknown = rgb(255, 216, 77),  -- heard, not yet classed: possibly a threat
+    cloak = rgb(183, 155, 255),   -- your cloak: that it runs, and how close you can still be found
     standing = {
         owned = rgb(90, 230, 140),
         friendly = rgb(51, 230, 255),

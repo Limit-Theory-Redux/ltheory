@@ -36,10 +36,10 @@ local LIMITED_NAMES = { "Roaming", "Travel", "Scanning", "Combat", "Docking" }
 local LIMITED = {
     ["speed-tape"] = "papah", ["ship-panel"] = "phhap", ["travel-drive"] = "pahhh", ["travel-info"] = "pahhh",
     ["zone-line"] = "pahhp",
-    ["camera-label"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
+    ["camera-label"] = "aaaaa", radar = "ppaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
     ["places-in-view"] = "aaahh",
     ["contacts-in-view"] = "ahaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
-    ["heat-warning"] = "ppppp", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["missile-warning"] = "aaaaa",
+    ["heat-warning"] = "ppppp", ["aim-reticle"] = "aaaaa", capacitor = "ppaah", ["missile-warning"] = "aaaaa",
     ["action-line"] = "aaaaa", ["fleet-strip"] = "pppap", ["comms-log"] = "aaaaa", ["weapon-groups"] = "phaah",
 }
 local LETTERS = { a = "always", p = "popup", h = "hidden" }
@@ -171,7 +171,7 @@ function HudModesTest:onInit()
 
     check(HudProfile.show("edge-markers", "roaming") == "hidden"
         and HudProfile.show("edge-markers", "combat") == "always", "shows per mode")
-    check(HudProfile.show("travel-info") == "always" and HudProfile.show("radar") == "hidden", "the mode in use's")
+    check(HudProfile.show("travel-info") == "always" and HudProfile.show("radar") == "popup", "the mode in use's")
     check(HudProfile.show("radar", "nope") == "hidden", "an unknown mode shows nothing")
     HudProfile.setShow("radar", "hidden", "combat")
     check(HudProfile.show("radar", "combat") == "hidden" and HudProfile.show("radar", "scanning") == "always"

@@ -35,7 +35,8 @@ local ELEMENTS = HudProfile.ELEMENTS
 local LIMITED = {
     ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-drive"] = "popup", ["travel-info"] = "popup",
     ["zone-line"] = "popup",
-    ["camera-label"] = "always", ["aim-reticle"] = "always", ["action-line"] = "always", capacitor = "popup", ["heat-warning"] = "popup",
+    ["camera-label"] = "always", ["aim-reticle"] = "always", ["action-line"] = "always",
+    capacitor = "popup", ["heat-warning"] = "popup",
     ["missile-warning"] = "always", ["fleet-strip"] = "popup", ["weapon-groups"] = "popup",
     ["comms-log"] = "always",
     radar = "popup",
@@ -124,7 +125,7 @@ function HudProfileTest:onInit()
         "a newer version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", modes = {} }) == nil, "no version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 1 }) == nil, "no modes refused")
-    -- A file of version 1: a preset's former default becomes its default, once; other shows stay
+    -- An older file: a preset's former default becomes its default, once; other shows stay
     local older = HudProfile.fromPreset("limited")
     local function setShow(modeId, element, show)
         for _, item in ipairs(older.modes[modeId].items) do
@@ -139,12 +140,21 @@ function HudProfileTest:onInit()
     setShow("roaming", "contacts-in-view", "popup")
     setShow("docking", "speed-tape", "always")
     setShow("combat", "contacts-in-view", "popup")
+    setShow("travel", "radar", "hidden")
+    setShow("travel", "capacitor", "hidden")
     local kept = HudProfile.decode(HudProfile.encode(older))
-    check(showIn(kept, "roaming", "contacts-in-view") == "popup", "a file of this version keeps every show")
+    check(showIn(kept, "roaming", "contacts-in-view") == "popup" and showIn(kept, "travel", "radar") == "hidden",
+        "a file of this version keeps every show")
+    older.version = 2
+    local newer = HudProfile.decode(HudProfile.encode(older))
+    check(showIn(newer, "travel", "radar") == "popup" and showIn(newer, "travel", "capacitor") == "popup"
+        and showIn(newer, "roaming", "contacts-in-view") == "popup",
+        "version 2: the defaults changed since become the defaults, those changed before stay")
     older.version = 1
     local moved = HudProfile.decode(HudProfile.encode(older))
     check(showIn(moved, "roaming", "contacts-in-view") == "always"
-        and showIn(moved, "docking", "speed-tape") == "hidden", "version 1: the former defaults become the defaults")
+        and showIn(moved, "docking", "speed-tape") == "hidden" and showIn(moved, "travel", "radar") == "popup",
+        "version 1: the former defaults become the defaults")
     check(showIn(moved, "combat", "contacts-in-view") == "popup", "version 1: a show the player picked stays")
     check(moved.version == HudProfile.fromPreset("limited").version, "and it is saved as this version")
 

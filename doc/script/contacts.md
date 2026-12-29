@@ -108,6 +108,8 @@ sets `hitPoints` and `contactRadius`.
   plates (`HullSide.platesAt`): where it flew on to, or else toward the hull's middle.
 - A missile whose health is gone bursts where it is and leaves the field. Its damage goes through
   `DamageEvents` like any hit, so the kill goes to the shooter.
+- A missile that can't find its target any more, because that runs a [cloak](fitting.md#cloaks), stops steering for
+  good and flies straight on (`ProjectileSystem:loseCloaked`).
 - Its entity is destroyed when the shot leaves the field, and it is never saved: `FieldBody` makes its
   entity transient.
 

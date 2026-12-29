@@ -9,6 +9,8 @@ local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local Economy = require("Modules.Economy.Components")
 local FitRules = require("Modules.Fitting.FitRules")
+local CloakMask = require("Modules.Sensors.CloakMask")
+local Spectrum = require("Modules.Sensors.Spectrum")
 local ModuleTypes = require("Shared.Definitions.ModuleTypeDefs")
 local SlotDefs = require("Shared.Definitions.SlotDefs")
 
@@ -70,17 +72,33 @@ local function laserFigures(laser)
         string.format("%d s, refills in %d s", laser.burnS, laser.rechargeS)
 end
 
+---What a cloak hides, and where that is on the frequency axis.
+---@param stats { center: number, band: number }
+---@return string part
+---@return string reach
+local function cloakFigures(stats)
+    local from, to = CloakMask.reach(stats.center, stats.band)
+    return CloakMask.partOf(stats.center).name, Spectrum.label(from) .. "–" .. Spectrum.label(to)
+end
+
+---@param power { idle: number, full: number }
+---@return string text From idle to full work, or the one draw of a module that always takes the same
+local function powerText(power)
+    if power.idle == power.full then return number(power.full) .. " MW" end
+    return string.format("%s–%s MW", number(power.idle), number(power.full))
+end
+
 ---A module's numbers as label and value pairs: its power (a reactor: what it supplies) and heat, unless it
----has none, its mass and space, then its type's stats (a mining laser's: its model's).
+---has none, its mass and space, then its type's stats (a mining laser's: its model's; a cloak's: what it hides).
 ---@param module ShipModule
 ---@param data FittingTables
 ---@return { [1]: string, [2]: string }[]
-local function moduleStats(module, data)
+function LoadoutCard.moduleStats(module, data)
     local list = {}
     if module.type == "reactor" then
         list[1] = { "Supplies", number(module.stats.output or 0) .. " MW" }
     elseif module.power.full > 0 then
-        list[1] = { "Power", string.format("%s–%s MW", number(module.power.idle), number(module.power.full)) }
+        list[1] = { "Power", powerText(module.power) }
     end
     if module.heat > 0 then list[#list + 1] = { "Heat", number(module.heat) .. "/s" } end
     list[#list + 1] = { "Mass", number(module.mass / 1000) .. " t" }
@@ -91,6 +109,13 @@ local function moduleStats(module, data)
         list[#list + 1] = { "Reach", reach }
         list[#list + 1] = { "Ore a second", rate }
         list[#list + 1] = { "Charge", charge }
+        return list
+    end
+    if module.type == "cloak" then
+        local part, reach = cloakFigures(module.stats)
+        list[#list + 1] = { "Hides", part }
+        list[#list + 1] = { "Where", reach }
+        list[#list + 1] = { LoadoutLook.stat("lasts", module.stats.lasts) }
         return list
     end
     local moduleType = data.types[module.type]
@@ -327,7 +352,7 @@ local function moduleText(module, data)
     return { name = module.maker .. " " .. module.archetype, revision = string.format("v%.1f", module.revision),
         subline = string.format("%s · size %s · made Y%d", data.types[module.type].name,
             LoadoutLook.sizeLetter(module.size), module.year),
-        stats = moduleStats(module, data),
+        stats = LoadoutCard.moduleStats(module, data),
         hint = "Pick another in the store to see what it would do in its place." }
 end
 

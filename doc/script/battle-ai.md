@@ -9,9 +9,10 @@ A ship on a fighting job (`CombatAgentSystem`) picks a hostile (spread over the 
 doctrine, `CombatTacticsSystem` flies it. Every 0.35 s (the ships staggered) the doctrine's
 behaviour tree picks a maneuver, flown as a Seek order through the maneuver's point. Armed small
 hulls dogfight, free dogfighters form wings of up to four, bombers make runs on larger ships, and
-armed medium and larger hulls hold range as gunships. What a doctrine asks for is measured in what the ship can do (below), and a ship
-boosts out of trouble and back into reach on what its capacitor can spare. A captain's traits and morale shift how each
-fights, and a ship that broke off patches its hull and modules out of fire and comes back. A ship's turrets aim
+armed medium and larger hulls hold range as gunships. What a doctrine asks for is measured in what the ship can do
+(below), and a ship boosts out of trouble and back into reach on what its capacitor can spare. A captain's traits and
+morale shift how each fights, and a ship that broke off patches its hull and modules out of fire and comes back. A
+captain loses a ship that [cloaks](fitting.md#cloaks), until it comes close enough to find it again. A ship's turrets aim
 and fire on their own, on the captain's target first (`WeaponCombatSystem`). Phases 1–5 below are built;
 the Capital and Evader doctrines, choosing a doctrine by weapon role, and running the tactics on a
 worker are still open.
@@ -120,7 +121,9 @@ times
 - up to three times for one the ship's guns do little to: light guns that couldn't bring it down in reasonable time
   don't count (`CombatPower.canKill`), and part of the shots pass a narrow hull (`CombatPower.hitOn`).
 
-All of it is what a pilot sees of a contact; whom a hostile is about to go for isn't known.
+All of it is what a pilot sees of a contact; whom a hostile is about to go for isn't known. A ship that a
+[cloak](fitting.md#cloaks) hides from the captain can't be taken at all, however near it seems, and is let go
+(`CloakedTargets`). The weighing is in `TargetWeight`.
 
 A ship in a fight looks again every `lookAgainS`, and at once when its target is destroyed. It goes for another only
 when that one seems clearly nearer (`switchAt`), so it doesn't jump between two much alike. A target it was ordered on,

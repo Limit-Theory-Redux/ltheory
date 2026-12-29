@@ -6,12 +6,14 @@
 ---`Targetable` of the munition size class, a little `Health` and a `FieldBody` on its slot, but no
 ---physics body, render or light component (it is drawn and lit from its record). So other ships' shots
 ---and beams strike it, and one destroyed that way bursts where it is. Its entity goes when it leaves the
----field, and is never saved.
+---field, and is never saved. One whose target hides from it under a cloak loses it (`loseCloaked`) and flies
+---straight on.
 ---
 ---Runs after WeaponSystem:update in the tick order owned by the host
 ---state's Sim handler (see AIWeaponSystem.lua header).
 ---@class ProjectileSystem
 local PhysicsComponents = require("Modules.Physics.Components")
+local CloakedTargets = require("Modules.Constructs.Managers.CloakedTargets")
 local Registry = require("Core.ECS.Registry")
 local SizeDamage = require("Shared.Combat.SizeDamage")
 local GunSize = require("Shared.Helpers.GunSize")
@@ -210,6 +212,33 @@ function ProjectileSystem:steers(record)
     return record.slot ~= nil and self.shotField ~= nil and self.shotField:isSteering(record.slot)
 end
 
+---@param self ProjectileSystem
+---@param record table A guided shot's: it homes on its target no more
+local function forgetTarget(self, record)
+    local aimed = record.homesOn and self.aimedAt and self.aimedAt[record.homesOn]
+    if aimed then
+        aimed[record] = nil
+        if next(aimed) == nil then self.aimedAt[record.homesOn] = nil end
+    end
+    record.homesOn = nil
+end
+
+---The guided shots in flight that can't find their target any more, for its cloak (`CloakedTargets`): they stop
+---steering for good, and fly on as they fly now.
+function ProjectileSystem:loseCloaked()
+    for id, records in pairs(self.aimedAt) do
+        local target = CloakedTargets.isCloaked(id) and self.contactById and self.contactById[id]
+        for record in pairs(target and records or EMPTY) do
+            local p = record.pos
+            local dx, dy, dz = target.x - p.x, target.y - p.y, target.z - p.z
+            if CloakedTargets.hides(id, record.entity.id, math.sqrt(dx * dx + dy * dy + dz * dz)) then
+                self.shotField:setGuidance(record.slot, 0, 0, 0, 0, 0, 0)
+                forgetTarget(self, record)
+            end
+        end
+    end
+end
+
 ---A battery's new shot (`newShot`'s record) flies from now on: into the field, with what it hits and
 ---how it homes.
 ---@param battery WeaponBattery
@@ -282,12 +311,7 @@ function ProjectileSystem:release(record)
         self.recordOf[entity.id] = nil
         if Registry:hasEntity(entity) then Registry:destroyEntity(entity) end
     end
-    local aimed = record.homesOn and self.aimedAt and self.aimedAt[record.homesOn]
-    if aimed then
-        aimed[record] = nil
-        if next(aimed) == nil then self.aimedAt[record.homesOn] = nil end
-    end
-    record.homesOn = nil
+    forgetTarget(self, record)
     record.slot = nil
     if record.component then record.component.slot = nil end
 end
@@ -462,6 +486,7 @@ end
 ---@param dt number
 function ProjectileSystem:step(dt)
     local field = self:field()
+    self:loseCloaked()
     local n = field:step(dt)
     if n == 0 then return end
     local destroyedBy, shotOf, byId = nil, self.shotOf, self.contactById or {}

@@ -5,6 +5,7 @@ local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local CloakedTargets = require("Modules.Constructs.Managers.CloakedTargets")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -142,7 +143,7 @@ local function teamOfDrones(carrier)
 end
 
 ---The hostiles within `range` (game units) of `from`, nearest first, at most `max`: the team's enemies
----and those the carrier defends itself against.
+---and those the carrier defends itself against, but for one that a cloak hides from it.
 ---@param carrier Entity
 ---@param team string|nil The carrier's weapons team
 ---@return integer[] ids
@@ -151,6 +152,7 @@ local function hostilesNear(carrier, from, range, team, max)
     local found = ContactIndex:within(from, range, function(row)
         return row.enabled and row.source == "body" and not row.destroyed
             and (FactionManager:teamsEngage(team, row.team) or (attackers ~= nil and attackers[row.entity.id] == true))
+            and not CloakedTargets.hidesFrom(row.entity, carrier)
     end, max)
     local ids = {}
     for i = 1, #found do ids[i] = found[i].id end
@@ -332,7 +334,8 @@ function DroneSystem:launch(carrier, bay)
     local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
     self.serial = self.serial + 1
     local name = string.format("%s Drone %d", kind.name, self.serial)
-    local battery = self.weaponCombat:addBattery(WeaponBattery(construction, { name = name, aiActive = true, team = team }))
+    local battery = self.weaponCombat:addBattery(WeaponBattery(construction,
+        { name = name, aiActive = true, team = team }))
     -- Its guns take its carrier's attackers for its own.
     battery.defendsWith = carrier.id
     local drone = construction.shipHandle.root
@@ -498,7 +501,8 @@ function DroneSystem:updateDrone(drone, component)
         local a = 2 * math.pi * (component.slot % count) / count
         local reach = radiusM + kind.escortM
         self:fly(drone, component, "escort", Nav.Orders.Follow {
-            target = carrier, offset = Vec3d(math.cos(a) * reach, radiusM * 0.5 + math.sin(a) * reach * 0.4, -radiusM * 0.2),
+            target = carrier,
+            offset = Vec3d(math.cos(a) * reach, radiusM * 0.5 + math.sin(a) * reach * 0.4, -radiusM * 0.2),
             priority = Nav.Priority.Combat,
         })
     elseif component.state == "return" then

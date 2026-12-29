@@ -27,6 +27,7 @@ local People         = require('Modules.People.Components')
 local AdmiralSystem  = require('Modules.Factions.Systems.AdmiralSystem')
 local HomeFleetSystem = require('Modules.Factions.Systems.HomeFleetSystem')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local AccountManager = require('Modules.Economy.Managers.AccountManager')
 local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
 local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
@@ -316,6 +317,11 @@ function WarFrontTest:startReload()
     LiveHistory:tick(0)
     AdmiralSystem:tick()
     self.kept = self:warState()
+    -- What each defender has in its account now: its war chest was paid before the save.
+    self.balances = {}
+    for _, d in ipairs(self.front.defenders) do
+        self.balances[d.history] = AccountManager:balanceOf(d.leader)
+    end
     local ok = self:saveGame(SLOT, { now = true, quiet = true })
     self:check(ok, "the war saves")
     if not ok then return false end
@@ -351,10 +357,24 @@ function WarFrontTest:checkReload()
     for _, front in ipairs(WarFrontSystem:getFronts()) do
         if front.toward == self.front.toward and front.enemy == self.front.enemy then
             self.front = front
+            self:checkChests()
             return
         end
     end
     self:check(false, "the front is there after the load")
+end
+
+---The defenders keep the credits they had when saved: the load does not pay their war chest again.
+function WarFrontTest:checkChests()
+    self:check(next(self.balances) ~= nil, "a defender was there to save")
+    for id, was in pairs(self.balances) do
+        local now = -1
+        for _, d in ipairs(self.front.defenders) do
+            if d.history == id then now = AccountManager:balanceOf(d.leader) end
+        end
+        self:check(math.abs(now - was) < 1e-6, string.format(
+            "loaded, a defender keeps its credits (%.0f of %.0f)", now, was))
+    end
 end
 
 local function busy(self)

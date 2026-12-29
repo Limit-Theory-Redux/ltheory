@@ -8,7 +8,7 @@
 -- HudModeRules); the file never gets theirs.
 --
 --   format = "ltr-hud-profile"
---   version = 2
+--   version = 3
 --   name = "Limited"
 --   preset = "limited"
 --   changed = false
@@ -66,7 +66,7 @@
 -- a broken one (not TOML, another format, no usable mode) is logged and
 -- replaced by the picked preset, its text kept in hud_backup.toml. A file that
 -- can't be read as text, or that a newer game made, is never replaced. A file
--- of version 1 takes a preset's changed default where it has the former one.
+-- of an older version takes a preset's changed default where it has the former one.
 -- Elements the game doesn't know are left out with a warning; the elements a
 -- mode doesn't list join it as its preset has them. The file's modes are kept
 -- as they are, up to MAX_MODES of them, MAX_SWITCHER on the quick switcher.
