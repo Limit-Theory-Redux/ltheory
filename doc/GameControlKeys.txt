@@ -6,6 +6,7 @@ W, S          -- raise and lower the speed your ship holds (backwards below zero
                  setting on Hold to thrust, moves your ship forward and backward while held
 `             -- [backquote] stop: sets the held speed to zero
 ,             -- [comma] switch the Throttle setting in flight: hold the set speed, or thrust while held
+;             -- [semicolon] switch the ship's cloak on or off; it runs on the capacitor and stops when that is empty or you fire
 A, D          -- moves your ship left and right
 Ctrl          -- moves your ship down
 Space         -- moves your ship up

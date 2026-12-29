@@ -10,7 +10,8 @@ HudElementTest: checks HUD elements without drawing them.
   reads, an anchor with a home, or "world") and makes an element: a component
   with its id, declaration and fields (when it shows, its place, its size or
   text size, its turn, its opacity), `update`, which takes empty feeds, and
-  `draw`. The capacitor has news while it isn't full.
+  `draw`. The capacitor has news while it isn't full or a cloak runs on it,
+  the radar while a cloak runs.
 - Elements follow the HUD profile's mode (HudProfile.keep): its items set their
   fields, an edit or another mode sets them again, a mode without an element
   hides it, and the view an element draws with reads them. These use a scratch
@@ -145,8 +146,17 @@ function HudElementTest:onInit()
         return capacitor:hasNews()
     end
     check(not newsAt(nil) and newsAt({ charge = 0.5, firing = false }) and not newsAt({ charge = 1, firing = false })
-        and not newsAt({ firing = false, groups = {}, picked = 1 }),
-        "the capacitor: news while it isn't full, none when full or without a capacitor")
+        and not newsAt({ firing = false, groups = {}, picked = 1 }) and newsAt({ charge = 1, cloakLeft = 30 }),
+        "the capacitor: news while it isn't full or a cloak runs, none when full or without a capacitor")
+
+    -- the radar has news while a cloak runs, whose ring it draws
+    local cloakRadar = HudElement.create("radar", {})
+    local function radarNewsAt(sensor)
+        cloakRadar:update({ sensor = sensor }, 0.016)
+        return cloakRadar:hasNews()
+    end
+    check(radarNewsAt({ foundWithin = 500 }) and not radarNewsAt({}) and not radarNewsAt(nil),
+        "the radar: news while a cloak runs")
 
     -- elements follow the profile's mode
     local scratch = Config.paths.files .. "hud_element_test.toml"

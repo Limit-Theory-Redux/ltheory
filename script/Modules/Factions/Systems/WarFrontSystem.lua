@@ -221,8 +221,9 @@ end
 ---Puts a defender on a war footing: its battle group needs no budget, and its war chest pays once.
 ---@param entry SpawnedFaction
 function WarFrontSystem:warFooting(entry)
-    if entry.warFooting then return end
     entry.warFooting = true
+    if entry.warChestPaid then return end
+    entry.warChestPaid = true
     AccountManager:deposit(AccountManager:accountOf(entry.leader), self.warChest, "war")
 end
 

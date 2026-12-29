@@ -119,8 +119,8 @@ gives. Three things bend the rule:
   most: a dreadnought's turns six times as hard, as its hull needs that.
 - Of two designs that come to the same factor, the one that gives more gets the next step.
 
-`Fitting/FittingTest` checks that no design costs as much as one that gives more. Every factor is a starting value,
-to tune.
+`Fitting/FittingTest` checks that no design costs as much as one that gives more. It compares cloaks only when they
+hide the same part. Every factor is a starting value, to tune.
 
 ## A game's designs
 
@@ -245,8 +245,8 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | repair modules | the health they [restore in flight](#repair-modules) | sum |
 
 Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor, comms and cloak) change nothing yet. The reactor feeds them all
-([Power](power.md)).
+(armor and comms) change nothing yet. A cloak gives the ship no number: it [hides it](#cloaks) while it runs.
+The reactor feeds them all ([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
 light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
@@ -292,6 +292,62 @@ over when a flight limit has moved by more than 2% and stays there, or rises by 
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
+
+## Cloaks
+
+A cloak hides one part of what sensors hear of a ship ([its spectrum](sensors.md)), and the design that is fitted
+fixes which part. What it doesn't cover still shows.
+
+| Hides | `center` | Designs | Good for |
+|---|---|---|---|
+| Reflected light | 14.6 | Veil (`sm`), Shroud and Gauze (`m`) | a big hull near a star: it is heard farthest by the light it reflects. A small one is not, but it can't be identified by sight any more |
+| Hull glow | 12.95 | Ash (`sm`), Cinder (`m`) | a fighter that flies hard: its glow is then what is heard farthest |
+| Power hum | 9 | Hush (`sm`), Muffle (`m`) | a frigate, or a bigger ship far from any star; a scan and a pulse are here too, and their echo is a tenth |
+
+- **`center`** is the middle of what it hides, a power of ten on the frequency axis, and **`band`** how much of the
+  axis that takes, 0 to 1. `CloakMask` silences that stretch in the ship's signature (`FittedSignature`), whatever
+  gives it off. A damaged cloak, or one that is short of power, hides a narrower stretch. Several cloaks hide a
+  stretch each. The card on the Loadout screen names the part (`CloakDefs.parts`) and says where it is.
+- **It runs on the capacitor**, the one pool of charge that the ship's weapons and its [boost](power.md#boost) use
+  too. **`lasts`** is how many seconds a full one keeps it going, on every hull; two cloaks at once take twice as
+  much. The pool doesn't recharge meanwhile. From the reactor a cloak draws the same whether it runs or not
+  (`power.idle` and `power.full` are equal), so no ship is heard from farther off because it cloaks.
+- **It stops** when the pool is empty, when one of the ship's guns fires, and when no cloak or no capacitor works any
+  more. It stays off until the pilot switches it on again. A mining laser doesn't end it, nor do the radio, the
+  transponder or docking, which all work as they always do.
+- **It can't start again for `pauseS` seconds** (12) after it stopped, whatever stopped it, the pilot's key too. The
+  pool is full again in a few seconds, so without the pause a ship that doesn't fire could stay hidden nearly all the
+  time. Pressed meanwhile, the key says how many seconds are left.
+
+```lua
+CloakSystem:toggle(ship)            -- on, or off; returns why it can't (`CloakRefusal`): "resting", say
+CloakSystem:of(ship.id)             -- the running cloak, or nil
+CloakSystem:secondsLeft(ship)       -- on what the pool holds now
+CloakSystem:pauseLeft(ship)         -- seconds until it can start again after it stopped
+```
+
+**On the HUD**, a running cloak shows on the capacitor: its segments turn into double violet lines, and a crossed-out
+eye with the seconds left stands over the percentage. On the radar, a filled violet ring is how close AI ships still
+find the ship (`foundWithin`).
+
+Which cloaks run isn't saved, nor their pause: after a load they are off, and can start. Today only the player has
+one to switch.
+
+**AI ships** don't use their sensors to pick a target, so a rule stands in for them, in one place
+(`CloakedTargets`): a hunter finds a cloaked ship only from within a share (`findShare`, a fifth) of how far off a
+frigate would still hear it, but always from within `leastM`. So a cloak that hides what is loudest helps most, and
+one that hides something else helps little. One that can't find the ship any more holds on to it for `holdS` seconds,
+and so does everyone after the cloak is switched on. Who asks it:
+
+| Who | What happens |
+|---|---|
+| Captains (`CombatAgentSystem`), also those ordered to attack that one ship | they drop it and go back to their patrol; they take it up again when they find it |
+| Every gun that aims by itself, of ships, stations and drones | it is no target |
+| Drones (`DroneSystem`) | their carrier no longer sends them at it |
+| Guided missiles in flight (`ProjectileSystem`) | they stop steering for good and fly straight on; they still strike what is in their way |
+
+The figures that aren't a design's are in `CloakDefs`. `Fitting/CloakTest` checks all of this, and logs how far off
+each kind of ship is heard with each design.
 
 ## Wear and repair
 
