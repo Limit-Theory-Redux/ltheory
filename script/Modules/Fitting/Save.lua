@@ -46,4 +46,6 @@ SaveSchema.component(Fitting.Slots, {
     afterLoad = function(cmp, ship, ctx) SavedFit.settle(ship, cmp, ctx) end,
 })
 
+SaveSchema.transient(Fitting.RepairWork, { reason = "its ship's modules give it again as they are put back" })
+
 return true

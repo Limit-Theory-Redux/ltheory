@@ -199,7 +199,7 @@ and the fights of virtual ships.
 | Layer | Held by | Comes back |
 | --- | --- | --- |
 | Shield | `DefenseComponent` | by itself, a while after the last hit (`ShieldSystem`) |
-| Armor | `DefenseComponent` | only by repair (`repairArmor`) |
+| Armor | `DefenseComponent` | only by repair (`repairArmor`): in a dock, or by a [repair module](fitting.md#repair-modules) |
 | Hull | `HealthComponent` | by repair; at 0 the ship is destroyed |
 
 What the hull loses wears one of the ship's modules too, the one nearest to where the hit strikes (`at`), or a
