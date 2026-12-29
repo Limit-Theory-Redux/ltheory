@@ -4,8 +4,9 @@
 --   scene too, and none from beyond it; with a broken relay, or none, only from within its hull's transmitter;
 --   its relay works at full power for as long as it calls;
 -- - what only a ship of the player's hears shows on the player's HUD, as a contact shared by it, while the two
---   reach each other: not before the player's ship has a relay, nor with that broken, nor once they are too far
---   apart; and it goes when the thing leaves the other ship's earshot;
+--   reach each other: not before the player's ship has a relay, nor with that broken or mended by a half, but again
+--   once a repair module has made it whole, nor once they are too far apart; and it goes when the thing leaves the
+--   other ship's earshot;
 -- - nor does it give away a ship that cloaks: it goes once the other ship has lost it, though it is as near as
 --   before, and is back when the cloak stops;
 -- - of a contact more than one ship hears, the most any of them makes of it now counts;
@@ -317,13 +318,34 @@ end
 function steps.broken(self)
     if not self:awaitShared(false, 2, "with the player's relay broken") then return end
     self:check(relayWork(self.playerShip) == 0 and relayWork(self.scout) == 0, "the relays idle")
+    self:mendHalf()
+    self:go("halfMended")
+end
+
+---Gives the player's relay half its health, as a repair module does in flight.
+function CommsRelayTest:mendHalf()
     local _, module = relayOf(self.playerShip)
-    ShipFit.setHealth(self.playerShip, self.slot, module.health.max)
+    self:check(ShipFit.mendModules(self.playerShip, module.health.max / 2) == 0, "the relay is mended by a half")
+end
+
+---Checks how far the player's relay reaches, as a share of what a whole one does.
+function CommsRelayTest:checkReach(share)
+    local _, module = relayOf(self.playerShip)
+    local reach = CommsReach.of(self.playerShip)
+    self:check(math.abs(reach - share * module.stats.range) < 1, "by its health, it reaches %.0f km", reach / 1000)
+end
+
+function steps.halfMended(self)
+    if self:elapsed() < SHARE_S then return end
+    self:checkReach(0.5)
+    self:awaitShared(false, 0, "which is too short")
+    self:mendHalf()
     self:go("mended")
 end
 
 function steps.mended(self)
     if not self:awaitShared(true, SHARE_S, "mended") then return end
+    self:checkReach(1)
     move(self.scout, off(self.at, 35e3))
     move(self.heard, off(self.at, 35e3 + HEARD_M))
     self:go("apart")
