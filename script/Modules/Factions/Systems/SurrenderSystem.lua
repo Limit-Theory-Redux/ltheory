@@ -9,7 +9,6 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
-local CoreComponents = require("Modules.Core.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -19,6 +18,7 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local SelfDefenceSystem = require("Modules.Factions.Systems.SelfDefenceSystem")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local Nav = require("Modules.Navigation")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 
@@ -163,14 +163,6 @@ local function isFlown(ship)
 end
 
 ---@param ship Entity
----@return number share Of its hull; 0 for a wreck
-local function hullOf(ship)
-    local health = ship:get(CoreComponents.Health)
-    local most = health and health:getMaxHealth() or 0
-    return most > 0 and math.max(0, health:getCurrentHealth() / most) or 0
-end
-
----@param ship Entity
 ---@return table<integer, integer> cargo Item id -> units
 local function cargoOf(ship)
     local inventory, cargo = ship:get(Economy.Inventory), {}
@@ -191,7 +183,7 @@ end
 function SurrenderSystem:termsFor(ship)
     local terms = Rulesets.Combat.Surrender.terms
     local flown = isFlown(ship)
-    if hullOf(ship) <= terms.shipHull and not flown then return "ship" end
+    if ShipFit.leftOf(ship) <= terms.shipHull and not flown then return "ship" end
     if next(cargoOf(ship)) ~= nil then return "cargo" end
     local balance = AccountManager:balanceOf(ship)
     local price = math.floor(math.min(terms.payMax, balance * terms.payShare))
@@ -232,14 +224,14 @@ function SurrenderSystem:oddsAgainst(ship, victor)
     return more
 end
 
----How afraid a ship's captain is of a victor: the hull lost in points, and the odds, whether it is armed, how
+---How afraid a ship's captain is of a victor: the hull and armor lost in points, and the odds, whether it is armed, how
 ---the captain is and whom they serve (`Rulesets.Combat.Surrender`).
 ---@param ship Entity
 ---@param victor Entity
 ---@return number
 function SurrenderSystem:fearOf(ship, victor)
     local rules = Rulesets.Combat.Surrender
-    local fear = (1 - hullOf(ship)) * 100
+    local fear = (1 - ShipFit.leftOf(ship)) * 100
     fear = fear + math.max(-rules.oddsMost, math.min(rules.oddsMost, self:oddsAgainst(ship, victor) * rules.perShip))
     if not ship:get(ConstructComponents.WeaponControl) then fear = fear + rules.unarmed end
     local manner = require("Modules.Comms.Managers.RadioVoice").manner(ship)
@@ -256,7 +248,7 @@ end
 function SurrenderSystem:canGiveUp(ship)
     local surrender = self.byShip[ship.id]
     if surrender and surrender.stage ~= "asked" then return false end
-    if ship:get(Economy.Marketplace) or hullOf(ship) <= 0 then return false end
+    if ship:get(Economy.Marketplace) or ShipFit.leftOf(ship) <= 0 then return false end
     -- One that only flies to its port is still out in space.
     local phase = DockingSystem:phaseOf(ship)
     if phase and phase ~= Enums.DockingPhase.Approaching and phase ~= Enums.DockingPhase.Failed then return false end
@@ -643,9 +635,9 @@ function SurrenderSystem:onHit(victim, source)
     if players then self.playerHitAt[ship.id] = now end
     if surrender or now < (self.lookAt[ship.id] or 0) then return end
     self.lookAt[ship.id] = now + self.lookS
-    local rules, hull = Rulesets.Combat.Surrender, hullOf(ship)
-    if hull > rules.demandHull or not self:canGiveUp(ship) or not self:mayDemand(attacker, ship) then return end
-    if hull <= rules.yields.lastHull and not isFlown(ship) and self:termsFor(ship) == "ship"
+    local rules, left = Rulesets.Combat.Surrender, ShipFit.leftOf(ship)
+    if left > rules.demandHull or not self:canGiveUp(ship) or not self:mayDemand(attacker, ship) then return end
+    if left <= rules.yields.lastHull and not isFlown(ship) and self:termsFor(ship) == "ship"
         and self:trusted(attacker, ship) and self:fearOf(ship, attacker) >= rules.yields.unasked then
         self:giveUp(ship, attacker)
     elseif not players and FactionManager:isMarauders(FactionManager:factionOf(attacker))
@@ -709,8 +701,8 @@ end
 ---@param now number
 function SurrenderSystem:step(surrender, now)
     local ship, victor = Registry:alive(surrender.ship), Registry:alive(surrender.victor)
-    if not ship or hullOf(ship) <= 0 then return self:remove(surrender) end
-    if victor and (hullOf(victor) <= 0 or FactionManager:inTruce(victor.id)) then victor = nil end
+    if not ship or ShipFit.leftOf(ship) <= 0 then return self:remove(surrender) end
+    if victor and (ShipFit.leftOf(victor) <= 0 or FactionManager:inTruce(victor.id)) then victor = nil end
     local over = now >= surrender.untilTime
     if surrender.stage == "asked" then
         if not victor then

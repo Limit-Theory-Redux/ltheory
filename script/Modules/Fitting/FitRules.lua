@@ -1,7 +1,8 @@
 ---What fits where, from the slot rules (`FittingData`): a module fits a slot whose type takes its module
----type and whose size is its own or larger, with no penalty for a smaller module; a weapon fits a mount
----whose type takes its family, by the same size rule. And the rules that give a hull its slots: its size
----class from its length, its internal slots by its blueprint, and their size.
+---type and whose size is its own or larger, with no penalty for a smaller module, unless the hull has a slot
+---of its own for it that this one leaves it to; a weapon fits a mount whose type takes its family, by the same
+---size rule. And the rules that give a hull its slots: its size class from its length, its internal slots by
+---its blueprint, and their size.
 ---Design: doc/script/fitting.md
 
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
@@ -25,13 +26,30 @@ function FitRules.takes(data, slotType, what)
     return entry ~= nil and entry.takes[what] == true
 end
 
----Does `module` fit `slot`? With why not when it doesn't.
+---What a slot of `slotType` refuses on a hull with internal slots of `types`: the module types it takes only
+---where they have no slot of their own (`SlotTypeDefinition.unlessOwn`), each with that slot's type.
+---@param data FittingTables
+---@param slotType string
+---@param types string[]
+---@return table<string, string>|nil refuses Nil when it refuses nothing there
+function FitRules.refusedOn(data, slotType, types)
+    local refuses = {}
+    for moduleType in pairs(data.slotTypes[slotType].unlessOwn) do
+        for _, other in ipairs(types) do
+            if other ~= slotType and FitRules.takes(data, other, moduleType) then refuses[moduleType] = other end
+        end
+    end
+    return next(refuses) and refuses or nil
+end
+
+---Does `slot` take `module` by its type and its size alone, whatever other slots its hull has? With why not when
+---it doesn't.
 ---@param data FittingTables
 ---@param slot HullSlot
----@param module ShipModule
+---@param module ShipModule|ModuleDesign
 ---@return boolean
 ---@return string|nil why
-function FitRules.fits(data, slot, module)
+function FitRules.accepts(data, slot, module)
     if not FitRules.takes(data, slot.type, module.type) then
         return false, string.format("%s slots take no %s", slot.type, module.type)
     end
@@ -39,6 +57,29 @@ function FitRules.fits(data, slot, module)
         return false, string.format("%s modules are too big for %s slots", module.size, slot.size)
     end
     return true, nil
+end
+
+---The type of the slot its hull has for modules of `moduleType`, when `slot` leaves them to it; nil when it doesn't.
+---@param slot HullSlot
+---@param moduleType string
+---@return string|nil slotType
+function FitRules.leftTo(slot, moduleType)
+    return slot.refuses and slot.refuses[moduleType]
+end
+
+---Does `module` fit `slot`? With why not when it doesn't.
+---@param data FittingTables
+---@param slot HullSlot
+---@param module ShipModule|ModuleDesign
+---@return boolean
+---@return string|nil why
+function FitRules.fits(data, slot, module)
+    local own = FitRules.leftTo(slot, module.type)
+    if own then
+        return false, string.format("%s slots take no %s on a hull with a slot for it (%s)", slot.type, module.type,
+            own)
+    end
+    return FitRules.accepts(data, slot, module)
 end
 
 ---A weapon definition's family (`Enums.Weapon.Family`): its own, a launcher's missile, else by the

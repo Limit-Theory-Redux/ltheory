@@ -339,10 +339,12 @@ station. `PlayerRefit` does it:
 - **Which slot** (`bestSlot`), when the player picks a module and no slot: an empty one it fits, else in place of a
   module of another design. A mining laser goes in place of one of another model first: a ship's lasers all work as
   its first one does (`StatFold`), so a better one beside the old would mine no better.
-- **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health; a laser the
-  player found isn't sold, but theirs again. The market counts for no more than `PlayerShipSales.MOST_FACTOR`, as
+- **Selling back** (`worthOf`): `WORTH` (70%, to tune) of what the module costs there, by its health, and a plate also
+  by the share of the ship's armor left, so a new one for a shot-up one is no cheap mend; a laser the player found
+  isn't sold, but theirs again. The market counts for no more than `PlayerShipSales.MOST_FACTOR`, as
   when a ship is sold, so a module bought and sold back always loses credits.
-- **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a ship that
+- **Refused** (`blocker`): a module that doesn't fit the slot, or that the slot has already, whole; a shield or a
+  plate for the free slot of a ship with a slot of its own for it ([the rules](fitting.md#the-rules)); a ship that
   isn't docked there, isn't the player's, or has its mining laser on; a player or a station that can't pay; a
   hold that would be too small for what it carries; and a laser the player found that is on a ship already, or
   another laser beside one.
@@ -384,7 +386,7 @@ goods: they can't be carried, stored or traded on the exchange, and a station ne
   more than `MOST_FACTOR` times what each costs at the goods' start prices (a market's price stays
   where an order put it, the player's own too, also when it is taken back), less the
   share of its hull's price its hull is damaged by, less the share of each module's price that
-  its health lacks (`moduleDamage`), less its wear: a share of the rest (`WEAR`, to
+  its health lacks, and a plate's armor (`moduleDamage`), less its wear: a share of the rest (`WEAR`, to
   tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
   back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
   nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the

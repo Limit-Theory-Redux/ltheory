@@ -7,6 +7,7 @@ local Fitting = require("Modules.Fitting.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local LaserDesigns = require("Modules.Economy.Managers.LaserDesigns")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -122,12 +123,16 @@ end
 ---@field wear integer What its wear takes off (`WEAR`)
 ---@field price integer What the yard pays
 
----What the damage to a ship's modules takes off its price.
+---What the damage to a ship's modules takes off its price: a plate is worth what is left of its armor.
 ---@param parts ShipOfferPart[]
+---@param armor number The share of the ship's armor left
 ---@return integer
-local function moduleDamageOf(parts)
+local function moduleDamageOf(parts, armor)
     local off = 0
-    for _, part in ipairs(parts) do off = off + part.price * (1 - (part.condition or 1)) end
+    for _, part in ipairs(parts) do
+        local left = (part.condition or 1) * (part.type == "armor-plating" and armor or 1)
+        off = off + part.price * (1 - left)
+    end
     return math.floor(off + 0.5)
 end
 
@@ -155,7 +160,7 @@ function PlayerShipSales.saleOf(station, row)
     end
     -- A mining laser is among the modules, where the ship has slots for it; else a better one than the first was paid
     -- for once, whatever their number. A found one has no price: it stays the player's (`LaserDesigns.takeOff`).
-    local lasers, model = require("Modules.Fitting.ShipFit").lasersOf(row.ship)
+    local lasers, model = ShipFit.lasersOf(row.ship)
     local laser, counted = lasers > 0 and LaserDesigns.get(model), false
     for i = #sale.parts, 1, -1 do
         if sale.parts[i].type == "mining-laser" then
@@ -166,7 +171,8 @@ function PlayerShipSales.saleOf(station, row)
     if laser and not counted and not laser.state and laser.price > 0 then
         sale.parts[#sale.parts + 1] = { name = laser.name, type = "mining-laser", price = laser.price }
     end
-    sale.modules, sale.moduleDamage = ShipPrices.total(sale.parts), moduleDamageOf(sale.parts)
+    sale.modules = ShipPrices.total(sale.parts)
+    sale.moduleDamage = moduleDamageOf(sale.parts, ShipFit.armorLeft(row.ship))
     local worth = hullPrice - sale.damage + sale.modules - sale.moduleDamage
     sale.wear = math.floor(worth * PlayerShipSales.WEAR + 0.5)
     sale.price = worth - sale.wear

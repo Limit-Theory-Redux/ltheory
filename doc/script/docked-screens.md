@@ -260,7 +260,8 @@ operation's log.
     without it before Sell it or Keep it.
   - The **store** (`LoadoutStore`): the modules the station sells, with maker, size and price, and before them the
     old mining lasers the player found (`LaserDesigns`), as "yours", with the health left in a worn one, or "in
-    use" on a ship; narrowed by a group's chip, or to what fits the slot picked until Show all. A click puts one
+    use" on a ship; narrowed by a group's chip, or to what fits the slot picked until Show all, with a line on
+    what a free slot leaves to the ship's other slots. A click puts one
     on offer: the slots it fits light up, and it goes to the one picked, else an empty one, else one it can
     replace (`LoadoutPick`). Another lit slot can be picked instead. Or it is dragged: over a lit slot the screen
     shows what it does there, and dropped on it, it is bought (`LoadoutDrag`).

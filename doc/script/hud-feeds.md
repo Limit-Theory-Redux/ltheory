@@ -9,7 +9,7 @@ working when the game systems behind it change.
 | Feed | What it holds | Nil while |
 |---|---|---|
 | `flight` | speed, top speed, top speed at full boost, top speed with the travel drive (capped by the gravity well), whether the travel drive is on | no ship |
-| `ship` | the ship's meshes (for its hologram), shield and hull (0 to 1), how fast it turns about its own axes | no ship, or no meshes |
+| `ship` | the ship's meshes (for its hologram), shield, armor and hull (0 to 1; 0 for a shield or armor it doesn't have), how fast it turns about its own axes | no ship, or no meshes |
 | `navigation` | travel drive state and charge; the gravity zone and its travel cap; the autopilot's target, whether it is still planning, its ETA, the distance to the target, the distance to the route's next corner and how many corners follow; the docking's phase (`none` while the player flies) | no ship |
 | `view` | the camera mode and its name, whether the player flies the ship, whether the camera is on the ship (flying it, or the orbit camera following it), whether marks have names (Settings > Interface), which things the free cursor names itself | no ship |
 | `sensor` | the sensor picture (`SensorPictureData`, see [Sensors](sensors.md)), with how close other ships still find this one while its cloak runs | no ship, no sensor, or no rigid body |
@@ -64,7 +64,7 @@ a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)
 
 | Event | When |
 |---|---|
-| `hit` | the shield or the hull dropped |
+| `hit` | the shield, the armor or the hull dropped |
 | `speed` | the speed moved by a step (`HudFeeds.SPEED_STEP` of the top speed), again with each step while it keeps changing |
 | `drive` | the travel drive charges, travels or slows down, or the autopilot flies; once more as either stops, and when the player asks for the drive too near a station |
 | `zone` | the ship entered another gravity zone |

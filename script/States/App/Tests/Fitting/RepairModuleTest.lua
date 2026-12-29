@@ -3,6 +3,8 @@
 -- - They mend its worn modules at their design's rate and full power, and stop drawing it once all is whole. The
 --   hull is left as it is.
 -- - The order: each module to half its health first, then all of them whole, both times by their types; armor last.
+-- - Armor comes back up to what the ship's plates hold: of a worn or broken one once that is mended, of another one
+--   that is fitted all it holds, and none without a plate.
 -- - Its ship is given what that comes to in steps: at once when a module works again or is whole, and never far behind.
 -- - One that is worn mends slower, one that is broken or off not at all, also when a virtual ship has it. Short of
 --   power it mends as much slower, and while the shield's recharge takes all there is, nothing.
@@ -247,6 +249,54 @@ function RepairModuleTest:testWhole()
     local short = ShipModule.condition(engine) < 1 and defense:getArmor() < ARMOR
     look()
     self:check(short and isWhole(ship), "nor does a rounding error keep it from being whole")
+end
+
+---Its own armor plate worn, swapped, broken and taken out: the armor it gets back is what its plates hold then.
+function RepairModuleTest:testPlates()
+    local ship, designs = self.destroyer, Fitting.FittingData.get().designs
+    renew(ship)
+    local defense, rate = ship:get(Constructs.Defense), select(2, slotOf(ship, TYPE)).stats.rate
+    local id, plate = slotOf(ship, "armor-plating")
+    local holds = plate.stats.armor
+    -- In place of what `renew` gave it.
+    defense:setMaxArmor(holds)
+    local function has(armor, most) return near(defense:getArmor(), armor) and near(defense:getMaxArmor(), most) end
+    local function mend(points)
+        look()
+        run(points / rate + 2, 1)
+    end
+
+    ShipFit.setHealth(ship, id, plate.health.max / 2)
+    defense:setCurrentArmor(0)
+    self:check(has(0, holds / 2), "half a plate has room for half its armor (%g)", defense:getMaxArmor())
+    mend(plate.health.max / 2 + holds)
+    self:check(isWhole(ship) and has(holds, holds), "it is mended, and then all its armor (%g of %g)",
+        defense:getArmor(), holds)
+
+    defense:setCurrentArmor(holds / 2)
+    local heavy = designs["armor-l"]
+    self:check(ShipFit.fit(ship, id, ShipModule.create(heavy)) and has(heavy.stats.armor, heavy.stats.armor),
+        "a heavier plate comes whole (%g)", defense:getArmor())
+    defense:setCurrentArmor(heavy.stats.armor - 100)
+    mend(500)
+    self:check(has(heavy.stats.armor, heavy.stats.armor), "shot at, it is mended to all it holds (%g)",
+        defense:getArmor())
+
+    ShipFit.setHealth(ship, id, 0.9 * heavy.health)
+    ShipFit.mendModules(ship, 1)
+    self:check(ShipFit.fit(ship, id, plate) and has(holds, holds),
+        "one that goes in while the other is being mended is whole too (%g of %g)", defense:getArmor(), holds)
+
+    ShipFit.setHealth(ship, id, 0)
+    self:check(has(0, 0), "a broken one holds none")
+    mend(plate.health.max + holds)
+    self:check(isWhole(ship) and has(holds, holds), "until it is mended (%g of %g)", defense:getArmor(), holds)
+
+    ShipFit.unfit(ship, id)
+    look()
+    self:check(has(0, 0) and not ship:get(RepairWork).working, "without a plate there is no armor to mend")
+    ShipFit.fit(ship, id, plate)
+    renew(ship)
 end
 
 ---The ship isn't folded for each turn's mending, but what it has is never far behind its modules' health.
@@ -509,6 +559,7 @@ function RepairModuleTest:run()
     self:testInGame()
     self:testOrder()
     self:testWhole()
+    self:testPlates()
     self:testFolds()
     self:testStates()
     self:testShortage()

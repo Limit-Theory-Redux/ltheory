@@ -199,7 +199,7 @@ and the fights of virtual ships.
 | Layer | Held by | Comes back |
 | --- | --- | --- |
 | Shield | `DefenseComponent` | by itself, a while after the last hit (`ShieldSystem`) |
-| Armor | `DefenseComponent` | only by repair (`repairArmor`): in a dock, or by a [repair module](fitting.md#repair-modules) |
+| Armor | `DefenseComponent`, given by the ship's [plates](fitting.md#armor) | only by repair (`repairArmor`): in a dock, or by a [repair module](fitting.md#repair-modules) |
 | Hull | `HealthComponent` | by repair; at 0 the ship is destroyed |
 
 What the hull loses wears one of the ship's modules too, the one nearest to where the hit strikes (`at`), or a
@@ -214,7 +214,9 @@ random one when it strikes nowhere in particular ([Wear and repair](fitting.md#w
   the caller's.
 - A hit knocks charge out of a travel drive that charges or runs, less when the
   shield takes it ([flight](flight.md#hits-on-the-drive)).
-- A ship made without armor (`getMaxArmor()` 0) has a shield and a hull only.
+- Warships have armor, a quarter of what they take past their shield
+  ([Armor](fitting.md#armor)). A ship without plates (`getMaxArmor()` 0), as fighters,
+  working ships and stations are built, has a shield and a hull only.
 - A new way to hurt a ship calls `DamageChain.deal` rather than setting the hull,
   and says where it strikes when it does so at a place.
 

@@ -70,8 +70,10 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
 | power and heat | x3 | x4, or x2 to x3 where what it gives grows less | the same |
 | price of the plain design (`ShipPrices`, by itself) | x2 | x2.5 | x2.4 |
 
-- Drone bays double their mass a size, and the largest armor weighs two and a half times the one below: a ship's
-  modules have to stay well under its mass ([Mass](#mass)).
+- Drone bays double their mass a size, as a ship's modules have to stay well under its mass
+  ([Mass](#mass)). The largest armor weighs nearly four times the one below for two and a half times the armor, so
+  that much armor costs a ship some of its agility.
+- Armor goes by the hulls it is made for ([Armor](#armor)): about x6 from `sm` to `m` and from `m` to `l`.
 - What a module gives grows less than its mass does, so a large ship pays for its size: shields and armor x2.5
   from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A cargo pod's room grows with the mass,
   a relay's range x2.7 to x3 a size.
@@ -95,7 +97,8 @@ ships), or more, for a heavier one, and costs so much less or more.
 
 The cargo pods of size `l` come in more steps, as a big working ship's have to add up to its hold. One that holds
 more weighs more and costs more, which `Fitting/FittingTest` checks as well. The Lattice pod holds almost what the
-Stack pod does at 70% of its weight, but breaks sooner.
+Stack pod does at 70% of its weight, but breaks sooner. Armor of size `l` comes in three weights,
+for the three kinds of warship that carry it.
 
 It goes after the ones of its type and size: the first of them is what a slot gets by default
 ([Default loadouts](#default-loadouts)). The plain one has the plain id (`shield-xl`), the other says what it is for
@@ -169,6 +172,12 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
   cargo pod. The **free** slot takes any that isn't the ship's own machinery (reactor, thrusters,
   engine), so every ship has room for one thing its kind wasn't built for. `production` and `service`
   are a station's own; no module type goes in them yet.
+- **No doubling up.** A free slot refuses a shield generator or a plate on a hull that has a slot of its own for it,
+  as a second one would double what the ship withstands. So on a warship it takes neither, on a bomber or a working
+  ship with a shield slot it takes a plate, and on a fighter or the player's first ship, which have no slot for
+  either, one of the two. The slot type names the module types this counts for (`unlessOwn`), `SlotLayout` marks the
+  slots of a hull that has its own (`refuses`), and `FitRules.fits` goes by that, so the store, dragging, buying and
+  the default loadouts do too.
 - **Mount types.** A weapon mount's slot type comes from its role: missile mounts are `missile`,
   the rest `energy`. `ballistic` takes nothing yet.
 - **Length step** (`sizeClass`; not a ship's [size tier](ship-generators.md#sizes)). 0 for a hull
@@ -235,6 +244,7 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | engines | forward thrust and top speed, with the travel drive too, and boost | averaged over the engine slots |
 | maneuvering thrusters | reverse, sideways and vertical thrust; pitch, yaw and roll | their one slot |
 | shield generators | the shield and its recharge | sum |
+| armor plating | the [armor](#armor) | sum |
 | capacitors | the one pool that the ship's weapons and its [boost](power.md#boost) draw on, and its recharge | sum |
 | heat sinks | [cooling](power.md#heat-sinks), off the heat the modules give off, and a faster recharge of that pool | sum; the recharge as a share of the capacitors' |
 | cargo pods | room in the hold, on top of the hull's own | sum |
@@ -245,9 +255,8 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | comms relays | [how far the ship reaches](#what-a-comms-relay-reaches) by radio | the farthest, never less than the hull's transmitter |
 | repair modules | the health they [restore in flight](#repair-modules) | sum |
 
-Engines average so that a design's number of nozzles doesn't change how its kind flies. Armor changes nothing
-yet. A cloak gives the ship no number: it [hides it](#cloaks) while it runs. The reactor feeds them all
-([Power](power.md)).
+Engines average so that a design's number of nozzles doesn't change how its kind flies. A cloak gives the ship no
+number: it [hides it](#cloaks) while it runs. The reactor feeds them all ([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
 light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
@@ -287,9 +296,9 @@ ship's slots: the ship stays as it is.
 Each of them folds the ship again, `mendModules` once it is [worth it](#repair-modules), as does a change of the
 power its modules get, so nothing is worked out per frame. Only what changed since the last fold is written, so
 a number set by hand (a test's shield) stays until its own modules change. A shield or a capacitor that changes
-keeps its charge, up to what it holds now; a new ship's are full. An autopilot already under way starts its order
-over when a flight limit has moved by more than 2% and stays there, or rises by much
-([navigation](nav/navigation.md)).
+keeps its charge, up to what it holds now, and armor what is left of it ([Armor](#armor)); a new ship's are full. An
+autopilot already under way starts its order over when a flight limit has moved by more than 2% and stays there, or
+rises by much ([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
@@ -312,6 +321,48 @@ Haulers and miners are built with the small relay, in their free slot. Measured 
 game's trade, 6% of the freighters under way, 4% of the haulers and 3% of the miners have a free patrol of their
 own within 40 km, and hardly any more have one farther out: patrols stay near their stations. From the 30 km
 of the small relay nearly all of those can be called, from 10 km fewer than half of them.
+
+## Armor
+
+A plate gives a ship armor: what gets past the shield takes that before the hull
+([What a hit does](weapons.md#what-a-hit-does)). As only what the hull loses wears modules, a warship's are safe
+until its plates are gone. Armor never comes back by itself, only by repair: in a dock ([Repairs](docking.md#repairs)),
+or in flight by a [repair module](#repair-modules), which destroyers and larger warships are built with.
+
+A warship's default plates are a quarter of what it takes past its shield, its hull (`hullHealth`,
+`ShipKindDefs`) the rest. So without them it is lighter and quicker to turn, and lost a quarter sooner. Each
+kind has a plate for its weight. Fighters, bombers and working ships have none, but their free slot takes one
+([No doubling up](#the-rules)):
+
+| Warship | Plate | Armor | Hull |
+|---|---|---|---|
+| Corvette | `armor-m-light` | 750 | 2,250 |
+| Frigate | `armor-m` | 2,500 | 7,500 |
+| Destroyer | `armor-l-light` | 5,500 | 16,500 |
+| Cruiser | `armor-l-mid` | 9,500 | 28,500 |
+| Battleship | `armor-l` | 15,000 | 45,000 |
+| Dreadnought | 2 of `armor-xl-light` | 37,500 | 112,500 |
+
+`Fitting/StatFoldTest` checks the quarter, so a change of one of the two numbers asks for one of the other.
+
+**A plate's health and the armor are two things.** The plate is a module: its health says how much armor it can hold,
+and is worn by hits on the hull and mended as any module's. The armor is what is left of that (`DefenseComponent`),
+taken by hits and restored by repair:
+
+- A plate at half its health holds half its armor. What the ship had above that is lost.
+- Mended, it has the room again, but not the armor: that is repaired apart, by a dock or a repair module. A crew that
+  patches modules restores none.
+- The armor left is spread evenly over a ship's plates. One taken out takes its part along, and a new one is whole
+  and adds its own, so no change of plates mends another.
+- A plate sells for what is left of its armor too ([Refitting](player.md#refitting)).
+
+What is measured as a share of a ship's strength (a hit on its [travel drive](flight.md#hits-on-the-drive), the price
+and the time of a repair) counts its hull and the plates its kind is built with (`ShipFit.strengthOf`), whatever
+plates it has now.
+
+What a captain goes by is what is left of the hull and the armor together, with the plates the ship has now
+(`ShipFit.leftOf`): when to [break off](battle-ai.md#breaking-off), and when to
+[give up](surrender.md#who-gives-up).
 
 ## Cloaks
 
@@ -416,7 +467,8 @@ Only the modules of a ship built with a loadout wear: hits on a drone or a stati
 ### Repair modules
 
 A repair module mends its ship's modules and armor in flight, up to whole, in a fight too. It restores its design's
-`rate` in points of health a second, whatever it mends: one point is as much armor. All it costs is
+`rate` in points of health a second, whatever it mends: one point is as much armor. So all the
+armor of a destroyer takes it 11 minutes, a battleship's half an hour. All it costs is
 [power](power.md#what-a-module-draws), so it mends slower on a ship that is short of it. The hull it can't mend: that
 takes a dock ([Repairs](docking.md#repairs)). `RepairSystem` runs them, `ModuleDamageDefs.repair` has the numbers.
 
@@ -454,14 +506,20 @@ A save holds what is in each of a ship's slots (`SavedFit`, the `Slots` componen
 `Modules/Fitting/Save.lua`): the module's design by its id, its health, and what it no longer shares with
 its design (`ShipModule.record`), and whether it is switched off, or that the slot is empty. A load builds the ship with its default
 loadout, puts these in its slots and folds it, before the components that hold what the modules gave (its
-shield, its hold, its mining lasers) are loaded.
+shield, its armor, its hold, its mining lasers) are loaded.
 
 - A module **whose design is gone, or that its slot doesn't take any more**, is reported, and the slot
   keeps what the default loadout puts there. So does a slot the save doesn't know. The shield, the hold
   and the lasers then move by the difference, as with any change of a module.
+- A **second shield or plate** in a free slot that now leaves it to the ship's own slot stays, and works
+  (`FitRules.accepts`): the player has paid for it. It can be sold, but no other goes in its place.
 - A module follows its design where it shares its numbers. When a later build changes a starting design, or
   a migration one the save holds, the ships of it change with it: they fly as their class does there, and
-  their shield and their hold move by what their modules give more or less.
+  their shield, their armor and their hold move by what their modules give more or less.
+- The armor keeps the share that was left of it, when the plates hold more or less than they did. In a **save from
+  before plates gave armor**, each warship gets the plate its kind has now in place of the one it had, as worn, and
+  its armor whole; its hull gets the strength of its kind (`Modules/Spawning/Save.lua`), as damaged as it was. One
+  whose plate was taken out has no armor.
 - A **save from before modules were saved** has ships with their default loadouts, and the mining laser
   they had.
 - Each module's **serial number** is saved with it, and the last one given out with the game
@@ -510,11 +568,13 @@ is its own, so a load barely changes how long a trip takes.
   give, the designs of two games one after the other, the rules, the loadouts, and the slots and modules of
   every style's ship kinds, a drone, a station and a legacy hull.
 - `Fitting/StatFoldTest` checks that every style's ship kinds fold to their flight profiles, that the pods of
-  the big ones make up their holds at every size they are built at, and what damage, a module taken out, a heat
-  sink, cargo and a found mining laser do to a ship.
+  the big ones make up their holds at every size they are built at, that a warship's plates are a quarter of
+  what it takes past its shield, and what damage, a module taken out, a plate worn, mended and replaced, a heat sink,
+  cargo and a found mining laser do to a ship.
 - `Save/FittingSaveTest` checks that ships keep changed, damaged and missing modules through a save, what
-  modules that can't come back fall back to, switched off ones, what modules cost, older saves, and two games one
-  after the other.
+  modules that can't come back fall back to, switched off ones, what modules cost, the armor left, older saves, and
+  two games one after the other. `Save/SaveFixturesTest` checks the hulls and the armor of the warships in the saves
+  kept from older builds.
 - `Fitting/ModuleSpectraTest` checks what modules give off, and that they are numbered
   ([Sensors](sensors.md#ships-and-stations)).
 - `Fitting/PowerBudgetTest` checks how ships share their reactor's output ([Power](power.md)).
@@ -526,10 +586,12 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/CommsRelayTest` checks who comes when a ship with a working, a broken or no relay calls for help, and
   when the player sees what another ship of theirs hears.
 - `Fitting/RepairModuleTest` checks what a destroyer's repair module mends and in which order, on its own ship and on
-  others beside it, and what it does worn, broken, off, docked and short of power. It logs how long each loadout with
+  others beside it, how much armor it gives back when a plate is worn, broken, swapped or taken out, and what it does worn, broken, off, docked and short of power. It logs how long each loadout with
   one takes to mend all its modules, and what a turn costs.
-- `Fitting/RefitTest` checks refitting a docked ship from the station's store, a battleship with the largest
-  modules among them.
+- `Fitting/RefitTest` checks refitting a docked ship from the station's store, a shot-up plate and a battleship with
+  the largest modules among them.
+- `Testbeds/WarshipDuels` fights warships of neighbouring classes and logs what each has left of its hull, armor and
+  shield, and how long the fights take.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
   running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's

@@ -45,9 +45,10 @@ end
 local function checkSlots(data, list, name, where, problems)
     local blueprint = data.byBlueprint[name]
     local further = data.further[name == "Station" and "station" or "ship"]
-    local slots, taken = {}, {}
-    for i, slotType in ipairs(blueprint or further) do
-        slots[i] = { id = i, kind = "internal", type = slotType, size = "xl" }
+    local slots, taken, types = {}, {}, blueprint or further
+    for i, slotType in ipairs(types) do
+        slots[i] = { id = i, kind = "internal", type = slotType, size = "xl",
+            refuses = FitRules.refusedOn(data, slotType, types) }
     end
     for i, id in ipairs(list) do
         local design = data.designs[id]

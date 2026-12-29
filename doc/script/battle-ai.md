@@ -146,13 +146,25 @@ Seek order, at speed:
 
 Group maneuvers (pincer, bracket, a wingman's cover) belong to the wings (phase 4).
 
+### Breaking off
+
+A captain breaks off at a share of what the ship's hull and armor take together (`ShipFit.leftOf`): the doctrine's
+`retreatHull`, more for a cautious captain and at low morale, less for an aggressive one (`BreakOff`). So a
+warship with [plates](fitting.md#armor) leaves a fight as battered as one whose hull alone takes as much. A plate that
+breaks makes a ship no better off, and one taken out no longer counts.
+
+Out of fire the crew patches the hull, up to 80% (`patch`). The ship returns by its hull alone, as its crew mends no
+armor and a [repair module](fitting.md#repair-modules) only slowly: at 1.8 times the share of its hull it had left when
+it broke off, or at that 80%. No captain breaks off with more than 60% of the hull left, so each can return without
+turning away again at once.
+
 ## Behaviour trees
 
 A small runtime (`Shared/Tools/BehaviourTree`): selector, sequence, condition and action nodes,
 built once per doctrine from its definition and shared by every ship that uses it. A ship keeps only
 its state (the running node, a maneuver's point and timers) in a component (`CombatTacticsComponent`),
 so a thousand ships share a handful of trees. Conditions read a per-tick blackboard the system fills
-once per ship (distance and bearing to the target, closing speed, own hull share, its armor or hull
+once per ship (distance and bearing to the target, closing speed, what is left of its hull and armor, its armor or hull
 being hit lately, the target's size class). Actions start or keep a maneuver.
 
 The dogfighter's tree, as an example:
@@ -210,5 +222,6 @@ selector
 
 - `Factions/FightFitTest`: what every doctrine comes to for the flight profiles in the game.
 - `Factions/CombatBoostTest`: a fighter that breaks off boosts away and stops at its reserve; who ends its boost.
+- `Factions/BreakOffTest`: when captains break off, return and give up, by what is left of the hull and the armor.
 - `Factions/TargetChoiceTest`: whom a ship goes for, and when it leaves a target for another.
 - `Testbeds/Battle` and `Testbeds/WarshipDuels`: whole fights, to watch and to measure.
