@@ -59,7 +59,7 @@ local ModuleTypes = {
     },
     ["armor-plating"] = {
         name = "Armor plating",
-        about = "Takes what gets past the shield, before the hull and the modules do. Heavy, and only repair mends it.",
+        about = "Takes what gets past the shield, before the hull does. Heavy. A dock or a repair module mends it.",
         without = "what gets past the shield goes straight to the hull.",
         stats = {
             armor = { kind = "number", about = "Damage it takes before the hull does" },

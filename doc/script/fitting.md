@@ -326,7 +326,8 @@ of the small relay nearly all of those can be called, from 10 km fewer than half
 
 A plate gives a ship armor: what gets past the shield takes that before the hull
 ([What a hit does](weapons.md#what-a-hit-does)). As only what the hull loses wears modules, a warship's are safe
-until its plates are gone. Armor never comes back by itself, only by repair ([Repairs](docking.md#repairs)).
+until its plates are gone. Armor never comes back by itself, only by repair: in a dock ([Repairs](docking.md#repairs)),
+or in flight by a [repair module](#repair-modules), which destroyers and larger warships are built with.
 
 A warship's default plates are a quarter of what it takes past its shield, its hull (`hullHealth`,
 `ShipKindDefs`) the rest. So without them it is lighter and quicker to turn, and lost a quarter sooner. Each
@@ -349,7 +350,8 @@ and is worn by hits on the hull and mended as any module's. The armor is what is
 taken by hits and restored by repair:
 
 - A plate at half its health holds half its armor. What the ship had above that is lost.
-- Mended, it has the room again, but not the armor. So a dock or a crew that mends modules restores no armor.
+- Mended, it has the room again, but not the armor: that is repaired apart, by a dock or a repair module. A crew that
+  patches modules restores none.
 - The armor left is spread evenly over a ship's plates. One taken out takes its part along, and a new one is whole
   and adds its own, so no change of plates mends another.
 - A plate sells for what is left of its armor too ([Refitting](player.md#refitting)).
@@ -465,7 +467,8 @@ Only the modules of a ship built with a loadout wear: hits on a drone or a stati
 ### Repair modules
 
 A repair module mends its ship's modules and armor in flight, up to whole, in a fight too. It restores its design's
-`rate` in points of health a second, whatever it mends: one point is as much armor. All it costs is
+`rate` in points of health a second, whatever it mends: one point is as much armor. So all the
+armor of a destroyer takes it 11 minutes, a battleship's half an hour. All it costs is
 [power](power.md#what-a-module-draws), so it mends slower on a ship that is short of it. The hull it can't mend: that
 takes a dock ([Repairs](docking.md#repairs)). `RepairSystem` runs them, `ModuleDamageDefs.repair` has the numbers.
 
@@ -583,7 +586,7 @@ is its own, so a load barely changes how long a trip takes.
 - `Fitting/CommsRelayTest` checks who comes when a ship with a working, a broken or no relay calls for help, and
   when the player sees what another ship of theirs hears.
 - `Fitting/RepairModuleTest` checks what a destroyer's repair module mends and in which order, on its own ship and on
-  others beside it, and what it does worn, broken, off, docked and short of power. It logs how long each loadout with
+  others beside it, how much armor it gives back when a plate is worn, broken, swapped or taken out, and what it does worn, broken, off, docked and short of power. It logs how long each loadout with
   one takes to mend all its modules, and what a turn costs.
 - `Fitting/RefitTest` checks refitting a docked ship from the station's store, a shot-up plate and a battleship with
   the largest modules among them.

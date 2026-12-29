@@ -154,8 +154,9 @@ warship with [plates](fitting.md#armor) leaves a fight as battered as one whose 
 breaks makes a ship no better off, and one taken out no longer counts.
 
 Out of fire the crew patches the hull, up to 80% (`patch`). The ship returns by its hull alone, as its crew mends no
-armor: at 1.8 times the share of its hull it had left when it broke off, or at that 80%. No captain breaks off with
-more than 60% of the hull left, so each can return without turning away again at once.
+armor and a [repair module](fitting.md#repair-modules) only slowly: at 1.8 times the share of its hull it had left when
+it broke off, or at that 80%. No captain breaks off with more than 60% of the hull left, so each can return without
+turning away again at once.
 
 ## Behaviour trees
 

@@ -86,7 +86,7 @@ local function applyShield(ship, stats, was)
 end
 
 ---A new ship's armor is whole. When its plates change, what is left of it stays, up to what they hold now: one that
----wears holds less, and mended it has the room again but not the armor, which only repair gives back
+---wears holds less, and mended it has the room again but not the armor, which is repaired apart
 ---(`DefenseComponent:repairArmor`).
 ---@param ship Entity
 ---@param stats FittedStats
@@ -275,6 +275,8 @@ end
 ---@param id string
 ---@param module ShipModule|nil
 local function change(ship, slots, id, module)
+    -- What was mended since the last fold counts first, as the armor goes by the plates' health then.
+    if slots:addMended(0) > 0 then ShipFit.refresh(ship) end
     local defense, out, new = ship:get(Constructs.Defense), platingOf(slots:getModule(id)), platingOf(module)
     local armor = defense and defense:getArmor() - out * ShipFit.armorLeft(ship) + new
     slots:setModule(id, module)
