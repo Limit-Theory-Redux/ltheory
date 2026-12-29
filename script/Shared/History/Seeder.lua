@@ -301,6 +301,22 @@ function Seeder.raiders(model, system, seeded, planet)
     end
 end
 
+---Takes one ship of a kind that is away with a convoy off a faction's planned ships here: it comes back with the
+---convoy (`ConvoySystem:appear`), so the system must not be filled with it as well.
+---@param plan table The faction's plan here (haulers, fighters, bigShips, warships)
+---@param kind string
+---@return boolean taken False when the plan has no ship of that kind to take
+local function takeAway(plan, kind)
+    if kind == "Hauler" and (plan.haulers or 0) > 0 then plan.haulers = plan.haulers - 1 return true end
+    if kind == "Fighter" and (plan.fighters or 0) > 0 then plan.fighters = plan.fighters - 1 return true end
+    local big = plan.bigShips and plan.bigShips[kind] or 0
+    if big > 0 then plan.bigShips[kind] = big > 1 and big - 1 or nil return true end
+    for _, w in ipairs(plan.warships or {}) do
+        if w.kind == kind and w.count > 0 then w.count = w.count - 1 return true end
+    end
+    return false
+end
+
 ---The system a game's star system takes: the galaxy's start, `systemId`, when there is one; else the
 ---history's most developed system.
 ---@param model CivModel
@@ -340,8 +356,10 @@ end
 ---@param layout EconomyLayout The system's planned economy (not changed)
 ---@param systemId integer|nil The star system's id in the galaxy the history ran on (`GalaxyGraph.start`);
 ---nil without a galaxy
+---@param away { faction: integer, kind: string }[]|nil The system's ships away with its convoys (`ConvoySystem:shipsAway`),
+---which the history still counts here: they are taken off the planned ships of their factions
 ---@return EconomyLayout seeded, HistorySeeded|nil taken Nil when the history has nothing to give it
-function Seeder.seed(model, layout, systemId)
+function Seeder.seed(model, layout, systemId, away)
     local system = Seeder.systemFor(model, systemId)
     if not system or #layout.factions == 0 then return DeepClone(layout), nil end
     local present, settled = presentIn(model, system)
@@ -393,6 +411,12 @@ function Seeder.seed(model, layout, systemId)
         owners[j] = best
     end
 
+    local awayOf = {}
+    for _, a in ipairs(away or {}) do
+        awayOf[a.faction] = awayOf[a.faction] or {}
+        table.insert(awayOf[a.faction], a.kind)
+    end
+
     seeded.factions = {}
     local taken = { system = system, factions = {}, settled = settled, scale = scale, faction = present[1].faction,
         shipsPerShip = shipsPerShip }
@@ -430,6 +454,12 @@ function Seeder.seed(model, layout, systemId)
             if count > 0 then
                 plan.bigShips = plan.bigShips or {}
                 plan.bigShips[kind] = count
+            end
+        end
+        -- Away ships come off the planned count before the floors below, so they are not put back by them.
+        for _, kind in ipairs(awayOf[f.id] or {}) do
+            if not takeAway(plan, kind) then
+                Log.Warn(string.format("Seeder: a %s of %s away with a convoy has no planned ship here", kind, f.name))
             end
         end
         if f.wars > 0 and not plan.warships then plan.fighters = math.max(plan.fighters, 1) end

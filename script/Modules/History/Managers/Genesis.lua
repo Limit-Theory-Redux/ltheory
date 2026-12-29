@@ -142,7 +142,9 @@ function Genesis:seedSystem(systemId)
     local layoutCmp
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
     if not layoutCmp then return false end
-    local layout, taken = History.Seeder.seed(last.model, layoutCmp:getLayout(), systemId)
+    -- Its ships away with a convoy from here come back with it: the history still counts them here.
+    local away = require("Modules.Convoys.Systems.ConvoySystem"):shipsAway(systemId)
+    local layout, taken = History.Seeder.seed(last.model, layoutCmp:getLayout(), systemId, away)
     layoutCmp:setLayout(layout)
     last.taken = taken
     if taken then
