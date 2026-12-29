@@ -23,11 +23,11 @@ run the modules say how hard (`ShipPower.report`), each time they run:
 | computers | 1 while a scan is on | `SensorSystem` |
 | drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
 | mining lasers | 1 while they fire or refill | `MiningSystem` |
+| comms relays | 1 while the ship calls for help, or shares contacts with the player's other ships | `SelfDefenceSystem`, `FleetContacts` |
 | repair modules | 1 while they have something to mend, on their ship or one close by | `RepairSystem` |
 | cloaks | 1 while they run; they draw no more for it, as the capacitor pays ([Cloaks](fitting.md#cloaks)) | `CloakSystem` |
 
-The last level told holds until the next one. A ship's comms relays do nothing yet, so
-they draw their idle power; armor, heat sinks and cargo pods draw none.
+The last level told holds until the next one. Armor, heat sinks and cargo pods draw no power.
 
 **Engines draw as they push.** An engine's thrust is what the ship gets with one in every engine slot, so
 that a design's number of nozzles doesn't change how its kind flies; its power is meant the same way, and

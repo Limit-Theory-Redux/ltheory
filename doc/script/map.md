@@ -469,6 +469,7 @@ itself there with what a fight needs to be read over it (`Modules/Map/MapClose.l
 | a number in a box | its wing |
 | corners | the ships picked |
 | a red diamond | a hostile ship still too small to see |
+| radio waves on both sides | a ship that only [another ship of the player's](sensors.md#what-your-other-ships-hear) hears, or knows more of |
 | a green line | where a ship of the player's goes: its order's target or place, else its job's next stop |
 | a red line | what a ship of the player's attacks, or who attacks one of theirs; brighter for the ships picked |
 | a dotted ring | how far the weapons of the ships picked and of the lead reach |

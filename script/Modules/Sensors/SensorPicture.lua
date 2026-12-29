@@ -2,7 +2,9 @@
 -- and distance in the ship's frame, its reading and what the sensor remembers
 -- of it, the target with its scan, and the sensor's own state. A contact the
 -- sensor has lost but had classed shows as a ghost where it was last seen. Built from a
--- `SensorComponent` once per frame; plain tables only.
+-- `SensorComponent` once per frame; plain tables only. What the player's other ships hear
+-- joins it (`addShared`), marked as theirs: the sensor's own reading of it stays as it is, and
+-- so do its target and scan.
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 
@@ -26,6 +28,8 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field index integer its place in the sensor's object list (stable per object)
 ---@field echo number seconds of pulse echo left (0 = none)
 ---@field heardPulse boolean a ship or station within earshot of the last pulse, while it's recent
+---@field shared integer|nil the tier a ship of the player's makes it out at, where the sensor doesn't hear it, or
+---       knows less of it; nil for a contact of the sensor's own (`SensorPicture.addShared`)
 
 ---@class SensorTargetScan
 ---@field contact SensorContact
@@ -127,6 +131,7 @@ function SensorPicture.build(sensor, forward, right, up, kept)
             c.lost = m and m.lost or 0
             c.heardPulse = not ghost and pulseRecent and (o.kind == "ship" or o.kind == "station")
                 and c.distance <= pulseHeardWithin
+            c.shared = nil
             objects[at] = c
             if o == state.target then targetContact = c end
         end
@@ -151,6 +156,63 @@ function SensorPicture.build(sensor, forward, right, up, kept)
             up = { x = up.x, y = up.y, z = up.z },
         },
     }
+end
+
+-- The reading of a thing that isn't among the sensor's objects: it hears nothing of it.
+local UNHEARD = {
+    tier = 0, sensed = 0, why = "out of its reach", count = 1,
+    passive = { snr = 0, lightSnr = 0, cells = 0, backgroundFactor = 1, surroundings = { blocked = true } },
+}
+
+--- The contact of a thing only the player's other ships have among theirs.
+---@param c SensorContact|table one to write into
+---@param o SensorObject
+---@return SensorContact
+local function unheard(c, o)
+    c.object, c.reading, c.index = o, UNHEARD, o.entity.id
+    c.echo, c.known, c.age, c.lost, c.heardPulse = 0, 0, 0, 0, false
+    return c
+end
+
+--- Adds what the player's other ships hear to a picture, where it says more than the ship's own sensor
+--- does: a contact the sensor doesn't have, or one it knows less of. Such a contact is `shared`.
+---@param picture SensorPictureData
+---@param heard FleetContact[]
+---@param kept SensorContact[]|nil as for `build`, the same list
+function SensorPicture.addShared(picture, heard, kept)
+    if #heard == 0 then return end
+    local objects, frame, own = picture.objects, picture.frame, {}
+    for _, c in ipairs(objects) do
+        if c.object.entity then own[c.object.entity.id] = c end
+    end
+    for _, h in ipairs(heard) do
+        local c = own[h.object.entity.id]
+        if not c then
+            local at = #objects + 1
+            c = unheard(kept and kept[at] or {}, h.object)
+            if kept then kept[at] = c end
+            objects[at] = c
+        end
+        if c.reading.tier == 0 or h.tier > math.max(c.reading.tier, c.known) then
+            local o = c.object
+            c.shared, c.ghost, c.stale, c.world = h.tier, false, c.known > h.tier, o.world
+            c.bearing, c.elevation, c.distance = place(o.pos, frame.forward, frame.right, frame.up)
+        end
+    end
+end
+
+--- The tier a contact is made out at now, by the ship's sensor or another ship of the player's.
+---@param c SensorContact
+---@return integer
+function SensorPicture.tierNow(c)
+    return (math.max(c.reading.tier, c.shared or 0))
+end
+
+--- The most that is known of a contact: what is made out of it now, or was before.
+---@param c SensorContact
+---@return integer
+function SensorPicture.tierKnown(c)
+    return (math.max(c.reading.tier, c.shared or 0, c.known))
 end
 
 return SensorPicture

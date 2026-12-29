@@ -69,8 +69,8 @@ a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)
 | `drive` | the travel drive charges, travels or slows down, or the autopilot flies; once more as either stops, and when the player asks for the drive too near a station |
 | `zone` | the ship entered another gravity zone |
 | `camera` | the camera mode changed |
-| `contact` | the sensor hears something it didn't |
-| `tier` | the sensor knows something better (a tier from 2 up that it hadn't had) |
+| `contact` | the sensor, or another ship of the player's, hears something it didn't |
+| `tier` | something is known better (a tier from 2 up that it hadn't had) |
 | `target` | a new target, heard or not |
 | `scan` | the sensor scans |
 | `pulse` | the sensor sent a pulse |

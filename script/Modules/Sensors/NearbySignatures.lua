@@ -10,6 +10,7 @@ local SensorComponents    = require("Modules.Sensors.Components")
 local SpawnerSystem       = require("Modules.Spawning.Systems.SpawnerSystem")
 local HullClasses         = require("Shared.Economy.HullClasses")
 local ShipKindDefs        = require("Shared.Definitions.ShipKindDefs")
+local clearTable          = require("table.clear")
 
 ---The signatures of the ships and stations near the player's ship, in a normal game: the nearest
 ---`maxShips` ships and `maxStations` stations within `range` have one, and it goes when they leave.
@@ -44,31 +45,46 @@ function NearbySignatures:clear()
     self.signed = {}
 end
 
+-- What `nearest` goes by, filled anew each time: the squared distances of what is in range, by entity id, and of what
+-- it has found so far.
+local inRange, foundD2s = {}, {}
+
+---Puts a record in its place among those found so far, nearest first and ties by id, when it isn't docked and fewer
+---than `max` of them are nearer.
+---@param found { entity: Entity }[]
+---@param max integer
+---@param record { entity: Entity }
+---@param d2 number
+local function keepNearest(found, max, record, d2)
+    local id, at = record.entity.id, #found + 1
+    while at > 1 and (d2 < foundD2s[at - 1] or d2 == foundD2s[at - 1] and id < found[at - 1].entity.id) do
+        at = at - 1
+    end
+    if at > max or DockingSystem:isDocked(record.entity) then return end
+    for i = math.min(#found, max - 1), at, -1 do found[i + 1], foundD2s[i + 1] = found[i], foundD2s[i] end
+    found[at], foundD2s[at] = record, d2
+end
+
 ---The nearest `max` of a spawner's records' entities to `from`: contacts that aren't docked or destroyed.
 ---@param records { entity: Entity, kind: string }[]
 ---@param from ContactRow
 ---@param max integer
 ---@return { entity: Entity, kind: string }[]
 function NearbySignatures:nearest(records, from, max)
-    local found, d2s, r2 = {}, {}, self.range * self.range
-    for _, record in ipairs(records) do
-        local id = record.entity.id
-        local row = id ~= from.id and ContactIndex:get(id)
-        if row and not row.destroyed then
-            local dx, dy, dz = row.x - from.x, row.y - from.y, row.z - from.z
-            local d2 = dx * dx + dy * dy + dz * dz
-            if self.signed[id] then d2 = d2 * KEEP * KEEP end
-            if d2 < r2 and not DockingSystem:isDocked(record.entity) then
-                found[#found + 1] = record
-                d2s[record] = d2
-            end
-        end
+    clearTable(inRange)
+    clearTable(foundD2s)
+    -- As far as a thing with a signature may be, which counts as nearer.
+    local rows, d2s, count = ContactIndex:near(from.position, self.range / KEEP)
+    for i = 1, count do
+        local row, d2 = rows[i], d2s[i]
+        if self.signed[row.id] then d2 = d2 * KEEP * KEEP end
+        if d2 < self.range * self.range and not row.destroyed and row.id ~= from.id then inRange[row.id] = d2 end
     end
-    table.sort(found, function(a, b)
-        if d2s[a] ~= d2s[b] then return d2s[a] < d2s[b] end
-        return a.entity.id < b.entity.id
-    end)
-    for i = #found, max + 1, -1 do found[i] = nil end
+    local found = {}
+    for _, record in ipairs(records) do
+        local d2 = inRange[record.entity.id]
+        if d2 then keepNearest(found, max, record, d2) end
+    end
     return found
 end
 
@@ -76,7 +92,7 @@ end
 ---@param record { entity: Entity, kind: string }
 ---@param isStation boolean
 ---@return SensorSignatureArgs
-local function argsOf(record, isStation)
+function NearbySignatures.argsOf(record, isStation)
     local name, fitted = record.entity:get(NameComponent), HullSignatures.of(record.entity)
     if isStation then
         return { kind = "station", label = "Station", name = name and name:getName(), fitted = fitted }
@@ -87,10 +103,11 @@ local function argsOf(record, isStation)
 end
 
 ---Brings what a signature says of its entity up to date.
+---@param signature SensorSignatureComponent
 ---@param entity Entity
 ---@param playerShip Entity
-local function refresh(entity, playerShip)
-    local object = entity:get(SensorComponents.SensorSignature):getObject()
+function NearbySignatures.refresh(signature, entity, playerShip)
+    local object = signature:getObject()
     object.standing = STANDING[PlayerStance.of(entity, playerShip)]
     local defense = entity:get(ConstructComponents.Defense)
     local maxShield = defense and defense:getMaxShield() or 0
@@ -111,10 +128,12 @@ function NearbySignatures:update(playerShip, dt)
     local function sign(records, max, isStation)
         for _, record in ipairs(self:nearest(records, from, max)) do
             local entity = record.entity
-            if not entity:get(SensorComponents.SensorSignature) then
-                entity:add(SensorComponents.SensorSignature(argsOf(record, isStation)))
+            local signature = entity:get(SensorComponents.SensorSignature)
+            if not signature then
+                signature = SensorComponents.SensorSignature(NearbySignatures.argsOf(record, isStation))
+                entity:add(signature)
             end
-            refresh(entity, playerShip)
+            NearbySignatures.refresh(signature, entity, playerShip)
             signed[entity.id] = entity
         end
     end

@@ -1,4 +1,5 @@
--- In the view: each contact's icon where it is on the screen, the nearest ones
+-- In the view: each contact's icon where it is on the screen (between radio waves when only another
+-- ship of the player's tells of it, or knows more of it), the nearest ones
 -- with their name in faint words (or their class until identified), the target in
 -- brackets with its distance (and its name once it's identified). What the aim's
 -- reticle frames with its name, distance and bars gets none of those from here. Off screen:
@@ -7,6 +8,7 @@
 -- distance to the target.
 
 local SensorKinds = require("Modules.Sensors.SensorKinds")
+local SensorPicture = require("Modules.Sensors.SensorPicture")
 local SensorText = require("Modules.Sensors.SensorText")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local HudViewSpace = require("UI.HmGui.Components.Hud.Sensor.HudViewSpace")
@@ -18,6 +20,8 @@ local contactColor, ghostAlpha, hullIcon, classOf = Style.contactColor, Style.gh
 -- In the view: icons; none once the object itself is this big on screen
 -- (1080p pixels, radius)
 local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE = 18, 12, 24
+-- How far out the radio waves are, by an icon's size and a blob's
+local WAVES = { icon = 0.66, blob = 1.4 }
 local BRACKET = { half = 30, arm = 10 }
 -- The words under a contact: on the `max` nearest that are classed, none over another's (their own width
 -- with `gap` between, `height`). The first line is `below` its middle, or `under` its own edge once it is
@@ -42,7 +46,7 @@ local EDGE = { glow = 160, unknown = 0.45, hostile = 0.7, marker = 34, arrow = 6
 --- ghost); a natural body only as the target: PlacesInView marks stars,
 --- planets and moons, and rocks get no mark.
 local function marked(c, isTarget)
-    local sensed = c.world and (c.reading.tier >= 1 or c.ghost) and (isTarget or not c.ghost)
+    local sensed = c.world and (SensorPicture.tierNow(c) >= 1 or c.ghost) and (isTarget or not c.ghost)
     return sensed and (isTarget or not SensorKinds[c.object.kind].natural)
 end
 
@@ -85,7 +89,7 @@ local function markOf(ctx, view, c, isTarget)
     m.pointed = o.entity ~= nil and ctx.pointed[o.entity.id] == true
     m.framed = o.entity ~= nil and o.entity.id == ctx.framed
     m.alpha = (c.ghost and ghostAlpha(c) or 1) * appearOf(ctx, o)
-    m.shown = math.max(c.reading.tier, c.known)
+    m.shown = SensorPicture.tierKnown(c)
     m.col = contactColor(o, m.shown)
     m.icon = hullIcon(o)
     m.small = m.onScreen and m.size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
@@ -129,6 +133,12 @@ local function edgeGlow(ctx, view, x, y, c, strength)
     Gui:setStrokeFade(centre * view.s, 0, EDGE.glow * view.s) -- the stroke `line` just drew
 end
 
+--- The waves round a contact that another ship of the player's tells of, its icon or blob `size` big.
+local function drawWaves(ctx, m, x, y, size, alpha)
+    if not m.c.shared then return end
+    ctx.painter.waves(m.col, alpha, x, y, m.shown <= 1 and size * WAVES.blob or size * WAVES.icon)
+end
+
 --- The target on the screen: brackets, its icon inside while it's small on
 --- the screen, its distance under them and its name over them once it's
 --- identified (neither while the free cursor names it itself).
@@ -146,9 +156,11 @@ local function drawBrackets(ctx, m)
     end
     if m.small and shown <= 1 then
         P.blob(style.unknown, 0.9 * alpha, px, py, MARKER_BLOB)
+        drawWaves(ctx, m, px, py, MARKER_BLOB, 0.9 * alpha)
     elseif m.small then
         P.contactIcon(o, px, py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.8) * alpha, shown >= 3 and 1 or 0.5,
             m.icon)
+        drawWaves(ctx, m, px, py, MARKER_ICON, 0.9 * alpha)
     end
     if m.pointed or m.framed then return end
     if shown >= 3 and o.name then
@@ -165,11 +177,13 @@ local function drawMarker(ctx, m)
     local alpha = m.alpha * m.iconAlpha
     if shown <= 1 then
         P.blob(ctx.style.unknown, 0.9 * alpha, m.px, m.py, MARKER_BLOB * 0.8)
+        drawWaves(ctx, m, m.px, m.py, MARKER_BLOB * 0.8, 0.9 * alpha)
         return
     end
     local stale = (m.c.stale and 0.6 or 1) * alpha
     P.contactIcon(m.o, m.px, m.py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.7) * stale,
         (shown >= 3 and 0.8 or 0.35) * stale, m.icon)
+    drawWaves(ctx, m, m.px, m.py, MARKER_ICON, 0.9 * stale)
 end
 
 --- What the nearest classed contacts of `marks` are, in a word or two under
@@ -243,13 +257,14 @@ local function drawChevron(ctx, view, m)
     P.line(m.col, 0.9 * m.alpha, 1.4, tx, ty, tx - ux * k + uy * k, ty - uy * k - ux * k, "neon")
     P.contactIcon(m.o, x - ux * 12, y - uy * 12, EDGE.icon, m.col, (m.c.stale and 0.55 or 0.9) * m.alpha,
         0.4 * m.alpha, m.icon)
+    drawWaves(ctx, m, x - ux * 12, y - uy * 12, EDGE.icon, 0.9 * m.alpha)
 end
 
 --- Whether a layer drawn now can have anything at contact `c`: the brackets are the target's alone, and only
 --- what is unknown or hostile makes the edge glow.
 local function asksFor(layers, c, isTarget)
     if isTarget or layers.markers then return true end
-    local shown = math.max(c.reading.tier, c.known)
+    local shown = SensorPicture.tierKnown(c)
     if layers.edges and shown >= 2 and not c.ghost then return true end
     return layers.glow and not c.ghost and (shown <= 1 or c.object.standing == "hostile")
 end

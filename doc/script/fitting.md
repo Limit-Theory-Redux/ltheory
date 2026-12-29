@@ -73,8 +73,8 @@ than another in every number: `Fitting/FittingTest` checks all of this. The numb
 - Drone bays double their mass a size, and the largest armor weighs two and a half times the one below: a ship's
   modules have to stay well under its mass ([Mass](#mass)).
 - What a module gives grows less than its mass does, so a large ship pays for its size: shields and armor x2.5
-  from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A plain amount grows with the mass: a
-  cargo pod's room, a relay's range.
+  from `l` to `xl`, capacitors x2.1, repair x1.7, sensors x1.5, drones x2. A cargo pod's room grows with the mass,
+  a relay's range x2.7 to x3 a size.
 - A heat sink's cooling grows as heat does, so on every size of hull the sink of that size carries off about half of
   what the ship gives off flying flat out. What it adds to the recharge is a share, a few hundredths more a size.
 - What a module gives never shrinks: the plain design of a size gives at least what the plain one a size smaller
@@ -242,11 +242,12 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | computers | the time to scan a contact | the fastest |
 | drone bays | the drones it carries | sum, with the first one's drones and timing |
 | mining lasers | how many fire, and the model | count, the first one's model |
+| comms relays | [how far the ship reaches](#what-a-comms-relay-reaches) by radio | the farthest, never less than the hull's transmitter |
 | repair modules | the health they [restore in flight](#repair-modules) | sum |
 
-Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor and comms) change nothing yet. A cloak gives the ship no number: it [hides it](#cloaks) while it runs.
-The reactor feeds them all ([Power](power.md)).
+Engines average so that a design's number of nozzles doesn't change how its kind flies. Armor changes nothing
+yet. A cloak gives the ship no number: it [hides it](#cloaks) while it runs. The reactor feeds them all
+([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
 light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
@@ -292,6 +293,25 @@ over when a flight limit has moved by more than 2% and stays there, or rises by 
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
+
+### What a comms relay reaches
+
+Every hull has a transmitter that reaches 10 km (`BareHullDefs.comms`). A comms relay reaches farther, by its
+`range` and its health, while it runs; the farthest one counts. `CommsReach.of(ship)` says how far, in metres, and
+two things go by it:
+
+- **Help.** An unarmed ship under fire calls the patrols of its faction within its own reach
+  ([factions](factions.md)). Only the caller's reach counts: a patrol hears farther than it speaks.
+- **Shared contacts.** The player's own ships tell them what they hear while each reaches the other, so the
+  weaker of the two radios counts (`CommsReach.between`; [Sensors](sensors.md#what-your-other-ships-hear)).
+
+A relay works at full power for as long as it is in use for either (`CommsReach.use`), and idles else. So a ship
+that calls or shares is heard by it ([Power](power.md)).
+
+Haulers and miners are built with the small relay, in their free slot. Measured over a few hours of the default
+game's trade, 6% of the freighters under way, 4% of the haulers and 3% of the miners have a free patrol of their
+own within 40 km, and hardly any more have one farther out: patrols stay near their stations. From the 30 km
+of the small relay nearly all of those can be called, from 10 km fewer than half of them.
 
 ## Cloaks
 
@@ -503,6 +523,8 @@ is its own, so a load barely changes how long a trip takes.
   wears and by how much, what half a module and a broken one still give, that a mended drone bay builds its lost
   drones again, that a crew patches modules to 80% and a dock makes them whole, and that the wear goes through a
   convoy's jump, to a wreck and through a save.
+- `Fitting/CommsRelayTest` checks who comes when a ship with a working, a broken or no relay calls for help, and
+  when the player sees what another ship of theirs hears.
 - `Fitting/RepairModuleTest` checks what a destroyer's repair module mends and in which order, on its own ship and on
   others beside it, and what it does worn, broken, off, docked and short of power. It logs how long each loadout with
   one takes to mend all its modules, and what a turn costs.
