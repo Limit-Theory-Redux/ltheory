@@ -243,10 +243,11 @@ less of what its power does ([Power](power.md#how-it-reaches-the-ship)). It chan
 | drone bays | the drones it carries | sum, with the first one's drones and timing |
 | mining lasers | how many fire, and the model | count, the first one's model |
 | comms relays | [how far the ship reaches](#what-a-comms-relay-reaches) by radio | the farthest, never less than the hull's transmitter |
+| repair modules | the health they [restore in flight](#repair-modules) | sum |
 
-Engines average so that a design's number of nozzles doesn't change how its kind flies. The other types
-(armor and repair) change nothing yet. A cloak gives the ship no number: it [hides it](#cloaks) while it runs.
-The reactor feeds them all ([Power](power.md)).
+Engines average so that a design's number of nozzles doesn't change how its kind flies. Armor changes nothing
+yet. A cloak gives the ship no number: it [hides it](#cloaks) while it runs. The reactor feeds them all
+([Power](power.md)).
 
 **The hold.** A ship kind's `capacity` (`ShipKindDefs`) is the size of its hold as built. The hull of a
 light ship or a warship has room of its own beside its pods: a hauler's two hold 300 of its 600, a
@@ -272,6 +273,7 @@ ShipFit.unfit(ship, "internal.3")                -- the module that was in it
 ShipFit.setHealth(ship, "engine.1", 0)           -- to a health of its own
 ShipFit.repairModules(ship, 0.2)                 -- a fifth of its whole health back for each module
 ShipFit.repairModules(ship, 0.2, 0.8)            -- the same, but none past 80%
+ShipFit.mendModules(ship, 100)                   -- 100 points of health, to one module after the other
 ShipFit.switch(ship, "internal.3", false)        -- off, or on again
 ShipFit.swapLasers(ship, "MkII")                 -- a new mining laser in every mining slot
 ```
@@ -282,11 +284,12 @@ in the catalogue: it is built as the first mining laser there, with its own make
 `ShipFit.try(ship, id, module)` works out what such a change would come to, power included, on a copy of the
 ship's slots: the ship stays as it is.
 
-Each of them folds the ship again, as does a change of the power its modules get, so nothing is worked out per
-frame. Only what changed since the last fold is written, so a number set by hand (a test's shield) stays until
-its own modules change. A shield or a capacitor that changes keeps its charge, up to what it holds now; a new
-ship's are full. An autopilot already under way starts its order over when a flight limit has moved by more than
-2% and stays there, or rises by much ([navigation](nav/navigation.md)).
+Each of them folds the ship again, `mendModules` once it is [worth it](#repair-modules), as does a change of the
+power its modules get, so nothing is worked out per frame. Only what changed since the last fold is written, so
+a number set by hand (a test's shield) stays until its own modules change. A shield or a capacitor that changes
+keeps its charge, up to what it holds now; a new ship's are full. An autopilot already under way starts its order
+over when a flight limit has moved by more than 2% and stays there, or rises by much
+([navigation](nav/navigation.md)).
 
 A ship built without a loadout (a drone, a test's hull) isn't folded: it keeps its class's profile, and
 takes no modules.
@@ -388,14 +391,19 @@ nothing and draws no power, but still weighs what it did. The ship is folded a m
 a beam held on it doesn't fold it every step, and at the next step when a module breaks
 (`ModuleHealthSystem`).
 
-`ShipFit.repairModules(ship, share, most)` is the one way modules are mended, broken ones too. It leaves the hull
-and the armor alone, and returns the health the modules got back and what they have when whole, so that a price
-can be put on it. In the game two things call it (and the debug menu's repair):
+Modules are mended in three ways, broken ones too. The first two mend them all at once by a share of their health
+(`ShipFit.repairModules(ship, share, most)`, as the debug menu's repair does), which leaves the hull and the armor
+alone, and returns the health the modules got back and what they have when whole, so that a price can be put on it:
 
 - **A dock** makes modules whole. Ships that lie docked get theirs mended 1% each second, for nothing (`mendPerS`).
 - **A crew** patches them along with the hull, 3% each second and up to 80%, while its ship keeps out of a fight it
   broke off, or rests at a raider's camp (`CombatTacticsSystem:patch`). The ship goes back in once its hull is well
   enough, so its modules may have less than 80% by then. A ship that never breaks off patches nothing.
+- A **[repair module](#repair-modules)** mends one after the other, slowly, at any time in flight.
+
+On a ship that has both, the crew and the repair module add up. While the crew patches, it does nearly all of the
+work: it gives every module 3% a second, the repair module far less in all, and to one at a time. What only the repair
+module does is mend past 80%, mend while the ship fights, and mend armor.
 
 Where a ship goes, its modules' health goes with it: into a save (below), through a gate with its convoy
 (`ShipFit.wearOf` and `setWear`), and to its wreck when it is destroyed (`WreckComponent:getModules`: each
@@ -404,6 +412,41 @@ slot's module as a save has it). What a station pays for a module that is taken 
 player found stays as worn as it comes out ([Mining](player.md#mining)).
 
 Only the modules of a ship built with a loadout wear: hits on a drone or a station wear none.
+
+### Repair modules
+
+A repair module mends its ship's modules and armor in flight, up to whole, in a fight too. It restores its design's
+`rate` in points of health a second, whatever it mends: one point is as much armor. All it costs is
+[power](power.md#what-a-module-draws), so it mends slower on a ship that is short of it. The hull it can't mend: that
+takes a dock ([Repairs](docking.md#repairs)). `RepairSystem` runs them, `ModuleDamageDefs.repair` has the numbers.
+
+**The order** (`MendingOrder`):
+
+1. Its own ship's modules, each to half its health (`firstTo`), so that a ship soon has something of everything.
+2. The same modules until each is whole.
+3. Its ship's armor. In a fight the next hit takes it again, and a working module is worth more.
+4. The other ships of the same owner, in the same way, the most worn first (by their modules and armor together). They
+   have to be within `rangeM`, 5 km from hull to hull: escorts and the nearest places of a formation are in reach.
+
+In steps 1 and 2 the modules go by their type (`order`): the repair module itself, as it mends as fast as it is
+whole; then the reactor, the shield generator, the engines and the thrusters, which keep the ship alive and
+flying; then the capacitor, the sensor array and the computer; then the rest. Of one type, the most worn goes first.
+
+- At half its health a repair module mends half as fast. A broken one, or one that is off, mends nothing, so not
+  itself either: that takes another one, aboard or on a ship close by, or a dock.
+- Several on a ship add up. Ships that reach the same one mend it together.
+- While it mends, its ship hums louder and glows more, so it can be heard from farther off, under a
+  [cloak](#cloaks) too. From the capacitor, which a cloak runs on, it takes nothing.
+- Ships that lie docked neither mend nor are mended this way: the dock does that. Nor do drones and stations, which
+  have no loadout.
+- A [virtual ship](presence.md)'s work on, and reach other ships there.
+
+Each ship that has one has its turn every `everyS`, spread over the steps (`Stagger`): it mends what its modules
+earned since the last one and looks whether there is more to do. Ships without a repair module cost nothing.
+
+A mended ship isn't folded each turn, as a turn gives a module little. What the ship has follows once its modules got
+back 5% of a module's health together (`foldShare`), whoever mended it, and at once when a broken module works again or
+one is mended to its half or its whole. So it is never more than that behind, and has it all once a module is done.
 
 ## A ship's modules in a save
 
@@ -482,6 +525,9 @@ is its own, so a load barely changes how long a trip takes.
   convoy's jump, to a wreck and through a save.
 - `Fitting/CommsRelayTest` checks who comes when a ship with a working, a broken or no relay calls for help, and
   when the player sees what another ship of theirs hears.
+- `Fitting/RepairModuleTest` checks what a destroyer's repair module mends and in which order, on its own ship and on
+  others beside it, and what it does worn, broken, off, docked and short of power. It logs how long each loadout with
+  one takes to mend all its modules, and what a turn costs.
 - `Fitting/RefitTest` checks refitting a docked ship from the station's store, a battleship with the largest
   modules among them.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
