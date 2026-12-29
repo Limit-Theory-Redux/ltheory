@@ -9,6 +9,7 @@ local SensorComponents    = require("Modules.Sensors.Components")
 local SensorKinds         = require("Modules.Sensors.SensorKinds")
 local SensorModel         = require("Modules.Sensors.SensorModel")
 local SpawnerSystem       = require("Modules.Spawning.Systems.SpawnerSystem")
+local clearTable          = require("table.clear")
 
 local function SensorSystem() return require("Modules.Sensors.Systems.SensorSystem") end
 
@@ -18,8 +19,8 @@ local function SensorSystem() return require("Modules.Sensors.Systems.SensorSyst
 ---(`PlayerFleet:isLent`) tells its realm. While any link holds, the relays at both its ends work at full power.
 ---
 ---What a ship hears is the fleet's knowledge, not the player's sensor's, which can't scan it (`SensorPicture`).
----A contact goes when no linked ship has heard it for `holdS` seconds, and at once when the last ship that hears
----it is out of reach.
+---A contact goes once the last ship that heard it listens again and doesn't, as when it cloaks or gets behind
+---something, or once that ship is out of reach: where it flies then is nobody's to tell.
 ---
 ---The ships listen in turn, each once every `listenS` seconds, to the nearest things round them only: what this costs
 ---grows with the fleet, and little with how much is round it. The links are looked at every `linkS` seconds.
@@ -28,22 +29,19 @@ local function SensorSystem() return require("Modules.Sensors.Systems.SensorSyst
 ---@overload fun(self: FleetContacts): FleetContacts class internal
 ---@overload fun(): FleetContacts class external
 local FleetContacts = Class("FleetContacts", function(self)
-    self.linkS, self.listenS, self.holdS = 1, 2, 5
+    self.linkS, self.listenS, self.keepS = 1, 2, 5
     self.maxShips, self.maxStations = 24, 8
     self:clear()
 end)
 
----@class FleetHeard What one ship makes of a contact
----@field tier integer 1 heard, 2 classed, 3 identified
----@field at number When it was heard last, by the fleet's clock
-
 ---@class FleetContact
 ---@field entity Entity
 ---@field object SensorObject What it is, by its signature; placed when it is asked for (`FleetContacts:heardFrom`)
----@field tier integer The most any linked ship makes of it
----@field by table<integer, FleetHeard> By the id of the ship that hears it
+---@field tier integer The most any linked ship makes of it: 1 heard, 2 classed, 3 identified
+---@field by table<integer, integer> The tier each ship that hears it makes of it, by the ship's id
 
----A signature of the fleet's own, for a thing too far from the player's ship to have one.
+---A signature of the fleet's own, for a thing too far from the player's ship to have one; it goes when nobody has
+---asked for it for `keepS` seconds.
 ---@class FleetSignature
 ---@field signature SensorSignatureComponent
 ---@field at number When it was brought up to date last
@@ -149,22 +147,26 @@ function FleetContacts:link(playerShip)
     CommsReach.use(playerShip, "fleet", #linked > 0)
 end
 
----Drops what was heard too long ago or by a ship that isn't linked, the contacts that nothing is left of, and the
----signatures nobody has asked for lately.
+---The most any ship makes of a contact, from what each of them does.
+---@param contact FleetContact
+---@return integer
+local function mostOf(contact)
+    local most = 0
+    for _, tier in pairs(contact.by) do most = math.max(most, tier) end
+    return most
+end
+
+---Drops what was heard by a ship that isn't linked, the contacts that nothing is left of, and the signatures nobody
+---has asked for lately.
 function FleetContacts:prune()
-    local since = self.clock - self.holdS
     for id, contact in pairs(self.contacts) do
-        local tier = 0
-        for by, heard in pairs(contact.by) do
-            if heard.at < since or not self.isLinked[by] then
-                contact.by[by] = nil
-            else
-                tier = math.max(tier, heard.tier)
-            end
+        for by in pairs(contact.by) do
+            if not self.isLinked[by] then contact.by[by] = nil end
         end
-        contact.tier = tier
-        if tier == 0 or not Registry:hasEntity(contact.entity) then self.contacts[id] = nil end
+        contact.tier = mostOf(contact)
+        if contact.tier == 0 or not Registry:hasEntity(contact.entity) then self.contacts[id] = nil end
     end
+    local since = self.clock - self.keepS
     for id, own in pairs(self.signatures) do
         if own.at < since then self.signatures[id] = nil end
     end
@@ -189,7 +191,7 @@ function FleetContacts:signatureOf(record, isStation, at, playerShip)
     end
     local since = self.clock - own.at
     if since >= NearbySignatures.interval then
-        own.signature:step(math.min(since, self.holdS), at)
+        own.signature:step(math.min(since, self.keepS), at)
         NearbySignatures.refresh(own.signature, entity, playerShip)
         own.at = self.clock
     end
@@ -238,7 +240,10 @@ function FleetContacts:objectsRound(ship, from, playerShip)
     return objects
 end
 
----A ship's turn: it listens, and what it hears is the fleet's.
+-- What the ship that listens hears, by entity id, filled anew each time.
+local hears = {}
+
+---A ship's turn: it listens, and what it hears is the fleet's; what it heard before and doesn't now, it has lost.
 ---@param ship Entity
 ---@param playerShip Entity
 function FleetContacts:listen(ship, playerShip)
@@ -246,25 +251,32 @@ function FleetContacts:listen(ship, playerShip)
     if not from then return end
     local state = SensorModel.newState(SensorSystem():dialsFor(ship))
     state.objects = self:objectsRound(ship, from, playerShip)
+    clearTable(hears)
     for o, result in pairs(SensorModel.evaluate(state)) do
-        if result.tier >= 1 and not SensorKinds[o.kind].natural then self:note(ship, o, result) end
+        if result.tier >= 1 and not SensorKinds[o.kind].natural then
+            hears[o.entity.id] = true
+            self:note(ship, o, result.tier)
+        end
+    end
+    for id, contact in pairs(self.contacts) do
+        if contact.by[ship.id] and not hears[id] then self:lose(ship, contact) end
     end
 end
 
----The most any ship makes of a contact, from what each of them does.
+---A ship doesn't hear a contact any more. It goes when no other does.
+---@param ship Entity
 ---@param contact FleetContact
----@return integer
-local function mostOf(contact)
-    local tier = 0
-    for _, heard in pairs(contact.by) do tier = math.max(tier, heard.tier) end
-    return tier
+function FleetContacts:lose(ship, contact)
+    contact.by[ship.id] = nil
+    contact.tier = mostOf(contact)
+    if contact.tier == 0 then self.contacts[contact.entity.id] = nil end
 end
 
 ---Keeps what a ship makes of an object.
 ---@param ship Entity
 ---@param o SensorObject
----@param result SensorResult Of tier 1 or more
-function FleetContacts:note(ship, o, result)
+---@param tier integer 1 or more
+function FleetContacts:note(ship, o, tier)
     local id = o.entity.id
     local contact = self.contacts[id]
     if not contact then
@@ -274,15 +286,10 @@ function FleetContacts:note(ship, o, result)
     end
     -- By the signature it has now: another once it comes near the player's ship, or leaves it.
     setmetatable(contact.object, getmetatable(o))
-    local heard = contact.by[ship.id]
-    if not heard then
-        heard = { tier = 0 }
-        contact.by[ship.id] = heard
-    end
-    local before = heard.tier
-    heard.tier, heard.at = result.tier, self.clock
-    if result.tier >= contact.tier then
-        contact.tier = result.tier
+    local before = contact.by[ship.id]
+    contact.by[ship.id] = tier
+    if tier >= contact.tier then
+        contact.tier = tier
     elseif before == contact.tier then
         -- It made the most of it, and makes less now.
         contact.tier = mostOf(contact)

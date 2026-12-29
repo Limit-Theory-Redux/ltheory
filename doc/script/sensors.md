@@ -299,8 +299,9 @@ The player's own ships tell them what they hear (`FleetContacts`), while each of
   a ship that is out of reach shows there without the waves.
 - It isn't the player's own reading: their scan can't read it, and as a target it shows as no contact in the
   target panel.
-- It goes 5 seconds after the last ship that heard it stopped hearing it, and within a second once the ships are
-  out of each other's reach.
+- It goes once the last ship that heard it listens again and doesn't: within 2 seconds, and within 3 for one that
+  switches on a [cloak](fitting.md#cloaks). So nobody tells the player where a ship flies that they have lost
+  themselves. It goes within a second once the ships are out of each other's reach.
 - A ship far from the player's has nothing with a signature round it, so `FleetContacts` keeps signatures of its
   own for what the ships listen to. No other sensor hears those.
 
@@ -728,7 +729,8 @@ cargo run -p ltr -- SensorNearbyTest
 ```
 
 `Fitting/CommsRelayTest` checks, in a game, that what only another ship of the player's hears shows on their HUD
-while the two reach each other, that it goes when they don't, and that the player's scan can't read it:
+while the two reach each other, that it goes when they don't and when it cloaks, and that the player's scan can't
+read it:
 
 ```sh
 cargo run -p ltr -- Fitting/CommsRelayTest

@@ -6,6 +6,8 @@
 -- - what only a ship of the player's hears shows on the player's HUD, as a contact shared by it, while the two
 --   reach each other: not before the player's ship has a relay, nor with that broken, nor once they are too far
 --   apart; and it goes when the thing leaves the other ship's earshot;
+-- - nor does it give away a ship that cloaks: it goes once the other ship has lost it, though it is as near as
+--   before, and is back when the cloak stops;
 -- - of a contact more than one ship hears, the most any of them makes of it now counts;
 -- - the player's own sensor doesn't hear such a contact, and can't scan it.
 -- Logs each failed check and ends with a failure exit code.
@@ -13,6 +15,7 @@
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Fitting/CommsRelayTest
 local Scenarios = require('Config.Scenarios')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local CloakSystem = require('Modules.Constructs.Systems.CloakSystem')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CoreComponents = require('Modules.Core.Components')
 local Factions = require('Modules.Factions.Components')
@@ -27,6 +30,7 @@ local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerScan = require('Modules.Player.Managers.PlayerScan')
 local SensorComponents = require('Modules.Sensors.Components')
 local FleetContacts = require('Modules.Sensors.FleetContacts')
+local Spectrum = require('Modules.Sensors.Spectrum')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LiveHistory = require('Modules.Strategy.Systems.LiveHistorySystem')
 local HudFeeds = require('Modules.UI.HudFeeds')
@@ -40,8 +44,9 @@ local CommsRelayTest = Subclass("CommsRelayTest", Game)
 
 local ShipFit = Fitting.ShipFit
 local STEP_S = 60
--- Seconds a ship gets to be a contact of the others; and what is shared, to show or to go.
-local SETTLE_S, SHARE_S, GONE_S = 3, 4, 10
+-- Seconds a ship gets to be a contact of the others; and what is shared, to show, or to go once it isn't heard: a
+-- turn to listen, and a signature that can be a second old.
+local SETTLE_S, SHARE_S, GONE_S = 3, 4, 3.5
 -- How far the other ship is from the player's, and from what it hears: past the transmitter, within a small relay.
 local SCOUT_M, HEARD_M = 20e3, 1200
 
@@ -126,6 +131,17 @@ local function relayOf(ship)
     return nil
 end
 
+---Fits a cloak that hides all a ship gives off in its free slot: how much a design hides is `CloakTest`'s matter.
+---@return boolean fitted
+local function fitCloak(ship)
+    local module = Fitting.ShipModule.create(Fitting.FittingData.get().designs["cloak-sm"])
+    module.stats.center, module.stats.band = Spectrum.DECADES / 2, 1
+    for _, slot in ipairs(ship:get(Fitting.Components.Slots):getSlots()) do
+        if slot.type == "free" and ShipFit.fit(ship, slot.id, module) then return true end
+    end
+    return false
+end
+
 ---The work asked of a ship's relays, 0 to 1.
 local function relayWork(ship) return ShipPower.of(ship):askedOf("comms-relay") end
 
@@ -202,6 +218,7 @@ function steps.fleet(self)
     self.scout = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = PlayerManager:getPlayer(), awaitsOrders = true,
         position = off(self.at, SCOUT_M) })
     self.heard = spawn("Fighter", self.owner, off(self.at, SCOUT_M + HEARD_M))
+    self:check(fitCloak(self.heard), "a fighter takes a cloak")
     self:go("transmitter")
 end
 
@@ -242,11 +259,11 @@ end
 function CommsRelayTest:checkMost()
     local contact, other = FleetContacts.contacts[self.heard.id], self.playerShip
     local scouts = contact.tier
-    FleetContacts:note(other, contact.object, { tier = scouts + 1 })
+    FleetContacts:note(other, contact.object, scouts + 1)
     self:check(contact.tier == scouts + 1, "of two ships that hear it, the one that makes more of it counts")
-    FleetContacts:note(other, contact.object, { tier = 1 })
+    FleetContacts:note(other, contact.object, 1)
     self:check(contact.tier == scouts, "until it makes less of it than the other")
-    FleetContacts:note(other, contact.object, { tier = scouts + 1 })
+    FleetContacts:note(other, contact.object, scouts + 1)
     FleetContacts:prune()
     self:check(contact.tier == scouts and FleetContacts.contacts[self.heard.id] == contact,
         "or isn't linked any more, when only the other's counts")
@@ -278,6 +295,21 @@ end
 
 function steps.returns(self)
     if not self:awaitShared(true, SHARE_S, "back again") then return end
+    local why = CloakSystem:start(self.heard)
+    self:check(why == nil, "the fighter cloaks (%s)", tostring(why))
+    self:go("cloaked")
+end
+
+function steps.cloaked(self)
+    if not self:awaitShared(false, GONE_S, "cloaked") then return end
+    self:check(CloakSystem:of(self.heard.id) ~= nil and gap(self.scout, self.heard) < 1.2 * HEARD_M,
+        "its cloak still runs, and it is as near the hauler as before (%.1f km)", gap(self.scout, self.heard) / 1000)
+    CloakSystem:stop(self.heard)
+    self:go("uncloaked")
+end
+
+function steps.uncloaked(self)
+    if not self:awaitShared(true, SHARE_S, "with its cloak off") then return end
     ShipFit.setHealth(self.playerShip, self.slot, 0)
     self:go("broken")
 end
