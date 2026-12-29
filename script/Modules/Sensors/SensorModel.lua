@@ -51,7 +51,7 @@ local M = {
     pulseFactor = 0.25,
     pulseEchoTime = 20,     -- seconds a pulse echo stays on the contacts
     bloom = 0.6,            -- own heat from which it shows as a thermal bloom
-    cloakReflects = 0.1,    -- a cloak keeps this share of what a ship reflects, and hides its light
+    cloakReflects = 0.1,    -- a cloak that hides where a scan and a pulse are leaves this share of their echo
 }
 SensorModel.constants = M
 
@@ -121,6 +121,7 @@ SensorModel.resolutionRules = { "background", "dim" }
 ---@field activity string|nil ships: idle, thrust, firing or cloak
 ---@field hot number|nil ships and stations: how hot it runs, 0 to 1 (`HullGlow`)
 ---@field shout number|nil ships: MW its sensor sends out while it scans
+---@field muffled boolean|nil a cloak hides where a scan and a pulse are on the axis; nil: as a cloaked ship's does
 ---@field spectrum number[]|nil its spectrum at 10 km (`Spectrum`); nil: the placeholder's
 ---@field name string|nil what an L3 read shows, "[Manufacturer] [Model] (Year)" for vessels
 ---@field details string|nil a second L3 line (faction, condition ...)
@@ -242,12 +243,14 @@ function SensorModel.spectrumOf(o)
     return o.spectrum or PlaceholderSpectra.of(o)
 end
 
---- The share of a scan or a pulse an object sends back.
+--- The share of a scan or a pulse an object sends back. A cloak muffles that if it hides their place on the
+--- axis; of a cloaked ship whose cloak isn't known (a hull without modules) it is taken to.
 ---@param o SensorObject
 ---@return number
 function SensorModel.reflects(o)
-    local cloaked = o.kind == "ship" and o.activity == "cloak"
-    return SensorKinds[o.kind].reflects * (cloaked and M.cloakReflects or 1)
+    local muffled = o.muffled
+    if muffled == nil then muffled = o.kind == "ship" and o.activity == "cloak" end
+    return SensorKinds[o.kind].reflects * (muffled and M.cloakReflects or 1)
 end
 
 --- What the sensor makes of an object's spectrum as if it were 10 km away with
@@ -276,6 +279,14 @@ local function hear(o, dials, through)
     local best, light = Spectrum.listen(spectrum, ear, 1), Spectrum.listen(spectrum, ear, SIGHT)
     return { spectrum = spectrum, signal = best.signal, noise = best.noise, at = best.decade, first = best.first,
         light = light.signal / light.noise, pingNoise = Spectrum.noiseAt(ear, SensorSurroundings.ping) }
+end
+
+--- How far a frigate's sensor hears an object in open space, by the loudest stretch of its spectrum.
+---@param spectrum number[] at 10 km
+---@return number metres
+function SensorModel.spectrumHeardWithin(spectrum)
+    ear.gains, ear.through, ear.sensitivity = WHOLE.gains, SensorSurroundings.open.through, 1
+    return SensorModel.heardAt(Spectrum.listen(spectrum, ear, 1).signal)
 end
 
 ---@class SensorPassive

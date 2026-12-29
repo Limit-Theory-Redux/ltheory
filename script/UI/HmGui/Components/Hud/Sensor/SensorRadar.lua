@@ -7,7 +7,8 @@
 -- yellow blob at L1. Dashed rings show where the target would turn L2, L3 and
 -- L4 in open space; a ring round the disc bulges where signals come from. How
 -- far the ship is heard is a dashed ring (a white one further out while it
--- scans or pulses); its heat an arc round it; ripples over a contact mean it
+-- scans or pulses); while its cloak runs, a filled ring in the cloak's colour is
+-- how close others still find it; its heat an arc round it; ripples over a contact mean it
 -- heard the last pulse. What the sensor knew of a contact stays: while it
 -- senses less, the dot fades and an arc round it closes as the knowledge
 -- ages; lost, a dashed ring stays where it was last seen. A rock is on the
@@ -262,6 +263,13 @@ local function drawHeard(ctx)
     end
 end
 
+--- While your cloak runs: a ring, its inside filled, from within which other ships still find you.
+local function drawFound(ctx)
+    local P, style, r = ctx.painter, ctx.style, radarRadius(ctx.picture.foundWithin)
+    radarFan(P, style.cloak, 0.1, r, 0, 2 * math.pi, SEGMENTS.disc)
+    radarCurve("found", P, style.cloak, 0.95, 1.4, r, SEGMENTS.rim, "neon")
+end
+
 --- Your heat: an arc round your ship, as long as you're hot, pulsing white
 --- while it blooms.
 local function drawHeat(ctx)
@@ -473,6 +481,7 @@ function SensorRadar.render(ctx)
     drawDisc(ctx)
     if ctx.target then drawTierRings(ctx) end
     drawHeard(ctx)
+    if picture.foundWithin then drawFound(ctx) end
     if picture.heat > 0.005 then drawHeat(ctx) end
     if picture.pulseAge < PULSE_RING_TIME then -- the pulse's ring, running out to the rim
         radarCurve("pulse", ctx.painter, ctx.style.white, 0.9 * (1 - picture.pulseAge / PULSE_RING_TIME), 1.4,

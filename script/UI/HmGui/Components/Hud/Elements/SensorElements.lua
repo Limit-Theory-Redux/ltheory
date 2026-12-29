@@ -49,7 +49,7 @@ local function defineSensorElement(def)
             local HudProfile = require("UI.HmGui.Components.Hud.HudProfile") -- it needs these elements itself
             ctx.framed = target and HudProfile.showing("aim-reticle") ~= "hidden" and target.id or nil
             self.clock = self.clock + (dt or 0)
-            if tick then tick(self, dt or 0) end
+            if tick then tick(self, dt or 0, picture) end
         end
 
         function element:draw(view)
@@ -83,7 +83,8 @@ defineSensorElement {
     anchor = "bc", home = { 960, 978 }, middle = SensorRadar.MIDDLE,
     box = { -117, -48, 132, 72 },
     text = true,
-    news = { "contact", "tier", "scan", "pulse" }, -- and while it's focused: you asked for it
+    -- and while it's focused, as you asked for it, or your cloak runs: it shows how close others find you
+    news = { "contact", "tier", "scan", "pulse" },
     -- its option (`HudElement.create`'s `options`): `focusKey`, the focus key's name, shown on a
     -- button beside the rim; none: no button
     setup = function(element, options)
@@ -98,10 +99,11 @@ defineSensorElement {
         function element:isFocused() return focus.on end
         --- The focus key's name, for the button beside the rim; nil: no button.
         function element:setFocusKey(key) focus.key = key end
-        --- A focused radar has news: as a popup it shows while it's focused.
-        function element:hasNews() return focus.on end
+        --- A focused radar has news, and one that shows a running cloak: as a popup it shows meanwhile.
+        function element:hasNews() return focus.on or element.cloaked == true end
     end,
-    tick = function(element, dt)
+    tick = function(element, dt, picture)
+        element.cloaked = picture ~= nil and picture.foundWithin ~= nil
         local focus = element.focus
         focus.at = SensorHudStyle.clamp(focus.at + (focus.on and 1 or -1) * dt / SensorRadar.FOCUS_TIME, 0, 1)
     end,

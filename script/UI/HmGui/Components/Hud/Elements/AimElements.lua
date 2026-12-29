@@ -1,14 +1,15 @@
 -- The HUD elements for aiming and firing: the reticle with the flight's cursor, the gun pip, the
 -- target's brackets and the leads (the `aim` feed; see Hud/Aim/AimReticle for what it draws), the
--- weapons' capacitor right of the reticle (the `weapons` feed), the warning under it while a guided
--- missile homes on you (the `missiles` feed), and the weapon groups left of the radar (the `weapons`
--- feed; Hud/Aim/WeaponGroupsRow). See HudElement for what an element is.
+-- weapons' capacitor right of the reticle, with the cloak that runs on it (the `weapons` feed), the
+-- warning under it while a guided missile homes on you (the `missiles` feed), and the weapon groups
+-- left of the radar (the `weapons` feed; Hud/Aim/WeaponGroupsRow). See HudElement for what an element is.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
 local AimReticle = require("UI.HmGui.Components.Hud.Aim.AimReticle")
 local WeaponGroupsRow = require("UI.HmGui.Components.Hud.Aim.WeaponGroupsRow")
 local ActionLine = require("UI.HmGui.Components.Hud.Aim.ActionLine")
+local SensorHudStyle = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 HudElement.define {
     id = "aim-reticle", name = "Aiming reticle", kind = "reticle",
@@ -52,34 +53,71 @@ local EMPTY, LABEL, VALUE = { 0.1, 0.6, 1 }, { 0.1, 0.6, 1 }, { 0.75, 0.88, 1 }
 local PERCENT = {}
 for i = 0, 100 do PERCENT[i] = string.format("%d%%", i) end
 
+-- While a cloak runs on the capacitor: a lit segment is two thin lines, this far to either side of the circle
+-- and this wide, and an empty one a thin line; the crossed-out eye's half width, its pupil's radius, and the
+-- text size of the seconds left.
+local CLOAK = { apart = 3, width = 1.1, eye = 8, pupil = 1.7, text = 14 }
+local HIDDEN = SensorHudStyle.STYLE.cloak
+-- The seconds left by whole second, each made when it is first shown.
+local SECONDS = {}
+
+---@param seconds number
+---@return string
+local function secondsText(seconds)
+    local whole = math.ceil(seconds)
+    SECONDS[whole] = SECONDS[whole] or string.format("%d s", whole)
+    return SECONDS[whole]
+end
+
+--- One segment of the capacitor, from `start` degrees over `sweep`.
+---@param painter table a HudPainter
+---@param color number[]
+---@param lit number How much of its charge it has, 0 to 1
+---@param start number
+---@param sweep number
+---@param cloaked boolean
+local function drawSegment(painter, color, lit, start, sweep, cloaked)
+    local radius, width = CAPACITOR.radius, cloaked and CLOAK.width or CAPACITOR.width
+    if lit <= 0 then
+        painter.arc(cloaked and HIDDEN or EMPTY, 0.16, width, 0, 0, radius, start, sweep)
+    elseif cloaked then
+        painter.arc(color, 0.2 + 0.8 * lit, width, 0, 0, radius - CLOAK.apart, start, sweep, "neon")
+        painter.arc(color, 0.2 + 0.8 * lit, width, 0, 0, radius + CLOAK.apart, start, sweep, "neon")
+    else
+        painter.arc(color, 0.2 + 0.8 * lit, width, 0, 0, radius, start, sweep, "neon")
+    end
+end
+
 --- Draws the capacitor round the painter's anchor: its segments from the bottom up, lit as far as
---- `charge` (0 to 1) reaches, and its name and charge under the lowest.
+--- `charge` (0 to 1) reaches, and its name and charge under the lowest. While a cloak runs on it, the
+--- crossed-out eye and the seconds left take the name's place.
 ---@param painter table a HudPainter
 ---@param charge number
-local function drawCapacitor(painter, charge)
+---@param cloakLeft number|nil Seconds the charge lasts the cloak; nil while none runs
+local function drawCapacitor(painter, charge, cloakLeft)
     local c = CAPACITOR
     local bottom = 90 + c.half
     local step = 2 * c.half / c.segments
-    local color = charge < c.low and LOW or CHARGED
+    local color = charge < c.low and LOW or cloakLeft and HIDDEN or CHARGED
     for i = 0, c.segments - 1 do
-        local lit = math.max(0, math.min(1, charge * c.segments - i))
-        local start = bottom - (i + 1) * step + step * c.gap / 2
-        local sweep = step * (1 - c.gap)
-        if lit > 0 then
-            painter.arc(color, 0.2 + 0.8 * lit, c.width, 0, 0, c.radius, start, sweep, "neon")
-        else
-            painter.arc(EMPTY, 0.16, c.width, 0, 0, c.radius, start, sweep)
-        end
+        drawSegment(painter, color, math.max(0, math.min(1, charge * c.segments - i)),
+            bottom - (i + 1) * step + step * c.gap / 2, step * (1 - c.gap), cloakLeft ~= nil)
     end
     local rad = math.rad(c.half)
     local x, y = c.radius * math.cos(rad) + 14, c.radius * math.sin(rad) + 16
-    painter.text("CAPACITOR", x, y, 10, LABEL, 0.9)
+    if cloakLeft then
+        painter.icon("eyeOff", x + CLOAK.eye, y - 5, CLOAK.eye, color, 1)
+        painter.round("circle", color, 1, x + CLOAK.eye, y - 5, CLOAK.pupil)
+        painter.text(secondsText(cloakLeft), x + 2 * CLOAK.eye + 6, y, CLOAK.text, VALUE, 1)
+    else
+        painter.text("CAPACITOR", x, y, 10, LABEL, 0.9)
+    end
     painter.text(PERCENT[math.max(0, math.min(100, math.floor(charge * 100)))], x, y + 19, 16, VALUE, 1)
 end
 
 HudElement.define {
     id = "capacitor", name = "Capacitor", kind = "weapons",
-    about = "Your capacitor: the charge your weapons and your boost draw on, right of the reticle.",
+    about = "Your capacitor: the charge your weapons, your boost and your cloak draw on, right of the reticle.",
     reads = { "weapons" },
     anchor = "ret", home = { 960, 540 },
     box = { 372, -146, 470, 178 },
@@ -92,15 +130,17 @@ HudElement.define {
         function element:update(feeds)
             weapons = feeds.weapons
         end
-        -- News while it isn't full: it shows while it recharges.
-        function element:hasNews() return weapons ~= nil and weapons.charge ~= nil and weapons.charge < 1 end
+        -- News while it isn't full or a cloak runs on it: it shows while it recharges.
+        function element:hasNews()
+            return weapons ~= nil and weapons.charge ~= nil and (weapons.charge < 1 or weapons.cloakLeft ~= nil)
+        end
         function element:draw(view)
             if not weapons or not weapons.charge then return end
             painter.beginFrame(view.s * view.size, view.alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
             Gui:setClipping(false)
-            drawCapacitor(painter, weapons.charge)
+            drawCapacitor(painter, weapons.charge, weapons.cloakLeft)
             Gui:endContainer()
             Gui:setPosition(0, 0)
             Gui:setPercentSize(100, 100)
