@@ -79,9 +79,10 @@ out of it until the attacker is an enemy or wanted (law.md).
   escorts. The ship the player flies is one of them, but its guns stay the player's: it takes no target
   by itself.
 - **An unarmed ship runs** (a `Combat` order over its work, which goes on after) and calls for help: the
-  nearest `maxHelpers` patrols of its faction within `helpM`, that engage no one, defend it. It runs from
-  an enemy's fire as well. One on its way into a port keeps to it, a miner leaves its rock and sells what it has,
-  and a player's direct order stands.
+  nearest `maxHelpers` patrols of its faction that its radio reaches
+  ([comms relays](fitting.md#what-a-comms-relay-reaches)) and that engage no one defend it, out of the scene or
+  in it. It runs from an enemy's fire as well. One on its way into a port keeps to it, a miner leaves its
+  rock and sells what it has, and a player's direct order stands.
 - **What a defender does.** `FactionManager:attackersOf(ship)` names whom it fights: the weapons take
   the attacker as a target (`WeaponCombatSystem.setDefence`), `CombatAgentSystem` engages it, a carrier's
   drones too. An armed ship on other work fires as it flies. A raider goes by its own rules ([Raiders](#raiders)).

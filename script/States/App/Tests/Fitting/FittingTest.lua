@@ -387,16 +387,16 @@ function FittingTest:checkLoadoutData(data)
     end
 end
 
----A ship built with the loadout `loadoutName`: its standard slots filled, its internal modules placed,
----every module in a slot it fits, its free slot and its mounts left empty.
+---A ship built with the loadout `loadoutName`: its standard slots filled, its internal modules placed and no
+---other (the free slot is empty unless one of them is there), every module in a slot it fits, its mounts empty.
 function FittingTest:checkLoadout(name, slots, loadoutName, data)
     local loadout = Loadouts.get()[loadoutName]
     local filled, fitting, left, internal, free = true, true, true, 0, 0
     for _, slot in ipairs(slots:getSlots()) do
         local module = slots:getModule(slot.id)
-        if slot.kind == "mount" or slot.type == "free" then
+        free = free + (slot.type == "free" and 1 or 0)
+        if slot.kind == "mount" then
             left = left and module == nil
-            free = free + (slot.type == "free" and 1 or 0)
         elseif Loadouts.defaultDesign(data, slot.type, slot.size) then
             filled = filled and module ~= nil
         elseif module then

@@ -40,6 +40,7 @@ local StatFold = {}
 ---@field hold number Cargo mass its pods hold
 ---@field sensor { sensitivity: number, resolution: number, heatBand: boolean, power: number }
 ---@field scanTime number
+---@field comms number How far it reaches by radio, m: the best relay that runs, or the hull's own transmitter
 ---@field droneBay FittedDroneBay|nil Nil without a bay that holds a drone
 ---@field lasers integer Mining lasers that work
 ---@field laserModel string|nil The first one's model
@@ -69,7 +70,8 @@ local MEANS = {
 
 ---@return table
 local function empty()
-    local stats = { mass = 0, boost = 0, lasers = 0, laserSupply = 1, scanTime = BareHull.scanTime }
+    local stats = { mass = 0, boost = 0, lasers = 0, laserSupply = 1, scanTime = BareHull.scanTime,
+        comms = BareHull.comms }
     for _, names in pairs(SUMS) do
         for _, name in pairs(names) do stats[name] = 0 end
     end
@@ -150,6 +152,8 @@ local function addOther(stats, work, arrays)
         arrays[#arrays + 1] = work
     elseif module.type == "computer" then
         stats.scanTime = math.min(stats.scanTime, module.stats.scanTime / (work.condition * work.supply))
+    elseif module.type == "comms-relay" then
+        stats.comms = math.max(stats.comms, module.stats.range * work.condition)
     elseif module.type == "mining-laser" then
         stats.lasers, stats.laserModel = stats.lasers + 1, stats.laserModel or module.stats.model
         stats.laserSupply = work.supply

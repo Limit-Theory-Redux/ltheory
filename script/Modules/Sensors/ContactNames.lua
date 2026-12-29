@@ -1,4 +1,5 @@
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local SensorPicture = require("Modules.Sensors.SensorPicture")
 
 ---What the player knows a ship, station or other contact by, for whatever names one outside the sensor's own marks
 ---(the free cursor, the aim's target), so all of them say the same.
@@ -15,8 +16,8 @@ local function contactOf(entity)
     return nil
 end
 
----Its name: a place's as discovery gives it, one of the player's own ships' always, any other's once the sensor
----has identified it; its class once that is known ("T3 ship"); nil before.
+---Its name: a place's as discovery gives it, one of the player's own ships' always, any other's once the sensor,
+---or a ship of theirs, has identified it; its class once that is known ("T3 ship"); nil before.
 ---@param entity Entity
 ---@return string|nil
 function ContactNames.of(entity)
@@ -29,7 +30,7 @@ function ContactNames.of(entity)
     if own and require("Modules.Player.Managers.PlayerFleet"):commands(entity) then return own end
     local contact = contactOf(entity)
     if not contact then return nil end
-    local known = math.max(contact.reading.tier, contact.known)
+    local known = SensorPicture.tierKnown(contact)
     if known >= 3 and contact.object.name then return contact.object.name end
     if known < 2 then return nil end
     local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")

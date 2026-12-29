@@ -21,9 +21,9 @@ local LoadoutDefs = {
     Bomber = { internal = { "shield-sm", "capacitor-sm-light", "sensor-sm" } },
     -- Working ships of the small hulls fly on the haul machinery, made for their weight.
     Hauler = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
-        internal = { "shield-sm-haul", "cargo-sm", "cargo-sm", "sensor-sm" } },
+        internal = { "shield-sm-haul", "cargo-sm", "cargo-sm", "sensor-sm", "comms-sm" } },
     Miner = { engine = "engine-sm-haul", maneuvering = "thrusters-sm-haul",
-        internal = { "shield-sm-miner", "mining-sm", "cargo-sm", "sensor-sm" } },
+        internal = { "shield-sm-miner", "mining-sm", "cargo-sm", "sensor-sm", "comms-sm" } },
     Frigate = { internal = { "shield-m", "capacitor-m", "dronebay-m", "sensor-m", "computer-m", "armor-m" } },
     -- A hunter's stronger drives behind a lighter shield than a frigate's.
     Corvette = { engine = "engine-m-hunter", maneuvering = "thrusters-m-hunter",

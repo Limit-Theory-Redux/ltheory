@@ -20,6 +20,7 @@
 -- focused. It moves between the two over a fraction of a second.
 
 local SensorKinds = require("Modules.Sensors.SensorKinds")
+local SensorPicture = require("Modules.Sensors.SensorPicture")
 local SensorText = require("Modules.Sensors.SensorText")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
@@ -66,6 +67,7 @@ local SEGMENTS = { rim = 24, tier = 20, signal = 60, heat = 16, disc = 24 }
 local GHOST_DASH, TIER_DASH, BELOW_DASH = { 2, 2 }, { 2, 5 }, { 2, 2 }
 local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's size group (small, medium, large), radius
 local RADAR_BLOB, MERGED_RADAR_BLOB = 8, 11
+local TARGET_RING = 7.5 -- the ring round the target, radius
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
 local function radarRadius(d)
@@ -334,7 +336,7 @@ end
 --- echo shows it.
 local function drawBlob(ctx, c, x, y)
     local r, clock = c.reading, ctx.clock
-    local fade = r.passive.snr >= 1 and 1 or clamp(c.echo / ECHO_FADE_TIME, 0.25, 1)
+    local fade = (c.shared or r.passive.snr >= 1) and 1 or clamp(c.echo / ECHO_FADE_TIME, 0.25, 1)
     ctx.painter.blob(ctx.style.unknown, fade, x + 1.5 * math.sin(clock * 1.7 + c.index * 2.1),
         y + 1 * math.cos(clock * 1.3 + c.index),
         (r.count > 1 and MERGED_RADAR_BLOB or RADAR_BLOB) * ctx.grow)
@@ -369,7 +371,7 @@ local function drawContactRings(ctx, c, x, y, alpha)
             0.95 * math.min(1, PULSE_SHOUT_TIME - picture.pulseAge))
     end
     if c.object == ctx.targetObject then
-        P.arc(style.white, 0.9 * alpha, 1, x, y, 7.5 * grow, 0, 360, "neon")
+        P.arc(style.white, 0.9 * alpha, 1, x, y, TARGET_RING * grow, 0, 360, "neon")
         if picture.scanning and c.reading.tier >= 1 then
             local cx, cy = onRadar(0, 0)
             P.line(style.white, 0.8, 1.3, cx, cy, x, y, "line", 0, { 3, 5, -ctx.clock * 30 })
@@ -377,10 +379,23 @@ local function drawContactRings(ctx, c, x, y, alpha)
     end
 end
 
+--- The radio waves round a contact that another ship of the player's tells of: outside its blob, its
+--- dot or its icon, and outside the target's ring.
+local function drawWaves(ctx, c, x, y, col, shown)
+    local o, grow = c.object, ctx.grow
+    local icon, r = hullIcon(o), RADAR_BLOB * grow * 1.4
+    if shown > 1 then
+        local dot = o.kind == "station" and 3.2 or SHIP_DOT[icon and icon.group] or SHIP_DOT[1]
+        r = lerp(dot * 2.1, radarIconSize(o, icon) * 0.66, ctx.fe)
+    end
+    if o == ctx.targetObject then r = math.max(r, TARGET_RING * grow + 2.5) end
+    ctx.painter.waves(col, 0.95, x, y, r)
+end
+
 --- A contact on its stick (dashed when it's below your plane), its mark and
 --- the rings round it.
 local function drawContact(ctx, c)
-    local P, shown = ctx.painter, math.max(c.reading.tier, c.known)
+    local P, shown = ctx.painter, SensorPicture.tierKnown(c)
     local col = contactColor(c.object, shown)
     local alpha = c.ghost and ghostAlpha(c) or 1
     local fx, fy, x, y, h = contactPlace(c)
@@ -396,6 +411,7 @@ local function drawContact(ctx, c)
     else
         drawDotOrIcon(ctx, c, x, y, col)
     end
+    if c.shared then drawWaves(ctx, c, x, y, col, shown) end
     drawContactRings(ctx, c, x, y, alpha)
 end
 
@@ -450,9 +466,10 @@ local SensorRadar = {
 ---@param isTarget boolean
 ---@return boolean
 function SensorRadar.shows(c, isTarget)
-    if isTarget then return c.reading.tier >= 1 or c.ghost end
+    local heard = SensorPicture.tierNow(c) >= 1
+    if isTarget then return heard or c.ghost end
     if c.object.kind == "asteroid" then return false end
-    return c.reading.tier >= 1 or (c.ghost and not SensorKinds[c.object.kind].natural)
+    return heard or (c.ghost and not SensorKinds[c.object.kind].natural)
 end
 
 --- Draws the radar, its rings and the focus button for `ctx`: the frame's picture,

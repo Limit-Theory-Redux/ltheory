@@ -9,6 +9,7 @@ local Economy = require("Modules.Economy.Components")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local CommsReach = require("Modules.Fitting.CommsReach")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
 local Reputation = require("Modules.Factions.Managers.Reputation")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
@@ -38,8 +39,9 @@ local function PlayerManager() return require("Modules.Player.Managers.PlayerMan
 ---Armed enemies fight without any of this, except where a pirate realm keeps its peace: there the one
 ---hit first defends itself, so that only the other side's fire is a crime.
 ---
----An unarmed ship runs, and calls for help: the nearest `maxHelpers` patrols of its faction within
----`helpM` join its defenders. It runs from an enemy's fire too, at the first hit. From raiders closing in it runs
+---An unarmed ship runs, and calls for help: the nearest `maxHelpers` patrols of its faction that its radio
+---reaches (`CommsReach`) join its defenders, out of the scene or in it. Its comms relay works at full power while
+---it is in the fight. It runs from an enemy's fire too, at the first hit. From raiders closing in it runs
 ---on its thrusters, and charges its travel drive with the first hit. Too near a station for the drive, it runs
 ---into a port there when that is nearer than the way out (`HoldUp.refugeOf`). A ship on its way into a port keeps
 ---to it. Attacked by several, it runs from all of them, by one order.
@@ -65,6 +67,7 @@ end)
 ---@field answeredAt number|nil When one of them hit it last
 ---@field raid boolean|nil Whether it began with a raider closing in
 ---@field hit boolean|nil Whether the attacker hit its victim
+---@field calls boolean|nil Whether the victim calls for help
 ---@field flight Entity|nil The order the victim runs by: one of the fights it was attacked in has it
 ---@field flightAt number|nil When it was given
 ---@field drives boolean|nil Whether that order uses the travel drive
@@ -73,7 +76,6 @@ function SelfDefenceSystem:registerVars()
     self.tickS = 1
     self.calmS = 60
     self.giveUpM = 60e3
-    self.helpM = 40e3
     self.maxHelpers = 2
     -- How far a running ship flies at a time, and the least seconds between two such orders.
     self.runM = 150e3
@@ -88,6 +90,8 @@ function SelfDefenceSystem:clear()
     ---@type DefenceFight[]
     self.list = {}
     self.untilTick = 0
+    ---@type table<integer, boolean> The ships that call for help: their relays are asked for full work
+    self.calling = {}
     FactionManager:setDefences({}, {})
 end
 
@@ -261,11 +265,9 @@ function SelfDefenceSystem:begin(ship, attacker, source, now, raid)
     local fight = {
         attacker = attacker.id, victim = ship.id, weapons = { [attacker.id] = true, [source.id] = true },
         defenders = self:defendersOf(ship, attacker), lastHit = now, raid = raid, hit = not raid,
+        calls = not isArmed(ship),
     }
-    local helpers = 0
-    if not isArmed(ship) then
-        helpers = self:callForHelp(fight, ship, attacker)
-    end
+    local helpers = fight.calls and self:callForHelp(fight, ship, attacker) or 0
     self.list[#self.list + 1] = fight
     if not isArmed(ship) then
         local running = self:runningFrom(ship.id)
@@ -328,7 +330,18 @@ function SelfDefenceSystem:lastAttackOn(ship)
     return last
 end
 
----The nearest patrols of the ship's faction join its defenders.
+---Whether a contact is one that a ship under attack can call: an armed ship on patrol with no target of its own,
+---in the scene or virtual, but not switched off as a target otherwise.
+---@param row ContactRow
+---@return boolean
+local function isFreePatrol(row)
+    if row.source ~= "body" or row.destroyed or not isArmed(row.entity) then return false end
+    if not row.enabled and not require("Modules.Presence").DormantShips:isDormant(row.entity) then return false end
+    local agent = row.entity:get(Factions.CombatAgent)
+    return agent ~= nil and agent.task == Enums.CombatTask.Patrol and not agent.target
+end
+
+---The nearest patrols of the ship's faction within its radio's reach join its defenders.
 ---@param fight DefenceFight
 ---@param ship Entity
 ---@param attacker Entity
@@ -337,12 +350,11 @@ function SelfDefenceSystem:callForHelp(fight, ship, attacker)
     local faction = FactionManager:factionOf(ship)
     if not faction then return 0 end
     local flown = PlayerManager():getShip()
-    local found = ContactIndex:within(positionOf(ship), ScaleConfig:toGameUnits(self.helpM, "starSystem"), function(row)
+    local reach = ScaleConfig:toGameUnits(CommsReach.of(ship), "starSystem")
+    local found = ContactIndex:within(positionOf(ship), reach, function(row)
         local other = row.entity
-        if row.source ~= "body" or not row.enabled or row.destroyed or other.id == attacker.id then return false end
-        if fight.defenders[other.id] or (flown and other.id == flown.id) or not isArmed(other) then return false end
-        local agent = other:get(Factions.CombatAgent)
-        if not agent or agent.task ~= Enums.CombatTask.Patrol or agent.target then return false end
+        if other.id == attacker.id or fight.defenders[other.id] or (flown and other.id == flown.id)
+            or not isFreePatrol(row) then return false end
         local own = FactionManager:factionOf(other)
         return own ~= nil and own.id == faction.id
     end, self.maxHelpers)
@@ -512,6 +524,7 @@ function SelfDefenceSystem:publish()
         end
     end
     self.fights = fights
+    self:workRelays()
     -- An attacker that fires back takes its targets without a defender's right to.
     local targets = foes
     for _, fight in ipairs(self.list) do
@@ -538,6 +551,23 @@ function SelfDefenceSystem:publish()
         targets = open
     end
     FactionManager:setDefences(foes, targets)
+end
+
+---The relays of the ships that call for help work at full power, those of the ones that did idle again.
+function SelfDefenceSystem:workRelays()
+    local calling = {}
+    for _, fight in ipairs(self.list) do
+        if fight.calls then calling[fight.victim] = true end
+    end
+    for id in pairs(calling) do
+        local ship = not self.calling[id] and Registry:alive(id)
+        if ship then CommsReach.use(ship, "help", true) end
+    end
+    for id in pairs(self.calling) do
+        local ship = not calling[id] and Registry:alive(id)
+        if ship then CommsReach.use(ship, "help", false) end
+    end
+    self.calling = calling
 end
 
 return SelfDefenceSystem()
