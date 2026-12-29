@@ -5,18 +5,19 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local SensorKinds = require("Modules.Sensors.SensorKinds")
+local Sight = require("Modules.Sights.Components").Sight
 
 -- Design: doc/script/hud-profile.md ("Places in view")
 
 ---The lasting places of the star system the player knows, for the HUD's `places` feed: its stars, planets,
----moons, stations and gates, at any distance, under the name the player knows them by (`DiscoveryThings.shownName`).
+---moons, stations, big sight and gates, at any distance, under the name the player knows them by (`DiscoveryThings.shownName`).
 ---Which there are and what they are called is looked up every `PERIOD` seconds, where they are at every refresh.
 ---@class HudPlaces
 local HudPlaces = { PERIOD = 1 }
 
 ---@class HudKnownPlace
 ---@field entity Entity
----@field kind string "star", "planet", "moon", "station" or "gate"
+---@field kind string "star", "planet", "moon", "station", "sight" or "gate"
 ---@field name string its name, or its kind ("Planet") until it is surveyed
 ---@field named boolean the player knows its name
 ---@field position Position
@@ -56,6 +57,9 @@ local function look()
     end
     for entity in Registry:view(ConstructComponents.SpaceStation) do
         add(list, entity, "station", DiscoveryThings.ownName(entity))
+    end
+    for entity in Registry:view(Sight) do
+        add(list, entity, "sight", DiscoveryThings.ownName(entity))
     end
     local gates = require("Modules.Travel.Managers.GateManager").gates
     for entity, gate in Registry:view(TravelComponents.Gate) do

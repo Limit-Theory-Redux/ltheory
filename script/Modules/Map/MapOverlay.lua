@@ -1,6 +1,7 @@
 local DrawEx = require("UI.DrawEx")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructsComponents = require("Modules.Constructs.Components")
+local SightsComponents = require("Modules.Sights.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderSystem")
 local MapBattles = require("Modules.Map.MapBattles")
@@ -561,7 +562,7 @@ local function markPx(view, e, depth)
 end
 
 local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, rocks = 4, ship = 6,
-    battle = 1 }
+    battle = 1, sight = 3 }
 -- The kinds whose label tries every side of its mark before it is left out.
 local BODY_LABEL = { star = true, planet = true, moon = true }
 
@@ -804,7 +805,7 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
         local e = s.entry
         title = e.label
         note = e.kind == "player" and "Your ship" or ((e.kind == "field" or e.kind == "rocks") and "Asteroids")
-            or (e.own and ("Your " .. e.kind)) or (e.kind:gsub("^%l", string.upper))
+            or e.sightKind or (e.own and ("Your " .. e.kind)) or (e.kind:gsub("^%l", string.upper))
         accent = C.Cyan
         if e.kind == "player" then
             -- Your ship: what it is, where it is, whose it is.
@@ -849,6 +850,11 @@ function MapOverlay:drawPanel(x, y, w, measure, room)
                 lines[#lines + 1] = { "Clear lane", UniverseScaleConfig:formatDistance(wide) .. " wide" }
             end
             lines[#lines + 1] = { "Extent", UniverseScaleConfig:formatDistance(e.radius * 2) }
+        elseif e.kind == "sight" and (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
+            local comet = e.entity:get(SightsComponents.Sight):getSpec().comet
+            lines[#lines + 1] = { "Core", UniverseScaleConfig:formatDistance(e.radius * 2) .. " wide, ice and ore" }
+            lines[#lines + 1] = { "Tails", UniverseScaleConfig:formatDistance(comet.length) }
+            lines[#lines + 1] = { "Travel drive", "Doesn't run by the core" }
         elseif e.kind == "field" then
             lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then

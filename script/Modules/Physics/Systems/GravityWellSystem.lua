@@ -5,6 +5,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local SightComponents     = require("Modules.Sights.Components")
 local OrbitalSystem       = require("Modules.CelestialObjects.Systems.OrbitalSystem")
 local FlightProfileHelper = require("Shared.Helpers.FlightProfileHelper")
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
@@ -302,7 +303,17 @@ function GravityWellSystem:update(dt, substeps)
     end
 end
 
----Reads where the dense fields of rocks are that no drive runs in.
+---@param field table Its place and spheres; its `reach` is worked out
+---@param at Position
+---@param spheres number[][]
+local function placeRocks(field, at, spheres)
+    field.x, field.y, field.z, field.spheres, field.reach = at.x, at.y, at.z, spheres, 0
+    for _, s in ipairs(spheres) do
+        field.reach = math.max(field.reach, math.sqrt(s[1] * s[1] + s[2] * s[2] + s[3] * s[3]) + s[4])
+    end
+end
+
+---Reads where the dense fields of rocks are that no drive runs in, and the system's big sight.
 ---@param rocks table `GravityWellSystem.rocks`, filled again
 local function refreshRocks(rocks)
     local n = 0
@@ -311,14 +322,14 @@ local function refreshRocks(rocks)
         local transform = #spheres > 0 and entity:get(PhysicsComponents.Transform)
         if transform then
             n = n + 1
-            local field, at = rocks[n] or {}, transform:getPos()
-            rocks[n] = field
-            field.x, field.y, field.z, field.spheres = at.x, at.y, at.z, spheres
-            field.reach = 0
-            for _, s in ipairs(spheres) do
-                field.reach = math.max(field.reach, math.sqrt(s[1] * s[1] + s[2] * s[2] + s[3] * s[3]) + s[4])
-            end
+            rocks[n] = rocks[n] or {}
+            placeRocks(rocks[n], transform:getPos(), spheres)
         end
+    end
+    for entity, sight in Registry:view(SightComponents.Sight) do
+        n = n + 1
+        rocks[n] = rocks[n] or {}
+        placeRocks(rocks[n], entity:get(PhysicsComponents.Transform):getPos(), sight:getDriveOff())
     end
     for i = #rocks, n + 1, -1 do rocks[i] = nil end
 end

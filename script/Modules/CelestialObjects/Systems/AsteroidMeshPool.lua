@@ -22,6 +22,7 @@ local function procCacheDir()
     local files = Config.paths and Config.paths.files
     return files and (files .. "cache/asteroid_proc") or nil
 end
+AsteroidMeshPool.procCacheDir = procCacheDir
 local LOD_COUNT = 8
 
 --- LOD distance ranges (RAW units) — single source of truth shared by the

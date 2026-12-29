@@ -48,6 +48,8 @@ DiscoveryDefs.Things = {
     field = { passive = 0.15, locate = 0.06, survey = 1.2, surveyS = 4, mapS = 8 },
     zone = { passive = 0.2, locate = 0.1, survey = 1, surveyS = 3, mapS = nil },
     signal = { passive = 0.06, locate = 0.015, survey = 6, surveyS = 3, mapS = 6 },
+    -- A big sight (`Modules/Sights`): its middle is small, but it is seen across the system.
+    sight = { passive = math.huge, locate = 0.04, survey = 400, surveyS = 4, mapS = nil },
 }
 
 ---The system scan: it charges for `chargeS` seconds, then detects every thing within `radius` (of the

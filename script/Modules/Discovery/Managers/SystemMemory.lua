@@ -105,7 +105,7 @@ local function seenThing(thing, level, own)
         local faction = surveyed and require("Modules.Factions.Managers.FactionManager"):factionOf(entity)
         local data = faction and faction:get(require("Modules.Factions.Components").Faction)
         out.faction = data and data:getName()
-    elseif thing.what ~= "signal" then
+    elseif thing.what ~= "signal" and thing.what ~= "sight" then
         local type = entity:get(require("Modules.Core.Components").Type)
         out.type = type and type:getSubtype()
         local kelvin = entity:get(require("Modules.CelestialObjects.Components").Temperature)
@@ -170,7 +170,7 @@ function SystemMemory:capture(systemId)
         if seen then
             things[#things + 1] = seen
             if thing.entity then known[thing.entity.id] = true end
-            if seen.what ~= "signal" then
+            if seen.what ~= "signal" and seen.what ~= "sight" then
                 local d = math.sqrt((seen.x - origin.x) ^ 2 + (seen.y - origin.y) ^ 2 + (seen.z - origin.z) ^ 2)
                 reach = math.max(reach, d + seen.radius)
             end

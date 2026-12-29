@@ -5,7 +5,7 @@
    disc, its corona and faint rays. A planet or moon: a hologram sphere, lit on the side towards the
    star, its rim bright, with latitude and longitude lines that turn with it once it is large enough
    to show them. A station: a turning diamond. A ship: a dart. A gate: a ring with its lights round it.
-   An ore field: a scatter of rocks round a faint ring.
+   An ore field: a scatter of rocks round a faint ring. A comet: a head and its tail.
 
    A star, planet or moon is found by the eye's ray through the pixel (`vNdc`): `q` is where the ray
    passes the sphere's centre closest, in radii across the view, so its outline (r = 1) is the one the
@@ -99,6 +99,17 @@ void main() {
     vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float d = abs(p.x) + abs(p.y) - 1.0;
     col = base * (band(d, 0.09) * 1.2 + (1.0 - smoothstep(0.0, 0.35, r)) * 0.9 + exp(-r * r * 1.2) * 0.25);
+  } else if (kind > 12.5) {
+    // A comet: its head, and its tail away from the star.
+    vec2 away = -vLight.xy;
+    away = length(away) > 1e-3 ? normalize(away) : vec2(0.8, 0.6);
+    vec2 p = q + away * 0.55;
+    float along = dot(p, away), across = abs(dot(p, vec2(-away.y, away.x)));
+    float wide = 0.2 + 0.34 * max(along, 0.0);
+    float tail = (1.0 - smoothstep(0.35 * wide, wide, across)) * smoothstep(-0.1, 0.1, along)
+               * (1.0 - smoothstep(0.2, 1.75, along));
+    col = base * tail * 0.75 + mix(base, vec3(1.0), 0.5) * (1.0 - smoothstep(0.2, 0.32, length(p))) * 1.1
+        + base * exp(-dot(p, p) * 3.0) * 0.25;
   } else if (kind > 11.5) {
     // A battle: two crossed swords, points up.
     float swords = 0.0;

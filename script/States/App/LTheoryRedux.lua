@@ -276,6 +276,7 @@ function LimitTheoryRedux:onInit()
     Renderer:setPipelineCacheDir(Config.paths.files)
     require('Modules.Travel.Managers.LaneScene').prewarm()
     require('Modules.Travel.Systems.OwnWormholeSystem').prewarm()
+    require('Modules.Sights').System.prewarm()
     RenderCoreSystem:warmLearned()
 
     self:initMainMenu(true)
@@ -836,6 +837,13 @@ function LimitTheoryRedux:systemSeed()
     return graph.systems[id].seed
 end
 
+--- The big sight of a galaxy's star system (doc/script/big-sights.md), if this one has any.
+function LimitTheoryRedux:makeSight()
+    if not self.galaxy then return end
+    require("Modules.Sights").System:enter(self:systemSeed(), self.world)
+    FrameScheduler:checkpoint()
+end
+
 --- The star system, the player's ship and the universe's history, from the scenario; the stations
 --- follow (`populateScene`). With `timelapse`, a galaxy's history is recorded for its timelapse
 --- (`self.historyTimelapse`), when New Game's settings ask for it.
@@ -864,6 +872,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
         self:generateUniverse(self.scenario.ruleset or Scenarios.default.ruleset)
     end
     SaveGame.markGenerated()
+    self:makeSight()
     self.stations = {}
     if load then return end
     -- New Game runs as a task (`newGame`): its frames are drawn between the steps of the start.
@@ -1273,6 +1282,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
         self.universe = nil
     end
     require('Modules.CelestialObjects.Systems.NebulaCloudSystem'):clear()
+    require('Modules.Sights').System:clear()
 
     if not keepShip then
         if self.playerShipHandle then

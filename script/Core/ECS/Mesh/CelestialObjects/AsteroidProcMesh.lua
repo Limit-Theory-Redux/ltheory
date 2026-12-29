@@ -835,7 +835,7 @@ function AsteroidProcMesh.fingerprint(spec)
         end
     end
     walk(spec.shape)
-    for _, r in ipairs(c.lodResolutions) do mix(r) end
+    for _, r in ipairs(spec.resolutions or c.lodResolutions) do mix(r) end
     mix(c.radius); mix(c.cacheVersion)
     return string.format("%08x", h)
 end
@@ -938,6 +938,7 @@ end
 --- Build the spec's LodMesh: one mesh per LOD range, each from a coarser volume. In a task
 --- (`FrameScheduler`), the frames go on while the meshes are made (`meshLevels`).
 --- All LODs share the most detailed one's centring and scale, so they line up.
+--- A spec's own `resolutions` stand in for the config's (`lodResolutions`).
 --- With `cacheDir`, the meshes are loaded from there when an earlier run saved
 --- them (keyed by `fingerprint`), and saved there after generating.
 ---@param spec table from roll()
@@ -968,7 +969,7 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
 
     profiler:start()
     local lodMesh = LodMesh.Create()
-    local resolutions = c.lodResolutions
+    local resolutions = spec.resolutions or c.lodResolutions
     local sizes = {}
     for i = 1, #lodRanges do
         sizes[i] = math.max(6, math.floor(resolutions[math.min(i, #resolutions)]))

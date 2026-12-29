@@ -4,6 +4,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local FieldRock = require("Modules.CelestialObjects.Components").FieldRock
+local Sight = require("Modules.Sights.Components").Sight
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Prospecting = require("Modules.Economy.Managers.Prospecting")
 
@@ -199,7 +200,8 @@ function JobBoardSystem:refresh()
         end
     end
 
-    -- Mining: the rocks of the ore fields, and of the belts' and rings' those a faction has found.
+    -- Mining: the rocks of the ore fields, and of the belts' and rings' those a faction has found. A big sight's ore
+    -- is far from everything: nobody is sent there.
     local mining = {}
     local function offerRock(rock, itemId, left)
         for _, buyer in ipairs(left > 0 and oreBuyers[itemId] or {}) do
@@ -210,7 +212,9 @@ function JobBoardSystem:refresh()
         end
     end
     for rock, _, item, quantity in Registry:iterEntities(Economy.Yield, Economy.Item, Economy.Quantity) do
-        if not rock:get(FieldRock) then offerRock(rock, item:getItem(), quantity:getQuantity()) end
+        if not rock:get(FieldRock) and not rock:get(Sight) then
+            offerRock(rock, item:getItem(), quantity:getQuantity())
+        end
     end
     for _, found in ipairs(Prospecting.foundInBands()) do offerRock(found.site, found.itemId, found.units) end
     self.oreBuyers = oreBuyers
