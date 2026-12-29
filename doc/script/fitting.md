@@ -415,6 +415,8 @@ flying; then the capacitor, the sensor array and the computer; then the rest. Of
 - At half its health a repair module mends half as fast. A broken one, or one that is off, mends nothing, so not
   itself either: that takes another one, aboard or on a ship close by, or a dock.
 - Several on a ship add up. Ships that reach the same one mend it together.
+- While it mends, its ship hums louder and glows more, so it can be heard from farther off, under a
+  [cloak](#cloaks) too. From the capacitor, which a cloak runs on, it takes nothing.
 - Ships that lie docked neither mend nor are mended this way: the dock does that. Nor do drones and stations, which
   have no loadout.
 - A [virtual ship](presence.md)'s work on, and reach other ships there.
