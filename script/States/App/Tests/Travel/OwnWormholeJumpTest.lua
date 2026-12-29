@@ -24,6 +24,7 @@ local Constructs        = require('Modules.Constructs.Components')
 local RenderingComponents = require('Modules.Rendering.Components')
 local HullCut           = require('Shared.Rendering.HullCut')
 local Economy           = require('Modules.Economy.Components')
+local ShipFit           = require('Modules.Fitting.ShipFit')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
@@ -293,7 +294,7 @@ function Test:watchFleet()
         b = math.max(box.lowery - b, 0, b - box.uppery)
         c = math.max(box.lowerz - c, 0, c - box.upperz)
         w.gap = math.min(w.gap, metres(math.sqrt(a * a + b * b + c * c) - reach))
-        local health = ship:get(CoreComponents.Health):getCurrentHealth()
+        local health = ship:get(CoreComponents.Health):getCurrentHealth() + ship:get(Constructs.Defense):getArmor()
         w.lost = w.lost + math.max(0, (w.health[ship.id] or health) - health)
         w.health[ship.id] = health
         if ship:get(Constructs.TravelDrive):getState() ~= "idle" then w.drives = w.drives + 1 end
@@ -498,7 +499,7 @@ function steps.charge(self)
     drive.charge = 60
     local cfg = Config.game.wormholeDrive
     -- Damage worth half of what empties it.
-    local hit = ship:get(CoreComponents.Health):getMaxHealth() * cfg.hitShare * 0.5
+    local hit = ShipFit.strengthOf(ship) * cfg.hitShare * 0.5
     DamageEvents:report(ship.id, nil, hit)
     self:check(drive.charge < 1, "damage worth half a charge leaves nothing of a third (%.1f)", drive.charge)
     drive.charge = cfg.chargeS - 20

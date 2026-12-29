@@ -18,6 +18,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local Stagger = require("Shared.Helpers.Stagger")
+local BreakOff = require("Shared.Combat.BreakOff")
 local FightFit = require("Shared.Combat.FightFit")
 local GunBearing = require("Shared.Combat.GunBearing")
 local NavAgentHelper = require("Shared.Helpers.NavAgentHelper")
@@ -58,9 +59,8 @@ end)
 -- The maneuvers that may cut in on one that has not run its least time.
 local PREEMPTS = { evade = true, retreat = true }
 -- Damage control: a ship that broke off and has not been hit for `REPAIR_QUIET_S` patches its hull and
--- its modules by `REPAIR_RATE` of their maximum a second, up to `REPAIR_CAP`; it returns to the fight
--- once its hull is `RETURN_FACTOR` times the share it broke off at.
-local REPAIR_QUIET_S, REPAIR_RATE, REPAIR_CAP, RETURN_FACTOR = 4, 0.03, 0.8, 1.8
+-- its modules by `REPAIR_RATE` of their maximum a second, up to `BreakOff.PATCHED`, and returns to the fight.
+local REPAIR_QUIET_S, REPAIR_RATE = 4, 0.03
 -- A ship's measures (`fitOf`) are worked out again after so long: its engines and thrusters may have been hit.
 local FIT_AGAIN_S = 10
 -- The reach of the guns of a ship whose battery isn't known, in metres.
@@ -167,21 +167,12 @@ end
 
 -- Conditions and actions ------------------------------------------------------------------------
 
----The share of its hull a captain breaks off at: the doctrine's, raised by caution and low morale, lowered by
----aggression.
----@param doctrine CombatDoctrine
----@return number 0..1
-local function breakOffShare(doctrine, caution, aggression, morale)
-    local share = doctrine.retreatHull * (0.6 + caution * 0.8 - aggression * 0.4 + (0.6 - morale))
-    return math.max(0.05, math.min(0.6, share))
-end
-
 local conditions = {
     hullLow = function(c)
-        local share = breakOffShare(c.doctrine, c.caution, c.aggression, c.morale)
+        local share = BreakOff.share(c.doctrine, c.hullPart, c.aggression, c.caution, c.morale)
         -- A ship that broke off stays out until its damage control has patched it well past that.
-        if c.tactics.brokeOff then share = math.min(REPAIR_CAP, share * RETURN_FACTOR) end
-        return c.hull < share
+        if c.tactics.brokeOff then return c.hull < BreakOff.returnHull(share, c.hullPart) end
+        return c.left < share
     end,
     -- A cautious captain jinks again sooner.
     hitLately = function(c)
@@ -325,9 +316,30 @@ function CombatTacticsSystem:fitOf(ship, tactics, name, now)
     return tactics.fit
 end
 
+---What is left of a ship; whole for one without a hull to lose.
+---@param ship Entity
+---@return number hull 0 to 1
+---@return number left And of its hull and armor together
+---@return number hullPart The part of the two that is the hull's (`ShipFit.leftOf`)
+local function conditionOf(ship)
+    local health = ship:get(CoreComponents.Health)
+    if not health or health:getMaxHealth() <= 0 then return 1, 1, 1 end
+    return health:getCurrentHealth() / health:getMaxHealth(), ShipFit.leftOf(ship)
+end
+
+---What a captain is like, or the middle of each trait without one.
+---@param ship Entity
+---@return number aggression, number caution, number morale, PersonComponent|nil person
+local function temperOf(ship)
+    local commander = PeopleManager:commanderOf(ship)
+    local person = commander and commander:get(People.Person)
+    return person and person:getTrait("aggression") or 0.5, person and person:getTrait("caution") or 0.5,
+        person and person:getMorale() or 0.6, person
+end
+
 ---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the
 ---target, the distance in metres and that from hull to hull (`gapM`), how far the target is off the nose (a cosine),
----its hull share and whether it was hit since the last look.
+---what is left of it and whether it was hit since the last look.
 ---@return table|nil
 local function lookAt(ship, target, tactics, doctrine, fit, now)
     local rb = ship:get(PhysicsComponents.RigidBody)
@@ -343,13 +355,10 @@ local function lookAt(ship, target, tactics, doctrine, fit, now)
     local forward = rot:getForward()
     local targetForward = targetBody:getRot():getForward()
     local v, tv = velocityOf(body), velocityOf(targetBody)
-    local health = ship:get(CoreComponents.Health)
-    local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
+    local hull, left, hullPart = conditionOf(ship)
     local hit = noteHit(ship, tactics, hull, now)
     local distM, targetRadiusM = dist / units(1), targetBody:getBoundingRadius() / units(1)
-    -- The captain: their traits and morale, or the middle of each without one.
-    local commander = PeopleManager:commanderOf(ship)
-    local persona = commander and commander:get(People.Person)
+    local aggression, caution, morale, person = temperOf(ship)
     return {
         ship = ship, target = target, tactics = tactics, doctrine = doctrine, fit = fit, now = now,
         pos = p, targetPos = q, targetVelocity = tv, velocity = v,
@@ -361,11 +370,9 @@ local function lookAt(ship, target, tactics, doctrine, fit, now)
         targetFacingCos = -(targetForward.x * dir.x + targetForward.y * dir.y + targetForward.z * dir.z),
         -- How fast the two close (positive) or open, in game units a second.
         closing = (v.x - tv.x) * dir.x + (v.y - tv.y) * dir.y + (v.z - tv.z) * dir.z,
-        hull = hull, hit = hit,
-        aggression = persona and persona:getTrait("aggression") or 0.5,
-        caution = persona and persona:getTrait("caution") or 0.5,
-        discipline = persona and persona:getTrait("discipline") or 0.6,
-        morale = persona and persona:getMorale() or 0.6,
+        hull = hull, left = left, hullPart = hullPart, hit = hit,
+        aggression = aggression, caution = caution, morale = morale,
+        discipline = person and person:getTrait("discipline") or 0.6,
     }
 end
 
@@ -408,7 +415,7 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local lead = c.lead
         local lx, ly, lz = q.x - lead.pos.x, q.y - lead.pos.y, q.z - lead.pos.z
         local ll = math.max(math.sqrt(lx * lx + ly * ly + lz * lz), 1e-9)
-        lx, ly, lz = lx / ll, ly / ll, lz / ll
+        lx, lz = lx / ll, lz / ll
         local side, pass = units(fit.bracketM + c.targetRadiusM), units(fit.passM + c.targetRadiusM)
         if c.tactics.side == 0 then
             -- The third wingman closes the pincer from above the lead's line.
@@ -417,7 +424,7 @@ function CombatTacticsSystem:pointOf(c, maneuver)
                 q.z + uz * side + dir.z * pass), true
         end
         -- Across the lead's line, on the wingman's side: up x the lead's line.
-        local sx, sy, sz = -lz * c.tactics.side, 0, lx * c.tactics.side
+        local sx, sz = -lz * c.tactics.side, lx * c.tactics.side
         local sl = math.max(math.sqrt(sx * sx + sz * sz), 1e-9)
         return Position(q.x + sx / sl * side + dir.x * pass, q.y + dir.y * pass,
             q.z + sz / sl * side + dir.z * pass), true
@@ -428,11 +435,11 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local r, f, u, v = lead.right, lead.forward, lead.up, lead.velocity
         local s = c.tactics.side
         -- Beside it (the second wingman a little further back), or the third above and behind.
-        local across, back, above = slot * s, slot * (0.7 + 0.3 * (c.tactics.slot - 1)), 0
-        if s == 0 then across, back, above = 0, slot * 1.3, slot * 0.6 end
-        local x = lead.pos.x + r.x * across - f.x * back + u.x * above
-        local y = lead.pos.y + r.y * across - f.y * back + u.y * above
-        local z = lead.pos.z + r.z * across - f.z * back + u.z * above
+        local aside, back, above = slot * s, slot * (0.7 + 0.3 * (c.tactics.slot - 1)), 0
+        if s == 0 then aside, back, above = 0, slot * 1.3, slot * 0.6 end
+        local x = lead.pos.x + r.x * aside - f.x * back + u.x * above
+        local y = lead.pos.y + r.y * aside - f.y * back + u.y * above
+        local z = lead.pos.z + r.z * aside - f.z * back + u.z * above
         -- How far it has to the slot, or below 0 how far it is ahead of it, along the lead's nose.
         local dx, dy, dz = x - p.x, y - p.y, z - p.z
         local ahead = dx * f.x + dy * f.y + dz * f.z
@@ -599,28 +606,18 @@ function CombatTacticsSystem:hasten(ship, tactics, c, point)
     if not ship:get(Nav.Components.NoseOnCourse) then Nav.setNoseOnCourse(ship, true) end
 end
 
----What a captain is like, or the middle of each trait without one.
----@param ship Entity
----@return number aggression, number caution, number morale, PersonComponent|nil person
-local function temperOf(ship)
-    local commander = PeopleManager:commanderOf(ship)
-    local person = commander and commander:get(People.Person)
-    return person and person:getTrait("aggression") or 0.5, person and person:getTrait("caution") or 0.5,
-        person and person:getMorale() or 0.6, person
-end
-
 ---Whether a ship is damaged so badly that its captain breaks off, by its doctrine, in the scene or virtual.
 ---@param ship Entity
 ---@return boolean
 function CombatTacticsSystem:isSpent(ship)
-    local health, doctrine = ship:get(CoreComponents.Health), Doctrines[self:doctrineOf(ship)]
-    if not health or not doctrine or health:getMaxHealth() <= 0 then return false end
-    local aggression, caution, morale = temperOf(ship)
-    return health:getCurrentHealth() / health:getMaxHealth() < breakOffShare(doctrine, caution, aggression, morale)
+    local doctrine = Doctrines[self:doctrineOf(ship)]
+    if not doctrine then return false end
+    local _, left, hullPart = conditionOf(ship)
+    return left < BreakOff.share(doctrine, hullPart, temperOf(ship))
 end
 
 ---Damage control on a ship out of a fight for `seconds`: its crew patches its hull and its modules, each up to
----`REPAIR_CAP` of its maximum. Only a dock makes them whole.
+---`BreakOff.PATCHED` of its maximum. Only a dock makes them whole.
 ---@param ship Entity
 ---@param seconds number
 function CombatTacticsSystem:patch(ship, seconds)
@@ -628,10 +625,10 @@ function CombatTacticsSystem:patch(ship, seconds)
     if not health or health:isDestroyed() or health:getMaxHealth() <= 0 then return end
     local max, current = health:getMaxHealth(), health:getCurrentHealth()
     local share = REPAIR_RATE * seconds
-    if current < max * REPAIR_CAP then
-        health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * share))
+    if current < max * BreakOff.PATCHED then
+        health:setCurrentHealth(math.min(max * BreakOff.PATCHED, current + max * share))
     end
-    ShipFit.repairModules(ship, share, REPAIR_CAP)
+    ShipFit.repairModules(ship, share, BreakOff.PATCHED)
 end
 
 -- The ships whose tick is due in `update`, and their tactics: taken first, as thinking changes who has some.

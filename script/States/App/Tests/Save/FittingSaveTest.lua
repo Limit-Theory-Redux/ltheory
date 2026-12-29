@@ -4,6 +4,10 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
 - A changed fit comes back: a module of a design the game added, a damaged one, one with numbers of its
   own, an emptied slot, one more cargo pod. So does what the modules give (the shield and its charge, the
   hold, the drone bay, the mining lasers, how the ship flies), and the loaded game saves the same bytes.
+- A worn plate and the armor left on it stay as they were, and a ship without its plate has none. A ship saved before
+  plates gave armor has what its kind's now give, whole, by the health of its plate.
+- A second shield or plate in a free slot, from before it left them to the ship's own slots, stays until it is
+  taken out.
 - A damaged mining laser stays damaged, one of another model stays that model, and a ship whose lasers were
   taken out has none.
 - A module that was switched off is off, and gives nothing, until it is switched on.
@@ -19,7 +23,7 @@ FittingSaveTest: checks that ships keep their fitted modules through a save, on 
 - A save from before a loadout got other designs: its ships keep the modules and the hold they had, and the
   next ones are built with the new designs.
 - A later build with other numbers in a starting design: the ships of an older save have them too, and fly like
-  the next one built.
+  the next one built. One whose plates hold more has the share of its armor that was left.
 - Two games one after the other: the second one's ships have none of the first one's designs or modules.
 
 Launch: ltr Save/FittingSaveTest
@@ -122,8 +126,10 @@ local function stateOf(ship)
     local laser, bay = ship:get(Economy.MiningLaser), ship:get(Drones.DroneBay)
     local flight = Constructs.FlightProfile.ProfileOf(ship)
     return string.format(
-        "shield %.17g/%.17g +%.17g, hold %.17g, lasers %s, drones %s, speed %.17g, turn %.17g, %.17g kg",
-        defense:getCurrentShield(), defense:getMaxShield(), defense:getShieldRegen(), inventory:getCapacity(),
+        "shield %.17g/%.17g +%.17g, armor %.17g/%.17g, hold %.17g, lasers %s, drones %s, speed %.17g, turn %.17g, "
+        .. "%.17g kg",
+        defense:getCurrentShield(), defense:getMaxShield(), defense:getShieldRegen(), defense:getArmor(),
+        defense:getMaxArmor(), inventory:getCapacity(),
         laser and laser:getCount() .. " " .. laser:getModel() or "none", bay and bay.capacity or "none",
         flight.maxSpeed, flight.pilotTurnRate, flight.mass)
 end
@@ -230,6 +236,110 @@ function FittingSaveTest:keepsSwitches()
     local defense = frigate:get(Constructs.Defense)
     defense:setCurrentShield(defense:getMaxShield())
     self:check(stateOf(frigate) == built, "switched on, it is as built: %s, not %s", stateOf(frigate), built)
+end
+
+---Plates worn, shot up and taken out, through a save.
+function FittingSaveTest:keepsPlates()
+    begin()
+    local frigate, corvette = make("Frigate"), make("Corvette")
+    ShipFit.setHealth(frigate, slotOf(frigate, "armor"), moduleIn(frigate, "armor").health.max / 2)
+    frigate:get(Constructs.Defense):setCurrentArmor(300)
+    ShipFit.unfit(corvette, slotOf(corvette, "armor"))
+    local before = { Frigate = stateOf(frigate), Corvette = stateOf(corvette) }
+    self:save("plates")
+    self:load("plates")
+    for kindName, state in pairs(before) do
+        self:check(stateOf(ships[kindName]) == state, "the %s's armor is as it was: %s, not %s", kindName,
+            stateOf(ships[kindName]), state)
+    end
+    self:check(ships.Frigate:get(Constructs.Defense):getArmor() == 300
+        and ships.Corvette:get(Constructs.Defense):getMaxArmor() == 0, "300 left of the one, none for the other")
+end
+
+---A second shield and a second plate, fitted before a free slot left them to the ship's own slots.
+function FittingSaveTest:keepsDoubles()
+    begin()
+    local before = {}
+    for kindName, designId in pairs({ Battleship = "shield-xl", Cruiser = "armor-l" }) do
+        local ship = make(kindName)
+        slotsOf(ship):setModule(slotOf(ship, "free"), ShipModule.create(designOf(designId)))
+        ShipFit.refresh(ship)
+        local defense = ship:get(Constructs.Defense)
+        defense:setCurrentShield(defense:getMaxShield())
+        defense:setCurrentArmor(defense:getMaxArmor())
+        before[kindName] = stateOf(ship)
+    end
+    self:save("doubles")
+    local ctx = self:load("doubles")
+    self:check(#ctx:reportLines() == 0, "they load without a word (%s)", table.concat(ctx:reportLines(), "; "))
+    for kindName, state in pairs(before) do
+        self:check(stateOf(ships[kindName]) == state, "the %s keeps both: %s, not %s", kindName,
+            stateOf(ships[kindName]), state)
+    end
+    local cruiser = ships.Cruiser
+    local free = slotOf(cruiser, "free")
+    local plate = ShipFit.unfit(cruiser, free)
+    self:check(plate ~= nil and plate.blueprint == "armor-l", "it can be taken out")
+    self:check(plate ~= nil and not ShipFit.fit(cruiser, free, plate) and moduleIn(cruiser, "free") == nil,
+        "but not put back")
+end
+
+---Turns a save into one from before plates gave armor: every hull of a size had the size's one plate then. Each is
+---worn as much as the one it stands for.
+---@param sections table<string, table>
+local function unplate(sections)
+    local defense, fits = sections[DEFENSE_SECTION], sections[SLOTS_SECTION].data.columns
+    defense.version = 4
+    for i in pairs(defense.data.columns._maxArmor) do
+        defense.data.columns._maxArmor[i], defense.data.columns._currentArmor[i] = 0, 0
+    end
+    for _, gave in pairs(fits.gave) do gave.maxArmor = nil end
+    for _, modules in pairs(fits.modules) do
+        for _, saved in pairs(modules) do
+            local size = saved and tostring(saved.design):match("^armor%-(%a+)")
+            if size then
+                local before = size == "xl" and "armor-l" or "armor-" .. size
+                saved.health = saved.health / designOf(saved.design).health * designOf(before).health
+                saved.design = before
+            end
+        end
+    end
+end
+
+---Warships of a save from before plates gave armor.
+function FittingSaveTest:platesOlderShips()
+    begin()
+    local built, plates = {}, {}
+    for _, kindName in ipairs({ "Corvette", "Frigate", "Destroyer", "Cruiser", "Battleship", "Dreadnought",
+        "Hauler" }) do
+        built[kindName] = stateOf(make(kindName))
+        plates[kindName] = kindName ~= "Hauler" and moduleIn(ships[kindName], "armor").blueprint or nil
+    end
+    self:save("unplated")
+    local ctx = self:load("unplated", unplate)
+    self:check(#ctx:reportLines() == 1 and ctx.report.migrated.DefenseComponent ~= nil,
+        "a save from before plates gave armor loads, with its defenses migrated (%s)",
+        table.concat(ctx:reportLines(), "; "))
+    for kindName, state in pairs(built) do
+        self:check(stateOf(ships[kindName]) == state, "its %s has its kind's armor, whole: %s, not %s", kindName,
+            stateOf(ships[kindName]), state)
+    end
+    for kindName, plate in pairs(plates) do
+        local module = moduleIn(ships[kindName], "armor")
+        self:check(module.blueprint == plate, "its %s has its kind's plate (%s)", kindName, module.blueprint)
+    end
+
+    begin()
+    local destroyer, cruiser = make("Destroyer"), make("Cruiser")
+    ShipFit.setHealth(destroyer, slotOf(destroyer, "armor"), moduleIn(destroyer, "armor").health.max / 2)
+    ShipFit.unfit(cruiser, slotOf(cruiser, "armor"))
+    local worn, without = stateOf(destroyer), stateOf(cruiser)
+    self:save("unplated-worn")
+    self:load("unplated-worn", unplate)
+    self:check(stateOf(ships.Destroyer) == worn, "one with half a plate has half its armor: %s, not %s",
+        stateOf(ships.Destroyer), worn)
+    self:check(stateOf(ships.Cruiser) == without, "one without its plate has none: %s, not %s",
+        stateOf(ships.Cruiser), without)
 end
 
 ---The saved module in a slot of the first ship that has it.
@@ -516,14 +626,15 @@ end
 ---Ships of a save from before the build changed the engine and the cargo pod that every game starts with.
 function FittingSaveTest:followsTheBuild()
     begin()
-    local frigate, hauler = make("Frigate"), make("Hauler")
-    local pods = slotsOf(hauler):getStats().hold
+    local frigate, hauler, corvette = make("Frigate"), make("Hauler"), make("Corvette")
+    local pods, armor = slotsOf(hauler):getStats().hold, corvette:get(Constructs.Defense)
+    armor:setCurrentArmor(0.4 * armor:getMaxArmor())
     self:save("last-build")
     local starting = Fitting.FittingData.starting().designs
     local engine = starting[moduleIn(frigate, "engine").blueprint]
-    local pod = starting[moduleIn(hauler, "cargo").blueprint]
-    local engineWas, podWas = engine.stats, pod.stats
-    engine.stats, pod.stats = DeepClone(engineWas), DeepClone(podWas)
+    local pod, plate = starting[moduleIn(hauler, "cargo").blueprint], starting[moduleIn(corvette, "armor").blueprint]
+    local engineWas, podWas, plateWas = engine.stats, pod.stats, plate.stats
+    engine.stats, pod.stats, plate.stats = DeepClone(engineWas), DeepClone(podWas), { armor = plateWas.armor * 2 }
     engine.stats.thrust, pod.stats.capacity = engineWas.thrust * 1.5, podWas.capacity + 100
 
     local ctx = self:load("last-build")
@@ -533,11 +644,14 @@ function FittingSaveTest:followsTheBuild()
     local more = slotsOf(ships.Hauler):getStats().hold - pods
     self:check(more > 0 and ships.Hauler:get(Economy.Inventory):getCapacity() == HOLD + more,
         "an older hauler's hold grows by what its pods hold more (%g)", more)
+    armor = ships.Corvette:get(Constructs.Defense)
+    self:check(armor:getMaxArmor() == plate.stats.armor and math.abs(armor:getArmor() - 0.4 * plate.stats.armor) < 1e-6,
+        "an older corvette has the share of its armor that was left (%g of %g)", armor:getArmor(), armor:getMaxArmor())
     local loaded = stateOf(ships.Frigate)
     begin()
     local built = stateOf(make("Frigate"))
     self:check(loaded == built, "an older frigate flies like the next one built: %s, not %s", loaded, built)
-    engine.stats, pod.stats = engineWas, podWas
+    engine.stats, pod.stats, plate.stats = engineWas, podWas, plateWas
 end
 
 function FittingSaveTest:onInit()
@@ -545,6 +659,9 @@ function FittingSaveTest:onInit()
     self.dir = Config.paths.files .. "saves/test/fitting/"
     SaveGame.loadSchemas()
     self:keepsAChangedFit()
+    self:keepsPlates()
+    self:keepsDoubles()
+    self:platesOlderShips()
     self:keepsLasers()
     self:keepsSwitches()
     self:fallsBack()

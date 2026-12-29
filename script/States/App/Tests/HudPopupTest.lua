@@ -49,7 +49,7 @@ function HudPopupTest:onInit()
     local function at(name) return HudFeeds.events[name] == HudFeeds.time end
     local idle = { driveState = "idle", autopilot = false, zoneType = 1 }
 
-    feeds({ speed = 0, maxSpeed = 100 }, { shield = 1, hull = 1 }, idle, { cameraMode = 1 })
+    feeds({ speed = 0, maxSpeed = 100 }, { shield = 1, armor = 1, hull = 1 }, idle, { cameraMode = 1 })
     HudFeeds:noteEvents({})
     check(next(HudFeeds.events) == nil, "a first refresh is no event")
     check(HudFeeds:since("hit") == math.huge, "an event that hasn't happened: math.huge ago")
@@ -61,11 +61,13 @@ function HudPopupTest:onInit()
     refresh(0.5, { flight = { speed = 3, maxSpeed = 100 } })
     check(near(HudFeeds:since("speed"), 0.5), "within a step of the last speed event: none")
 
-    refresh(0.5, { ship = { shield = 0.9, hull = 1 } })
+    refresh(0.5, { ship = { shield = 0.9, armor = 1, hull = 1 } })
     check(at("hit"), "the shield dropped: a hit")
-    refresh(0.5, { ship = { shield = 0.95, hull = 1 } })
+    refresh(0.5, { ship = { shield = 0.95, armor = 1, hull = 1 } })
     check(not at("hit"), "the shield rising: no hit")
-    refresh(0.5, { ship = { shield = 0.95, hull = 0.8 } })
+    refresh(0.5, { ship = { shield = 0.95, armor = 0.7, hull = 1 } })
+    check(at("hit"), "the armor dropped: a hit")
+    refresh(0.5, { ship = { shield = 0.95, armor = 0.7, hull = 0.8 } })
     check(at("hit"), "the hull dropped: a hit")
 
     refresh(0.5, { navigation = { driveState = "charging", autopilot = false, zoneType = 1 } })

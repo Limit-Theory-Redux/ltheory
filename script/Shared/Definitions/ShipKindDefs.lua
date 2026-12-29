@@ -17,14 +17,15 @@
 ---@field scrap number What its wreck yields to salvage, in units of scrap
 ---@field wreckIntegrity number The damage its wreck takes before it breaks up
 ---@field armament string|nil Its `ArmamentRecipeDefs` entry, for an armed kind ("Fighter" by default)
----@field driveStrength number|nil The damage to its hull that empties its full travel drive (`travelDrive.hitShare` of the
----hull when nil)
+---@field driveStrength number|nil The damage past its shield that empties its full travel drive (when nil,
+---`travelDrive.hitShare` of what its hull and the plates of its loadout take)
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera
 ---(`DormantShipSystem`), for an armed kind without point defence; one with it goes by its pairs of guns
 ---(`HullStyleDefs.gunPairsOf`)
----@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
+---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil), without the plates of its
+---loadout: a warship built with plating has a quarter of what it can take past its shield there. Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
 ---@field style string|nil The kind whose hull style it is built in (`HullStyleDefs`), when not its own
@@ -59,33 +60,33 @@ local ShipKinds = {
         armament = "Bomber", sizeClass = "small", hullHealth = 1800, doctrine = "Bomber", virtualDps = 50 },
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
-        armament = "Frigate", sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship",
+        armament = "Frigate", sizeClass = "medium", hullHealth = 7500, flightProfile = "Warship",
         hullClass = "Medium", upkeep = 4 },
     -- A fast hunter and escort: it catches what a frigate can't and outlasts the fighters it flies with, with no
     -- heavy gun and no drones.
     Corvette = { name = "Corvette", capacity = 200, miningLaser = false, armed = true, credits = 6000,
         crew = { "Captain", "Mate", "Hand" }, scrap = 75, wreckIntegrity = 500, armament = "Capital",
-        sizeClass = "small", hullHealth = 3000, flightProfile = "Corvette",
+        sizeClass = "small", hullHealth = 2250, flightProfile = "Corvette",
         hullClass = "Compact", upkeep = 2 },
     -- A guard for big ships: point defence all round against fighters, bombers and missiles, one pair of heavy guns.
     Destroyer = { name = "Destroyer", capacity = 350, miningLaser = false, armed = true, credits = 30000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 280, wreckIntegrity = 1900,
-        armament = "Capital", sizeClass = "large", hullHealth = 22000, flightProfile = "Destroyer",
+        armament = "Capital", sizeClass = "large", hullHealth = 16500, flightProfile = "Destroyer",
         hullClass = "Large", upkeep = 6 },
     -- Leads a group where there is no battleship: as many heavy guns, two thirds of the hull, drones of its own.
     Cruiser = { name = "Cruiser", capacity = 380, miningLaser = false, armed = true, credits = 45000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 420, wreckIntegrity = 2800,
-        armament = "Capital", sizeClass = "large", hullHealth = 38000, flightProfile = "Cruiser",
+        armament = "Capital", sizeClass = "large", hullHealth = 28500, flightProfile = "Cruiser",
         hullClass = "Heavy", upkeep = 8 },
     -- Capital ships: very large hulls, slow and heavily armed, that lead a battle group (`BattleGroupDefs`) rather
     -- than work on their own.
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
-        armament = "Capital", sizeClass = "large", hullHealth = 60000,
+        armament = "Capital", sizeClass = "large", hullHealth = 45000,
         flightProfile = "Capital", hullClass = "VeryLarge", upkeep = 10 },
     Dreadnought = { name = "Dreadnought", capacity = 1000, miningLaser = false, armed = true, credits = 150000,
         crew = { "Captain", "Mate", "Mate", "Mate", "Hand", "Hand", "Hand", "Hand" }, scrap = 1800,
-        wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 150000,
+        wreckIntegrity = 12000, armament = "Capital", sizeClass = "large", hullHealth = 112500,
         flightProfile = "Dreadnought", hullClass = "VeryLarge", upkeep = 25, wormholeDrive = true, buys = false },
     -- Takes what an outpost and a pair of gates need into a system without a gate, slowly: it opens its own wormhole
     -- there, takes the ships near it along and builds with the drones of its bay (`ExpeditionSystem`).

@@ -2,8 +2,9 @@
 -- with its maker, its price (red when the player can't pay it) and its size, and "no room" when no slot of the
 -- ship takes it. The mining lasers the player found are listed before them, each with its year, as theirs (with the
 -- health left in a worn one) or in use on one of their ships. Chips narrow it to one group of modules; a slot
--- picked on the ship narrows it to what fits there, until "Show all". A press on a module puts it on offer
--- (`LoadoutPick.offer`), and holds it to be dragged onto a slot (`LoadoutDrag`).
+-- picked on the ship narrows it to what fits there, until "Show all", with a line on what that slot leaves to
+-- another of the ship's. A press on a module puts it on offer (`LoadoutPick.offer`), and holds it to be dragged
+-- onto a slot (`LoadoutDrag`).
 
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingComponents = require("Modules.Fitting.Components")
@@ -56,6 +57,17 @@ function LoadoutStore.listed(offers, slot)
         if shown then list[#list + 1] = offer end
     end
     return list
+end
+
+---What a slot doesn't take as the ship has a slot of its own for it, as a player reads it; nil for nothing.
+---@param slot HullSlot
+---@return string|nil
+function LoadoutStore.leftOut(slot)
+    if not slot.refuses then return nil end
+    local types, names = FittingData.get().types, {}
+    for moduleType in pairs(slot.refuses) do names[#names + 1] = types[moduleType].name:lower() end
+    table.sort(names)
+    return "In slots of their own: " .. table.concat(names, ", ") .. "."
 end
 
 ---@param label string
@@ -115,7 +127,7 @@ local function chips(offers, state)
     Gui:endContainer()
 end
 
----The line over the list: the slot it is narrowed to, with a way back to everything.
+---The line over the list: the slot it is narrowed to, with a way back to everything, and what goes elsewhere.
 ---@param slot HullSlot|nil
 ---@param state LoadoutPick
 local function narrowed(slot, state)
@@ -134,6 +146,13 @@ local function narrowed(slot, state)
     else
         Style.text("Click a slot to see only what fits there.", 12, C.Ink3, F.Regular)
     end
+    Gui:endContainer()
+    local leftOut = slot and LoadoutStore.leftOut(slot)
+    if not leftOut then return end
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(PAD, 0)
+    Gui:setFixedHeight(22)
+    Style.text(leftOut, 11.5, C.Ink3, F.Regular)
     Gui:endContainer()
 end
 

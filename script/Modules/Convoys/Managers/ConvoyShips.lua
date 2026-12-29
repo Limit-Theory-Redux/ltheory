@@ -182,8 +182,6 @@ function ConvoyShips.put(key, leader, records, placeOf)
         local ship = ships[slot]
         local health = ship:get(CoreComponents.Health)
         if health and record.health then health:setCurrentHealth(health:getMaxHealth() * record.health) end
-        local defense = record.armor and ship:get(Constructs.Defense)
-        if defense then defense:setCurrentArmor(defense:getMaxArmor() * record.armor) end
         local inventory = ship:get(Economy.Inventory)
         for _, c in ipairs(record.cargo) do
             local item = SaveTypes.itemId(c.item)
@@ -193,6 +191,9 @@ function ConvoyShips.put(key, leader, records, placeOf)
         end
         -- After its cargo: damaged pods hold less, but what is in them stays.
         if record.wear then ShipFit.setWear(ship, record.wear) end
+        -- After its modules' wear: worn plates hold less, and it is a share of that.
+        local defense = record.armor and ship:get(Constructs.Defense)
+        if defense then defense:setCurrentArmor(defense:getMaxArmor() * record.armor) end
     end
     return ships
 end

@@ -6,6 +6,7 @@
 ---@class SlotTypeDefinition
 ---@field name string
 ---@field takes string[] Module types (`ModuleTypeDefs`) and weapon families (`Enums.Weapon.Family`)
+---@field unlessOwn string[]|nil The module types of `takes` it refuses on a hull with a slot of their own
 ---@field about string|nil A mount's: what the weapons it takes do, as `ModuleTypeDefinition` says of a module
 ---@field without string|nil A mount's: what the ship can't do with nothing on it
 ---@field planned boolean|nil Whether there are no weapons for it yet
@@ -30,8 +31,9 @@
 local Slots = {
     -- What each slot type takes: one kind of module, but for the free slot, which takes any that isn't the
     -- ship's own machinery. A module fits a slot whose type takes its module type and whose size is its
-    -- own or larger; a weapon fits a mount whose type takes its family. Ids are stable: saves and mods
-    -- name them.
+    -- own or larger; a weapon fits a mount whose type takes its family. A free slot takes a shield or a plate
+    -- only where it is the one place for it (`unlessOwn`): a second one would double what the ship withstands.
+    -- Ids are stable: saves and mods name them.
     slotTypes = {
         reactor = { name = "Reactor", takes = { "reactor" }, standard = true },
         maneuvering = { name = "Maneuvering thrusters", takes = { "maneuvering-thrusters" }, standard = true },
@@ -52,7 +54,7 @@ local Slots = {
         free = { name = "Free", takes = {
             "shield-generator", "armor-plating", "capacitor", "sensor-array", "computer", "comms-relay",
             "cloak", "repair-module", "heat-sink", "cargo-pod", "drone-bay", "mining-laser",
-        } },
+        }, unlessOwn = { "shield-generator", "armor-plating" } },
 
         -- A station's own. No module type goes in them yet.
         production = { name = "Production", takes = {} },
