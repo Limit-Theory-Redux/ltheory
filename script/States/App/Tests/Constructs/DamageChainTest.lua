@@ -8,7 +8,7 @@
 -- - without armor, a hit does exactly what a hit on a shield and a hull does;
 -- - a shield that is down stays down while the hull is hit, also from inside it, and recharges after;
 -- - armor doesn't recover while the shield does; repair gives it back, up to what it can have;
--- - a save keeps what is left of it, and one from before armor wore down loads.
+-- - a save keeps what is left of it, and one from before armor wore down, or plates gave any, loads.
 -- Then the capital's guns, free again, shoot down the testbed's gunship a few times, and then its armored
 -- twin: the armor makes it last longer.
 --
@@ -315,11 +315,19 @@ function DamageChainTest:testSaves()
         _currentShield = 10, _armor = 0, _shieldRegen = 5 })
     self:check(armor == 80 and max == 80 and dropped == 0, "and one without armor keeps the hull's own (%g of %g)",
         armor, max)
+    armor, max, dropped = loaded(4, { _maxHealth = LAYER, _currentHealth = LAYER, _maxShield = LAYER,
+        _currentShield = 10, _maxArmor = 0, _currentArmor = 0, _shieldRegen = 5 })
+    self:check(armor == 80 and max == 80 and dropped == 0, "as does one from before plates gave armor (%g of %g)",
+        armor, max)
+    armor, max = loaded(schema.version, { _maxHealth = LAYER, _currentHealth = LAYER, _maxShield = LAYER,
+        _currentShield = 10, _maxArmor = 0, _currentArmor = 0, _shieldRegen = 5 })
+    self:check(armor == 0 and max == 0, "one whose plate was taken out has none (%g of %g)", armor, max)
     -- A trader saved before it had a shield, laid over one built with 375.
     local trader = Constructs.Defense(LAYER, 375, 0, 15)
     local ctx = { dropField = function() end }
     SaveSchema.apply(schema, trader, SaveMigrations.migrate(schema.id, 2, schema.version, { _maxHealth = LAYER,
-        _currentHealth = LAYER, _maxShield = 0, _currentShield = 0, _maxArmor = 0, _currentArmor = 0, _shieldRegen = 0 },
+        _currentHealth = LAYER, _maxShield = 0, _currentShield = 0, _maxArmor = 0, _currentArmor = 0,
+        _shieldRegen = 0 },
         ctx), ctx)
     self:check(trader:getMaxShield() == 375 and trader:getCurrentShield() == 375 and trader:getShieldRegen() == 15,
         "a ship saved without a shield gets its kind's (%g of %g)", trader:getCurrentShield(), trader:getMaxShield())

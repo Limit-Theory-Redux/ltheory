@@ -1,5 +1,6 @@
 -- When a beaten captain gives up, and what for (`SurrenderSystem`). The hull is a share of the whole
--- (0..1); fear is counted in points: 100 for a hull all gone, more or less for the rest.
+-- (0..1), its armor counted with it (`ShipFit.leftOf`); fear is counted in points: 100 for a hull all gone, more or
+-- less for the rest.
 -- Design: doc/script/surrender.md
 
 local Rule = Enums.Gen.Rule

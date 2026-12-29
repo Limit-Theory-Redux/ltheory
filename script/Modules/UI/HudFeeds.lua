@@ -33,7 +33,7 @@
 -- paused). `since(name)` is how long ago, `math.huge` if it hasn't happened.
 -- An event that lasts (a scan, the travel drive at work) happens again at
 -- every refresh while it lasts.
---   hit      the shield or the hull dropped
+--   hit      the shield, the armor or the hull dropped
 --   speed    the speed moved by a step (`SPEED_STEP` of the top speed): again
 --            and again while it keeps changing
 --   drive    the travel drive charges, travels or slows down, or the
@@ -93,6 +93,7 @@ local SimClock            = require("Shared.Helpers.SimClock")
 ---@class HudShipFeed
 ---@field meshes Mesh[] the ship's meshes, for its hologram
 ---@field shield number 0 to 1 (0 without a shield)
+---@field armor number 0 to 1 (0 without armor)
 ---@field hull number 0 to 1
 ---@field turn number[] how fast it turns about its own x, y and z axes, radians per second
 
@@ -264,6 +265,7 @@ local function shipOf(ship, rb, dt)
         meshes = meshes,
         shield = defense and defense:getMaxShield() > 0
             and defense:getCurrentShield() / defense:getMaxShield() or 0,
+        armor = defense and defense:getMaxArmor() > 0 and defense:getArmor() / defense:getMaxArmor() or 0,
         hull = health and health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()) or 1,
         turn = turnOf(ship, rb, dt),
     }
@@ -492,12 +494,13 @@ function HudFeeds:note(name)
     happened(self, name)
 end
 
--- A hit: the shield or the hull went down since the last refresh.
+-- A hit: the shield, the armor or the hull went down since the last refresh.
 ---@param ship HudShipFeed|nil
 ---@param shipWas HudShipFeed|nil
 local function noteHit(feeds, ship, shipWas)
     if not (ship and shipWas) then return end
-    if ship.shield < shipWas.shield - 1e-4 or ship.hull < shipWas.hull - 1e-4 then
+    if ship.shield < shipWas.shield - 1e-4 or ship.armor < shipWas.armor - 1e-4
+        or ship.hull < shipWas.hull - 1e-4 then
         happened(feeds, "hit")
     end
 end

@@ -1,15 +1,16 @@
 -- Loads every game save kept in the repository (res/test/save/game-*.ltrsave, one per generation
 -- of the save system and its schemas) through the game's own load path, and checks each still
 -- loads: this game accepts it, the world comes back with the player's ship, stations and ships, and
--- it runs on for a while. A save from before a game's module designs were saved has the ones every game
--- starts with, whatever the game that ran before had, and its ships their default loadouts. The saves
--- are never rewritten: a change that breaks one of them breaks the promise that every earlier save
--- loads in every later game. Logs what each load reported (migrations, skipped and gone content), which
--- is allowed; refusing or failing is not.
+-- it runs on for a while, its warships as strong as new ones. A save from before a game's module designs
+-- were saved has the ones every game starts with, whatever the game that ran before had, and its ships their
+-- default loadouts. The saves are never rewritten: a change that breaks one of them breaks the promise that
+-- every earlier save loads in every later game. Logs what each load reported (migrations, skipped and gone
+-- content), which is allowed; refusing or failing is not.
 local Registry       = require('Core.ECS.Registry')
 local SaveGame       = require('Core.Save.SaveGame')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
 local Constructs     = require('Modules.Constructs.Components')
+local CoreComponents = require('Modules.Core.Components')
 local Economy        = require('Modules.Economy.Components')
 local Fitting        = require('Modules.Fitting')
 local Recipes        = require('Shared.Definitions.RecipeDefs')
@@ -65,11 +66,14 @@ function SaveFixturesTest:restoreSave(save)
     local entities = 0
     for _ in pairs(Registry.entities) do entities = entities + 1 end
     Log.Info("SaveFixturesTest: %s (made by %s, build %s): %d entities, %d ships, %d stations", self.current,
-        tostring(save.info.version), tostring(save.info.build), entities, #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
+        tostring(save.info.version), tostring(save.info.build), entities, #SpawnerSystem:getAgents(),
+        #SpawnerSystem:getStations())
     for _, line in ipairs(self.lastLoad:reportLines()) do Log.Info("SaveFixturesTest:   %s", line) end
     self:check(self.playerShip ~= nil, "%s has the player's ship", self.current)
-    self:check(#SpawnerSystem:getStations() > 0 and #SpawnerSystem:getAgents() > 0, "%s has its stations and ships", self.current)
+    self:check(#SpawnerSystem:getStations() > 0 and #SpawnerSystem:getAgents() > 0, "%s has its stations and ships",
+        self.current)
     self:checkShields()
+    self:checkPlates()
     self:checkStations()
     self:checkModules(save)
     self.loaded = true
@@ -93,6 +97,28 @@ function SaveFixturesTest:checkModules(save)
     end
     self:check(ships > 0 and changed == 0, "%s: %d of %d ships have other modules than their loadout", self.current,
         changed, ships)
+end
+
+---Checks that every ship has its kind's hull and the armor its plates give, whole: saves from before they gave any have
+---warships with more hull and no armor (combat record v5, Modules/Constructs/Save.lua; `SavedFit`).
+function SaveFixturesTest:checkPlates()
+    local ships, plated, odd = 0, 0, {}
+    for _, ship in ipairs(SpawnerSystem:getAgents()) do
+        local kind = Registry:hasEntity(ship.entity) and ShipKinds[ship.kind]
+        local defense = kind and ship.entity:get(Constructs.Defense)
+        local slots = kind and ship.entity:get(Fitting.Components.Slots)
+        if defense and slots and slots:getBuilt() then
+            local hull, armor = ship.entity:get(CoreComponents.Health):getMaxHealth(), slots:getStats().maxArmor
+            ships, plated = ships + 1, plated + (armor > 0 and 1 or 0)
+            if hull ~= kind.hullHealth or defense:getMaxArmor() ~= armor or defense:getArmor() ~= armor then
+                odd[#odd + 1] = string.format("%s: hull %g, armor %g/%g of %g", ship.kind, hull, defense:getArmor(),
+                    defense:getMaxArmor(), armor)
+            end
+        end
+    end
+    Log.Info("SaveFixturesTest:   %d of %d ships have armor", plated, ships)
+    self:check(#odd == 0, "%s: %d ships have another hull or armor than a new one (%s)", self.current, #odd,
+        table.concat(odd, "; "))
 end
 
 ---Logs the loaded stations by kind, and checks that every station making glassiron or transparent aluminum

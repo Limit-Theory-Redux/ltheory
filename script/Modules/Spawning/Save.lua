@@ -5,6 +5,7 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Spawning = require("Modules.Spawning.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local CoreComponents = require("Modules.Core.Components")
 local Travel = require("Modules.Travel.Components")
 local Economy = require("Modules.Economy.Components")
 local Factions = require("Modules.Factions.Components")
@@ -204,6 +205,18 @@ SaveArchetypes.define("spawner.depot", {
     end,
 })
 
+---Gives a loaded ship the hull strength its kind has now, worn as much as it was saved: a ship of an older save is as
+---strong as the next one built.
+---@param ship Entity
+---@param kind ShipKindDefinition|nil
+local function followKind(ship, kind)
+    local health = kind and kind.hullHealth and ship:get(CoreComponents.Health)
+    if not health or health:getMaxHealth() == kind.hullHealth then return end
+    local left = health:getCurrentHealth() / health:getMaxHealth()
+    health:setMaxHealth(kind.hullHealth)
+    health:setCurrentHealth(kind.hullHealth * left)
+end
+
 -- An AI ship: its hull from its kind, seed, owner's style and name (its loadout); its crew, hold,
 -- agent and books from its saved components and the people it is crewed by. A ship that was
 -- virtual (`DormantShipSystem`) goes back to sleep where it was.
@@ -265,6 +278,7 @@ SaveArchetypes.define("spawner.ship", {
         return ship
     end,
     finish = function(ship, recipe)
+        followKind(ship, ShipKinds[SaveContent.resolve("shipKind", recipe.kind)])
         local entry = entryOf(spawner().agents, ship)
         -- Its weapons fire for its owner's team, known once its components are loaded.
         if entry and entry.battery then

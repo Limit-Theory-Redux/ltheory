@@ -616,6 +616,28 @@ function ModuleDamageTest:testConvoy(ship, owner)
     return out
 end
 
+---A frigate with a worn plate and part of its armor left, through a jump.
+---@param at Position
+---@param owner Entity
+function ModuleDamageTest:testConvoyPlate(at, owner)
+    local key = "module damage test plate"
+    local ship = SpawnerSystem:spawnAgent({ kind = "Frigate", owner = owner, economy = false, position = at })
+    local plate, module = slotOf(ship, "armor")
+    ShipFit.setHealth(ship, plate, module.health.max * 0.5)
+    local defense = ship:get(Constructs.Defense)
+    local most = defense:getMaxArmor()
+    defense:setCurrentArmor(most * 0.6)
+    ship:add(Convoys.Member(key, "guard", 1))
+    local record = ConvoyShips.take(ship, true)
+    local out = record and ConvoyShips.put(key, owner, { record }, function() return at end)[1]
+    if not self:check(out ~= nil, "a frigate jumps with a convoy") then return end
+    defense = out:get(Constructs.Defense)
+    self:check(near(defense:getMaxArmor(), most) and near(defense:getArmor(), most * 0.6),
+        "half a plate comes out with the armor it had left (%g of %g)", defense:getArmor(), defense:getMaxArmor())
+    -- Off with another convoy.
+    ConvoyShips.take(out, true)
+end
+
 ---The lost hauler's wreck.
 local function wreckOf()
     for _, wreck in ipairs(WreckSystem:getWrecks()) do
@@ -693,6 +715,7 @@ function ModuleDamageTest:run()
     self:testDrones()
     self:testFoundLaser()
     local ship, owner = self:testDock()
+    self:testConvoyPlate(SpawnerSystem:besideStation(SpawnerSystem:getStations()[1].entity, 60), owner)
     ship = self:testConvoy(ship, owner)
     local engine, left = self:testWreck(ship)
     self.launcher = nil

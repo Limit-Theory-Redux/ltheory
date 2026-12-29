@@ -96,15 +96,18 @@ function PlayerRefit.offers(station)
     return offers
 end
 
----What `station` pays for a module: a share of its price there (`WORTH`), by its health. Nothing for a laser
----the player found, which isn't sold.
+---What `station` pays for a module: a share of its price there (`WORTH`), by its health, and for a plate also by the
+---armor left of it: a shot-up one swapped for a new one costs what it lacks. Nothing for a laser the player found,
+---which isn't sold.
 ---@param station Entity
 ---@param module ShipModule
+---@param ship Entity|nil The ship it is in; nil: a plate counts as whole
 ---@return integer
-function PlayerRefit.worthOf(station, module)
+function PlayerRefit.worthOf(station, module, ship)
     if PlayerRefit.foundOf(module) then return 0 end
     local price = ShipPrices.modulePrice(module, station, nil, PlayerShipSales.MOST_FACTOR)
-    return math.floor(price * PlayerRefit.WORTH * ShipModule.condition(module))
+    local left = ship and module.type == "armor-plating" and ShipFit.armorLeft(ship) or 1
+    return math.floor(price * PlayerRefit.WORTH * ShipModule.condition(module) * left)
 end
 
 ---@param ship Entity
@@ -176,7 +179,7 @@ function PlayerRefit.quote(station, ship, id, design)
     local old = slot and slots:getModule(id)
     if not slot or not (design or old) then return nil end
     local price = design and PlayerRefit.priceOf(station, design) or 0
-    local refund = old and PlayerRefit.worthOf(station, old) or 0
+    local refund = old and PlayerRefit.worthOf(station, old, ship) or 0
     return { slot = slot, design = design, old = old, keeps = old ~= nil and PlayerRefit.foundOf(old) ~= nil,
         price = price, refund = refund, net = price - refund }
 end
@@ -216,6 +219,16 @@ local function laserBlocker(ship, quote)
     return nil
 end
 
+---Why a module of `design` can't go into `slot`, as the player reads it; nil when it fits.
+---@param slot HullSlot
+---@param design ModuleDesign
+---@return string|nil
+local function slotBlocker(slot, design)
+    local data, own = FittingData.get(), FitRules.leftTo(slot, design.type)
+    if own then return string.format("It goes in the ship's own %s slot", data.slotTypes[own].name:lower()) end
+    return not FitRules.fits(data, slot, design) and "It doesn't fit this slot" or nil
+end
+
 ---Why the ship itself can't take the change, as the player reads it; nil when it can.
 ---@param ship Entity
 ---@param quote RefitQuote
@@ -223,11 +236,12 @@ end
 local function shipBlocker(ship, quote)
     local design, old = quote.design, quote.old
     if ship:get(Economy.Mining) then return "Turn the mining laser off first" end
-    if design and not FitRules.fits(FittingData.get(), quote.slot, design) then return "It doesn't fit this slot" end
+    local why = design and slotBlocker(quote.slot, design)
+    if why then return why end
     if design and old and isOf(old, design) and ShipModule.condition(old) >= 1 then
         return "This slot has one already"
     end
-    local why = design and design.type == LASER and laserBlocker(ship, quote)
+    why = design and design.type == LASER and laserBlocker(ship, quote)
     if why then return why end
     local over = overload(ship, quote)
     if over > 0 then return string.format("Its hold would be %.1f t too small for its cargo", over / 1000) end

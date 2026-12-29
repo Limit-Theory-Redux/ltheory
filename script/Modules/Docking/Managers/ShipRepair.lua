@@ -4,6 +4,7 @@ local CoreComponents = require("Modules.Core.Components")
 local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local ShipFit = require("Modules.Fitting.ShipFit")
 local RepairConfig = require("Config.Economy.RepairConfig")
 local ConstructionConfig = require("Config.Economy.ConstructionConfig")
 local HullClasses = require("Shared.Economy.HullClasses")
@@ -82,15 +83,14 @@ end
 ---What is broken on a ship.
 ---@param ship Entity
 ---@return number points Of its hull and armor; 0 for one that is whole or destroyed
----@return number whole Points of the whole hull
----@return number left The share of its hull left
+---@return number whole Points of the whole hull and the plates its kind is built with
+---@return number left The share of its hull and armor left
 function ShipRepair:damageOf(ship)
     local health = ship:get(CoreComponents.Health)
     if not health or health:isDestroyed() then return 0, 1, 0 end
-    local whole, now = health:getMaxHealth(), health:getCurrentHealth()
-    local defense = ship:get(Constructs.Defense)
-    local armor = defense and math.max(0, defense:getMaxArmor() - defense:getArmor()) or 0
-    return whole - now + armor, whole, now / whole
+    local most, now, defense = health:getMaxHealth(), health:getCurrentHealth(), ship:get(Constructs.Defense)
+    if defense then most, now = most + defense:getMaxArmor(), now + defense:getArmor() end
+    return most - now, ShipFit.strengthOf(ship), now / most
 end
 
 ---The metals in the ship's hull that a repair takes, with the units its drydock recipe has of each.
