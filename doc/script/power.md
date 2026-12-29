@@ -23,8 +23,9 @@ run the modules say how hard (`ShipPower.report`), each time they run:
 | computers | 1 while a scan is on | `SensorSystem` |
 | drone bays | 1 while they build a lost drone; a bay of builders asks for nothing past its idle power | `DroneSystem` |
 | mining lasers | 1 while they fire or refill | `MiningSystem` |
+| cloaks | 1 while they run; they draw no more for it, as the capacitor pays ([Cloaks](fitting.md#cloaks)) | `CloakSystem` |
 
-The last level told holds until the next one. A ship's comms relays, cloaks and repair modules do nothing yet, so
+The last level told holds until the next one. A ship's comms relays and repair modules do nothing yet, so
 they draw their idle power; armor, heat sinks and cargo pods draw none.
 
 **Engines draw as they push.** An engine's thrust is what the ship gets with one in every engine slot, so
@@ -33,9 +34,10 @@ each of a hull's engines draws its part of it.
 
 ## Boost
 
-Boost feeds on the ship's capacitor first, the one pool of charge that its weapons fire from too, and on its
-reactor once that is empty (`BoostCharge`, called by `ShipFlightSystem:update(dt)`). So boost doesn't run
-out, but a ship that boosts away has less left to shoot with, and nothing once its pool is empty, until it lets go.
+Boost feeds on the ship's capacitor first, the one pool of charge that its weapons and its
+[cloaks](fitting.md#cloaks) use too, and on its reactor once that is empty (`BoostCharge`, called by
+`ShipFlightSystem:update(dt)`). So boost doesn't run out, but a ship that boosts away has less left to shoot with,
+and nothing once its pool is empty, until it lets go.
 
 - **What it takes from the pool** is a share of the full pool a second, so it lasts as long on every hull: `poolS`
   seconds at full throttle with nothing fired, for engines that add their own thrust once more (a boost of 1). It
