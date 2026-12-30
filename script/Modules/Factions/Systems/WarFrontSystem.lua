@@ -181,7 +181,8 @@ function WarFrontSystem:enter(game)
         local there = model.systems[toward]
         local enemy = there and there.owner
         local gate = game.gates[toward]
-        if enemy and gate and Registry:hasEntity(gate) then
+        -- A system the player's faction governs is the player's to defend, not a front of the history's.
+        if enemy and gate and Registry:hasEntity(gate) and not model.factions[enemy].player then
             local defenders = {}
             for _, p in ipairs(present) do
                 if p.id ~= enemy and model:atWar(enemy, p.id) then defenders[#defenders + 1] = p.entry end

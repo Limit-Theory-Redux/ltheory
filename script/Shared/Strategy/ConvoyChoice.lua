@@ -43,7 +43,7 @@ end
 ---@return ConvoyWish|nil
 function ConvoyChoice.weigh(model, faction, from, to, cfg)
     local market = model.market
-    if not market or not faction.alive or Order.isFreehold(faction) then return nil end
+    if not market or not faction.alive or faction.player or Order.isFreehold(faction) then return nil end
     local holder = model.systems[to].owner
     if not holder or (holder ~= faction.id and model:atWar(faction.id, holder)) then return nil end
     local n = #CivMarket.Goods

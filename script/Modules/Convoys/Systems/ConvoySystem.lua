@@ -193,13 +193,14 @@ function ConvoySystem:entryOf(convoy)
     return entry and entry.leader and Registry:hasEntity(entry.leader) and entry or nil
 end
 
----Whether a faction of the history sends convoys: it lives and is no pirate realm.
+---Whether a faction of the history sends convoys: it lives, is no pirate realm and is not the player's (the player
+---sends their own ships, `Seeder`).
 ---@param model CivModel
 ---@param id integer|nil
 ---@return boolean
 local function trades(model, id)
     local faction = id and model.factions[id]
-    return faction ~= nil and faction.alive ~= false and not CivOrder.isFreehold(faction)
+    return faction ~= nil and faction.alive ~= false and not faction.player and not CivOrder.isFreehold(faction)
 end
 
 ---@param convoy Convoy
