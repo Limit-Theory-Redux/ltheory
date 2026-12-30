@@ -105,6 +105,9 @@ goes through, or just gone through it, comes out behind the player after `follow
 trading in a system when the player comes in is by its stations there; one that had sold what it brought
 there, away from home, loads for the way back.
 
+When the player comes back to a convoy's home system, the history fills it without the ships that are away
+with those convoys (`Seeder.seed`): they come back with the convoys, so the system does not hold them twice.
+
 A record that can't go on ends (`ConvoySystem:endFar`): its credits go to its home system, and the log
 names what it had left to sell.
 
